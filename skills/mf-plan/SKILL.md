@@ -2,7 +2,7 @@
 name: mf-plan
 metadata:
   version: 0.3.0
-description: Research, plan, or replan a legacy article or a mind and its selected output from an idea, prompt, evidence, draft, or human feedback. Use when defining goals or constraints, collecting and comparing evidence, creating or changing structure, presenting private suggestions for user selection, routing Word-style feedback threads, inspecting progress, or deciding what to investigate next; use mf-write for trial and detailed prose.
+description: Check evidence as a standalone action, research, plan, or replan a legacy article or a mind and its selected output from an idea, prompt, evidence, draft, or human feedback. Use when defining goals or constraints, collecting and comparing evidence, creating or changing structure, presenting private suggestions for user selection, routing Word-style feedback threads, inspecting progress, or deciding what to investigate next; use mf-write for trial and detailed prose.
 ---
 
 # Research and plan a mind-forge article
@@ -29,7 +29,7 @@ Before creating a Mind/Output deliverable, reuse the resolved Mind or create it 
 | New short, cohesive deliverable | `mf article new <title> --file -p <project> --json` | `mf output new <mind> <name> --file -p <project> --json` |
 | New deliverable with independently maintained sections | `mf article new <title> -p <project> --json` | `mf output new <mind> <name> -p <project> --json` |
 | Reconcile after edits | `mf article index -p <project> --json`, then `mf article lint -p <project> --json` (Article index has no `--check`) | `mf mind index -p <project> --json`, then `mf mind index --check -p <project> --json` |
-| Build / authorized publish | `mf build <article-selector> -p <project> ...`; `mf publish run <article-selector> -p <project> --target <target> ...` | `mf build <output-identity> ...`; `mf publish run <output-identity> --target <target> ...` |
+| Build | `mf build <article-selector> -p <project> ...` | `mf build <output-identity> ...` |
 
 For a newly created legacy article, read `data.details.path`, refresh `article list`, and use the listed identity for that path in `article show`. Directory create responses may include a trailing `/`. After `mf output new`, read back the created output identity and path.
 
@@ -44,7 +44,7 @@ In the rest of this skill, “selected output” also means the resolved legacy 
 
 ## Resume and save the selected Output
 
-For category or bundle, resolve the exact Output, then run `mf output show <output-identity> --handoff --json` before editing. Use the returned identity, `editable_path` and `handoff.locations` to read the authored source. Reconcile the returned decision, rework and evidence, open items and next step with the latest author instruction and original evidence. In a fresh session, report the recovered state and next action before revising. With `missing` or an older CLI that lacks the flag, read the existing private notes and bound roles and report any gap. For `invalid` or `ambiguous`, show the diagnostics and locations and resolve the record only when its authority and the authorized edit are clear.
+For category or bundle, resolve the exact Output, then run `mf output show <output-identity> --handoff --json` and `mf output show <output-identity> --feedback --json` before editing. Use the returned identity, `editable_path` and `handoff.locations` to read the authored source. Reconcile the returned decision, rework and evidence, open items and next step with the latest author instruction and original evidence. In a fresh session, report the recovered state and next action before revising. With `missing` or an older CLI that lacks the flag, read the existing private notes and bound roles and report any gap. For `invalid` or `ambiguous`, show the diagnostics and locations and resolve the record only when its authority and the authorized edit are clear.
 
 During an authorized creative turn, update one `Handoff` callout in the selected editable Markdown file or one existing author block when a material decision changes, work passes between skills, or a writing checkpoint is saved. Follow the exact four-field format in `$mf-cli`. Summarize the current decision and why a prior approach changed, citing an existing source or identifiable author statement. Preserve open items and the next action, using empty fields for absent information. On later passes carry forward still-relevant reasons, references and open items. Read back with the same CLI before ending the turn. Keep feedback and suggestion states in their own threads and durable intent in any bound Prompt. When no Output exists yet, keep preliminary work in conversation or existing work records. Leave Legacy Article handoff on its existing path.
 
@@ -74,6 +74,17 @@ When the author revises a delivered article and both versions are identifiable, 
 
 Use stable open-loop IDs with severity (`critical`, `major`, `minor`) and status (`open`, `resolved`, `accepted`, `superseded`). Unsupported claims remain evidence gaps.
 
+## Check evidence
+
+When asked to check or fact-check, answer that request directly. Identify the
+claim and its location in the current draft, read the saved source and its
+provenance, and report what the source establishes, conflicts and unknowns.
+For changed evidence, name the prior claim and the exact sections it affects.
+Explain what evidence would settle the question or how to narrow the claim.
+Preserve the public text on a check-only turn. If the author requests a revised
+plan, show what to keep, what to change and what needs evidence before handing
+the same Output to [mf-write](../mf-write/SKILL.md).
+
 ## Research and materialize
 
 Locate related work, prior decisions and terminology with repository file search.
@@ -96,6 +107,7 @@ factual claims against Sources and their provenance. Report missing evidence.
 
   > [!mf-private] Feedback
   > - [ ] FB-001 — Original user request, preserved verbatim
+  >   - Anchor: Exact original public sentence or unique excerpt
   >   - Author (2026-09-08): Clarification or reply
   ```
 
@@ -118,7 +130,7 @@ Classify legacy Markdown comments beginning with `mf-feedback` before acting:
 - If one comment contains both kinds, resolve the planning part and create an open thread for the writing part.
 - Promote feedback to the prompt only when it establishes a durable goal, constraint, criterion, protocol, or writing rule.
 
-Never silently delete feedback. Feedback is development state, not a universal build or publication gate. Report unresolved issues for the author to judge; ordinary planning does not authorize publication. There is no Feedback state CLI: preserve and edit Markdown history directly after semantic review.
+Never silently delete feedback. Feedback is development state, not a universal build or publication gate. Report unresolved issues for the author to judge; ordinary planning does not authorize publication. Read Feedback state and locations with `mf output show ID --feedback --json`. Update the private Markdown after semantic review.
 
 For a persistent private aside — a process-discussion note or exploratory passage that must stay in the source but never ship — use mind-forge private content rather than `mf-feedback`: wrap it in a `> [!mf-private]` callout, or set `mind-forge-visibility: private` on a whole block file. `mf build`/`mf publish` exclude it while it stays intact in the source, and it remains directly readable in the authored files. A generic private aside has no workflow state; only private regions titled `Suggestions` or `Feedback` use the checkbox lifecycle defined above. See `$mf-write` / `$mf-cli` for the exact rules (block-level only; the title block cannot be private).
 
@@ -133,7 +145,7 @@ Use these steps when the author is planning a deliverable. Preliminary research 
 
 ## Hand off by concern
 
-Use `$mf-write` for prose craft, substantive prose revision, assembly, build, and explicitly authorized publication. Continue research or structural changes here.
+Use `$mf-write` for prose craft, substantive prose revision, assembly and build. Use [mf-review](../mf-review/SKILL.md) for review and [mf-publish](../mf-publish/SKILL.md) for approval and publication. Continue research or structural changes here.
 
 Report changes to the current conclusion, evidence, judgment, open loops, and feedback state. Use JSON envelopes and exit codes; consult `$mf-cli` for exact command behavior.
 

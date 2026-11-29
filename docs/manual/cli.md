@@ -107,6 +107,8 @@ This document contains the help content for the `mf` command-line program.
 * [`mf term move`↴](#mf-term-move)
 * [`mf build`↴](#mf-build)
 * [`mf publish`↴](#mf-publish)
+* [`mf publish ready`↴](#mf-publish-ready)
+* [`mf publish status`↴](#mf-publish-status)
 * [`mf publish run`↴](#mf-publish-run)
 * [`mf publish update`↴](#mf-publish-update)
 * [`mf publish target`↴](#mf-publish-target)
@@ -1710,6 +1712,8 @@ Examples (use a disposable directory for setup):
 ###### **Options:**
 
 * `--handoff` — Read the selected output's private handoff record
+* `--revision` — Read the current public body revision
+* `--feedback` — Read private inline feedback and exact anchor matches
 
 ```text
 Examples (use a disposable directory for setup):
@@ -1729,6 +1733,22 @@ Examples (use a disposable directory for setup):
   Command:
     mf output show projects/lab::brief::summary --handoff --json --root .
   Effect: Locate the editable source and check its handoff record status.
+  Prerequisites:
+    mf init .
+    mf project new projects/lab --layout category --root .
+    mf mind new brief -p lab --root .
+    mf output new brief summary --file -p lab --root .
+  Command:
+    mf output show projects/lab::brief::summary --revision --json --root .
+  Effect: Read the current public Markdown revision.
+  Prerequisites:
+    mf init .
+    mf project new projects/lab --layout category --root .
+    mf mind new brief -p lab --root .
+    mf output new brief summary --file -p lab --root .
+  Command:
+    mf output show projects/lab::brief::summary --feedback --json --root .
+  Effect: Read private feedback threads and their current anchor locations.
 ```
 
 
@@ -3018,7 +3038,9 @@ Publish selected outputs or legacy articles to configured targets
 
 ###### **Subcommands:**
 
-* `run` — Publish a selected output or legacy article to a target
+* `ready` — Record author approval for an exact local payload
+* `status` — Read revision and target evidence
+* `run` — Publish to a local target or generate a publication prompt
 * `update` — Update publish record metadata
 * `target` — List and manage publish targets
 
@@ -3035,9 +3057,76 @@ Examples (use a disposable directory for setup):
 ```
 
 
+## `mf publish ready`
+
+Record author approval for an exact local payload
+
+**Usage:** `mf publish ready [OPTIONS] <IDENTITY>`
+
+###### **Arguments:**
+
+* `<IDENTITY>` — Mind Output identity
+
+###### **Options:**
+
+* `--target <TARGET>` — Name of the publication target
+* `--revision <HASH>` — Approved public body revision for a local Mind Output
+* `--payload-sha256 <HASH>` — Expected digest of the exact target bytes
+* `--strip-front-matter` — Remove the complete front-matter block from the published payload
+* `--keep-front-matter` — Keep front matter even when publish.strip_front_matter is enabled
+
+```text
+Examples (use a disposable directory for setup):
+  Prerequisites:
+    mf init .
+    mf project new projects/lab --layout category --root .
+    mf mind new brief -p lab --root .
+    mf output new brief summary --file -p lab --root .
+    printf "schema: '1'\ncontent_layout: category\npublish:\n  targets:\n    - name: desk\n      type: local\n      path: build/local-channel\n" > projects/lab/mind.yaml
+    mf build projects/lab::brief::summary --root . --json
+    revision=$(mf output show projects/lab::brief::summary --revision --json --root . | jq -er .data.revision)
+    # Author has confirmed the inspected Markdown bytes for the desk target.
+  Command:
+    mf publish ready projects/lab::brief::summary --target desk --revision "$revision" --root . --json
+  Effect: Record approval without writing to the destination.
+```
+
+
+## `mf publish status`
+
+Read revision and target evidence
+
+**Usage:** `mf publish status [OPTIONS] <IDENTITY>`
+
+###### **Arguments:**
+
+* `<IDENTITY>` — Mind Output identity
+
+###### **Options:**
+
+* `--target <TARGET>` — Name of the publication target
+* `--revision <HASH>` — Query evidence for this body revision
+
+```text
+Examples (use a disposable directory for setup):
+  Prerequisites:
+    mf init .
+    mf project new projects/lab --layout category --root .
+    mf mind new brief -p lab --root .
+    mf output new brief summary --file -p lab --root .
+    printf "schema: '1'\ncontent_layout: category\npublish:\n  targets:\n    - name: desk\n      type: local\n      path: build/local-channel\n" > projects/lab/mind.yaml
+    mf build projects/lab::brief::summary --root . --json
+    revision=$(mf output show projects/lab::brief::summary --revision --json --root . | jq -er .data.revision)
+    mf publish ready projects/lab::brief::summary --target desk --revision "$revision" --root . --json
+  Command:
+    mf publish status projects/lab::brief::summary --target desk --revision "$revision" --root . --json
+  Effect: Inspect approval and verified delivery evidence for the selected revision and target.
+```
+
+
 ## `mf publish run`
 
-Publish a selected output or legacy article to a target
+Publish to a local target or generate a publication prompt
 
 **Usage:** `mf publish run [OPTIONS] <ARTICLE>`
 
@@ -3052,6 +3141,7 @@ Publish a selected output or legacy article to a target
 * `--keep-front-matter` — Keep front matter even when publish.strip_front_matter is enabled
 * `-n`, `--dry-run` — Preview changes without writing
 * `-f`, `--force` — Proceed despite safety checks: overwrite an existing target, or remove an entity referenced by others
+* `--revision <HASH>` — Approved public body revision for a local Mind Output
 
 ```text
 Examples (use a disposable directory for setup):

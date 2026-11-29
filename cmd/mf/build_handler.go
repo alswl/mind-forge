@@ -46,12 +46,16 @@ func buildCommand(c *cobra.Command, a *app.Context, args []string, stdout, stder
 		}
 		return renderTerm(a, stdout, stderr, data, strings.Join(lines, "\n"), nil)
 	}
-	size, warnings, err := p.Execute(a.RepoRoot, nil)
+	artifact, warnings, err := p.ExecuteArtifact(a.RepoRoot, nil)
 	if err != nil {
 		return err
 	}
-	data := map[string]any{"article": selector, "location": p.Location, "format": p.Plan.Format, "output": p.Plan.OutputPath, "size_bytes": size}
-	return renderTerm(a, stdout, stderr, data, fmt.Sprintf("Article built: %s\n  Output: %s\n  Size: %.1f KB", selector, p.Plan.OutputPath, float64(size)/1024), warnings)
+	data := map[string]any{"article": selector, "location": p.Location, "format": p.Plan.Format, "output": p.Plan.OutputPath, "size_bytes": artifact.Size}
+	if p.Location != nil {
+		data["revision"] = artifact.Revision
+		data["artifact_sha256"] = artifact.Digest
+	}
+	return renderTerm(a, stdout, stderr, data, fmt.Sprintf("Article built: %s\n  Output: %s\n  Size: %.1f KB", selector, p.Plan.OutputPath, float64(artifact.Size)/1024), warnings)
 }
 
 func buildOptions(command *cobra.Command, application *app.Context, streams build.ProcessIO, stderr io.Writer) build.Options {

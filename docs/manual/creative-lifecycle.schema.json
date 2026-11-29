@@ -1,0 +1,507 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "title": "Mind Forge creative lifecycle success envelopes",
+  "description": "Validate each documented command using its corresponding $defs entry. Existing envelope and target-specific fields may also be present.",
+  "anyOf": [
+    {
+      "$ref": "#/$defs/outputRevision"
+    },
+    {
+      "$ref": "#/$defs/outputFeedback"
+    },
+    {
+      "$ref": "#/$defs/buildOutput"
+    },
+    {
+      "$ref": "#/$defs/publishReady"
+    },
+    {
+      "$ref": "#/$defs/publishPreview"
+    },
+    {
+      "$ref": "#/$defs/publishLocal"
+    },
+    {
+      "$ref": "#/$defs/publishPrompt"
+    },
+    {
+      "$ref": "#/$defs/publishStatus"
+    }
+  ],
+  "$defs": {
+    "location": {
+      "type": "object",
+      "required": [
+        "path",
+        "start_line",
+        "end_line"
+      ],
+      "properties": {
+        "path": {
+          "type": "string"
+        },
+        "start_line": {
+          "type": "integer",
+          "minimum": 1
+        },
+        "end_line": {
+          "type": "integer",
+          "minimum": 1
+        }
+      }
+    },
+    "anchor": {
+      "type": "object",
+      "required": [
+        "text",
+        "status",
+        "locations"
+      ],
+      "properties": {
+        "text": {
+          "type": "string"
+        },
+        "status": {
+          "enum": [
+            "unrecorded",
+            "missing",
+            "exact",
+            "ambiguous"
+          ]
+        },
+        "locations": {
+          "type": "array",
+          "items": {
+            "$ref": "#/$defs/location"
+          }
+        }
+      }
+    },
+    "thread": {
+      "type": "object",
+      "required": [
+        "id",
+        "state",
+        "request",
+        "replies",
+        "location",
+        "anchor"
+      ],
+      "properties": {
+        "id": {
+          "type": "string"
+        },
+        "state": {
+          "enum": [
+            "open",
+            "resolved"
+          ]
+        },
+        "request": {
+          "type": "string"
+        },
+        "replies": {
+          "type": "array",
+          "items": {
+            "type": "string"
+          }
+        },
+        "location": {
+          "$ref": "#/$defs/location"
+        },
+        "anchor": {
+          "$ref": "#/$defs/anchor"
+        }
+      }
+    },
+    "feedback": {
+      "type": "object",
+      "required": [
+        "status",
+        "threads",
+        "diagnostics"
+      ],
+      "properties": {
+        "status": {
+          "enum": [
+            "found",
+            "missing",
+            "ambiguous"
+          ]
+        },
+        "threads": {
+          "type": "array",
+          "items": {
+            "$ref": "#/$defs/thread"
+          }
+        },
+        "diagnostics": {
+          "type": "array",
+          "items": {
+            "type": "string"
+          }
+        }
+      }
+    },
+    "approval": {
+      "type": "object",
+      "required": [
+        "identity",
+        "revision",
+        "target",
+        "destination",
+        "payload_sha256",
+        "approved_at"
+      ],
+      "properties": {
+        "identity": {
+          "type": "string"
+        },
+        "revision": {
+          "type": "string",
+          "pattern": "^sha256:[0-9a-f]{64}$"
+        },
+        "target": {
+          "type": "string"
+        },
+        "destination": {
+          "type": "string"
+        },
+        "payload_sha256": {
+          "type": "string",
+          "pattern": "^sha256:[0-9a-f]{64}$"
+        },
+        "approved_at": {
+          "type": "string",
+          "format": "date-time"
+        },
+        "published_at": {
+          "type": "string",
+          "format": "date-time"
+        }
+      }
+    },
+    "receipt": {
+      "type": "object",
+      "required": [
+        "identity",
+        "revision",
+        "target",
+        "destination",
+        "payload_sha256",
+        "approved_at",
+        "published_at"
+      ],
+      "properties": {
+        "identity": {
+          "type": "string"
+        },
+        "revision": {
+          "type": "string",
+          "pattern": "^sha256:[0-9a-f]{64}$"
+        },
+        "target": {
+          "type": "string"
+        },
+        "destination": {
+          "type": "string"
+        },
+        "payload_sha256": {
+          "type": "string",
+          "pattern": "^sha256:[0-9a-f]{64}$"
+        },
+        "approved_at": {
+          "type": "string",
+          "format": "date-time"
+        },
+        "published_at": {
+          "type": "string",
+          "format": "date-time"
+        }
+      }
+    },
+    "evidence": {
+      "type": "object",
+      "required": [
+        "identity",
+        "revision",
+        "target",
+        "destination",
+        "payload_sha256",
+        "approved_at",
+        "destination_verified"
+      ],
+      "properties": {
+        "identity": {
+          "type": "string"
+        },
+        "revision": {
+          "type": "string",
+          "pattern": "^sha256:[0-9a-f]{64}$"
+        },
+        "target": {
+          "type": "string"
+        },
+        "destination": {
+          "type": "string"
+        },
+        "payload_sha256": {
+          "type": "string",
+          "pattern": "^sha256:[0-9a-f]{64}$"
+        },
+        "approved_at": {
+          "type": "string",
+          "format": "date-time"
+        },
+        "published_at": {
+          "type": "string",
+          "format": "date-time"
+        },
+        "destination_verified": {
+          "type": "boolean"
+        }
+      }
+    },
+    "outputRevision": {
+      "type": "object",
+      "required": [
+        "data"
+      ],
+      "properties": {
+        "data": {
+          "type": "object",
+          "required": [
+            "identity",
+            "revision"
+          ],
+          "properties": {
+            "identity": {
+              "type": "string"
+            },
+            "revision": {
+              "type": "string",
+              "pattern": "^sha256:[0-9a-f]{64}$"
+            }
+          }
+        }
+      }
+    },
+    "outputFeedback": {
+      "type": "object",
+      "required": [
+        "data"
+      ],
+      "properties": {
+        "data": {
+          "type": "object",
+          "required": [
+            "identity",
+            "editable_path",
+            "feedback"
+          ],
+          "properties": {
+            "identity": {
+              "type": "string"
+            },
+            "editable_path": {
+              "type": "string"
+            },
+            "feedback": {
+              "$ref": "#/$defs/feedback"
+            }
+          }
+        }
+      }
+    },
+    "buildOutput": {
+      "type": "object",
+      "required": [
+        "data"
+      ],
+      "properties": {
+        "data": {
+          "type": "object",
+          "required": [
+            "output",
+            "location",
+            "revision",
+            "artifact_sha256"
+          ],
+          "properties": {
+            "output": {
+              "type": "string"
+            },
+            "location": {
+              "type": "object",
+              "required": [
+                "identity"
+              ],
+              "properties": {
+                "identity": {
+                  "type": "string"
+                }
+              }
+            },
+            "revision": {
+              "type": "string",
+              "pattern": "^sha256:[0-9a-f]{64}$"
+            },
+            "artifact_sha256": {
+              "type": "string",
+              "pattern": "^sha256:[0-9a-f]{64}$"
+            }
+          }
+        }
+      }
+    },
+    "publishReady": {
+      "type": "object",
+      "required": [
+        "data"
+      ],
+      "properties": {
+        "data": {
+          "$ref": "#/$defs/approval"
+        }
+      }
+    },
+    "publishPreview": {
+      "type": "object",
+      "required": [
+        "data"
+      ],
+      "properties": {
+        "data": {
+          "type": "object",
+          "required": [
+            "target_type",
+            "result",
+            "revision",
+            "payload_sha256",
+            "destination"
+          ],
+          "properties": {
+            "target_type": {
+              "const": "local"
+            },
+            "result": {
+              "const": "preview"
+            },
+            "revision": {
+              "type": "string",
+              "pattern": "^sha256:[0-9a-f]{64}$"
+            },
+            "payload_sha256": {
+              "type": "string",
+              "pattern": "^sha256:[0-9a-f]{64}$"
+            },
+            "destination": {
+              "type": "string"
+            }
+          }
+        }
+      }
+    },
+    "publishLocal": {
+      "type": "object",
+      "required": [
+        "data"
+      ],
+      "properties": {
+        "data": {
+          "type": "object",
+          "required": [
+            "target_type",
+            "result",
+            "receipt"
+          ],
+          "properties": {
+            "target_type": {
+              "const": "local"
+            },
+            "result": {
+              "const": "published"
+            },
+            "receipt": {
+              "$ref": "#/$defs/receipt"
+            }
+          }
+        }
+      }
+    },
+    "publishPrompt": {
+      "type": "object",
+      "required": [
+        "data"
+      ],
+      "properties": {
+        "data": {
+          "type": "object",
+          "required": [
+            "target_type",
+            "result",
+            "prompt"
+          ],
+          "properties": {
+            "target_type": {
+              "const": "yuque-prompt"
+            },
+            "result": {
+              "const": "prompt_generated"
+            },
+            "prompt": {
+              "type": "string"
+            }
+          }
+        }
+      }
+    },
+    "publishStatus": {
+      "type": "object",
+      "required": [
+        "data"
+      ],
+      "properties": {
+        "data": {
+          "type": "object",
+          "required": [
+            "identity",
+            "current_revision",
+            "revision",
+            "state",
+            "records"
+          ],
+          "properties": {
+            "identity": {
+              "type": "string"
+            },
+            "current_revision": {
+              "type": "string",
+              "pattern": "^sha256:[0-9a-f]{64}$"
+            },
+            "revision": {
+              "type": "string",
+              "pattern": "^sha256:[0-9a-f]{64}$"
+            },
+            "target": {
+              "type": "string"
+            },
+            "state": {
+              "enum": [
+                "draft",
+                "ready",
+                "published"
+              ]
+            },
+            "records": {
+              "type": "array",
+              "items": {
+                "$ref": "#/$defs/evidence"
+              }
+            }
+          }
+        }
+      }
+    }
+  }
+}

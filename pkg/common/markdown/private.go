@@ -1,6 +1,7 @@
 package markdown
 
 import (
+	"bytes"
 	"strings"
 	"unicode"
 )
@@ -73,4 +74,47 @@ func privateHeader(quoted string) (string, bool) {
 	}
 	kind = strings.ToLower(kind)
 	return strings.TrimSpace(title), strings.HasPrefix(kind, "mf-") || strings.HasPrefix(kind, "mind-forge-")
+}
+
+// PrivateContinuation locates a callout split by an unquoted blank line.
+type PrivateContinuation struct {
+	StartLine, EndLine int
+	Title              string
+}
+
+// StripPrivateCallouts removes private regions while retaining public Markdown.
+func StripPrivateCallouts(content string) (string, []PrivateContinuation) {
+	_, body, _, _ := InitialFrontMatter(content)
+	prefix := content[:len(content)-len(body)]
+	offset := strings.Count(prefix, "\n")
+	lines := strings.SplitAfter(body, "\n")
+	if lines[len(lines)-1] == "" {
+		lines = lines[:len(lines)-1]
+	}
+	var result bytes.Buffer
+	result.WriteString(prefix)
+	var warnings []PrivateContinuation
+	first := 0
+	for _, callout := range PrivateCallouts(lines) {
+		for _, line := range lines[first : callout.StartLine-1] {
+			result.WriteString(line)
+		}
+		if callout.Continued {
+			warnings = append(warnings, PrivateContinuation{StartLine: offset + callout.StartLine, EndLine: offset + callout.EndLine, Title: callout.Title})
+		}
+		for bytes.HasSuffix(result.Bytes(), []byte("\n\n\n")) {
+			result.Truncate(result.Len() - 1)
+		}
+		first = callout.EndLine
+		for first < len(lines) && strings.TrimSpace(lines[first]) == "" {
+			first++
+		}
+		if result.Len() > 0 && !bytes.HasSuffix(result.Bytes(), []byte("\n\n")) && first < len(lines) {
+			result.WriteByte('\n')
+		}
+	}
+	for _, line := range lines[first:] {
+		result.WriteString(line)
+	}
+	return result.String(), warnings
 }

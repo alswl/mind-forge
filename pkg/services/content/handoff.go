@@ -61,11 +61,11 @@ func ReadOutputHandoff(ctx context.Context, project string, item model.Output) (
 		if err := ctx.Err(); err != nil {
 			return OutputHandoffView{}, err
 		}
-		records, err := readHandoffCallouts(file)
+		body, err := readAuthoredMarkdown(file, "handoff")
 		if err != nil {
 			return OutputHandoffView{}, err
 		}
-		for _, record := range records {
+		for _, record := range markdown.HandoffCallouts(body) {
 			if len(view.Locations) == 0 {
 				first = record
 			}
@@ -86,20 +86,20 @@ func ReadOutputHandoff(ctx context.Context, project string, item model.Output) (
 	return OutputHandoffView{Output: item, EditablePath: path, Handoff: view}, nil
 }
 
-func readHandoffCallouts(path string) ([]markdown.HandoffCallout, error) {
+func readAuthoredMarkdown(path, projection string) (string, error) {
 	info, err := os.Lstat(path)
 	if err != nil {
-		return nil, err
+		return "", err
 	}
 	if !info.Mode().IsRegular() {
-		return nil, fmt.Errorf("handoff source is not a regular Markdown file: %s", path)
+		return "", fmt.Errorf("%s source is not a regular Markdown file: %s", projection, path)
 	}
 	body, err := os.ReadFile(path)
 	if err != nil {
-		return nil, err
+		return "", err
 	}
 	if !utf8.Valid(body) {
-		return nil, fmt.Errorf("handoff source is not valid UTF-8: %s", path)
+		return "", fmt.Errorf("%s source is not valid UTF-8: %s", projection, path)
 	}
-	return markdown.HandoffCallouts(string(body)), nil
+	return string(body), nil
 }

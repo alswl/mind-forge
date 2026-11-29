@@ -10,3 +10,6 @@ Use these pages to check exact command, path, field, and compatibility contracts
 
 For task sequences, use the [user guides](../guide/README.md).
 Regenerate command help with `make generate-manual` from the repository root.
+
+- [Creative lifecycle JSON schema](creative-lifecycle.schema.json) describes
+  the additive revision, feedback, build, approval and delivery response fields.

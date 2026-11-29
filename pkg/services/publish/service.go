@@ -19,7 +19,8 @@ import (
 
 type RunOptions struct {
 	Context                                          context.Context
-	Target                                           *string
+	Target, Revision, ExpectedPayload                *string
+	approve                                          bool
 	DryRun, Force, StripFrontMatter, KeepFrontMatter bool
 }
 type UpdateOptions struct {
@@ -132,7 +133,7 @@ func Run(root, project, selector string, opts RunOptions) (model.PublishRunOutco
 		return result, nil, nil, err
 	}
 	article, selected, err := articleFor(root, project, selector, config)
-	if err != nil && config.ContentLayout == nil {
+	if err != nil && config.ContentLayout == nil && opts.Revision == nil {
 		if opts.DryRun {
 			article, err = content.PreviewRefreshedArticle(project, selector, config)
 		} else {
@@ -149,6 +150,9 @@ func Run(root, project, selector string, opts RunOptions) (model.PublishRunOutco
 	if err != nil {
 		return result, nil, nil, err
 	}
+	if opts.Revision != nil && selected == nil {
+		return result, nil, nil, output.Usage("--revision requires a Mind Output", "")
+	}
 	resolved, err := ResolveTarget(root, project, config, opts.Target)
 	if err != nil {
 		return result, selected, nil, err
@@ -156,6 +160,17 @@ func Run(root, project, selector string, opts RunOptions) (model.PublishRunOutco
 	target := resolved.Target
 	if target.Type != "local" && target.Type != "yuque-prompt" {
 		return result, selected, nil, output.NotImplemented("publish target type '"+target.Type+"' is not yet implemented", "tracked in upcoming ROADMAP-004; use type 'local' or 'yuque-prompt' instead")
+	}
+	if selected != nil && target.Type == "local" && !opts.DryRun {
+		if opts.Target == nil || opts.Revision == nil || *opts.Target == "" || *opts.Revision == "" {
+			return result, selected, nil, problem("approval_required", "local Output publication requires an explicit target and revision", "read the current revision and record author approval with mf publish ready")
+		}
+		if selector != selected.Identity {
+			return result, selected, nil, output.Usage("guarded publication requires the exact Output identity", "use the identity returned by mf output show")
+		}
+	}
+	if opts.Revision != nil && target.Type != "local" {
+		return result, selected, nil, problem("unsupported_publication_target", "target "+target.Name+" cannot record verified publication", "yuque-prompt only generates a prompt")
 	}
 	artifact, size, err := LocateArtifact(project, config, article, selected)
 	if err != nil {
@@ -187,6 +202,7 @@ func Run(root, project, selector string, opts RunOptions) (model.PublishRunOutco
 			if err != nil {
 				return result, selected, nil, err
 			}
+			dest = canonical
 			rel, err := filepath.Rel(projectRoot, canonical)
 			if err != nil {
 				return result, selected, nil, err
@@ -207,6 +223,16 @@ func Run(root, project, selector string, opts RunOptions) (model.PublishRunOutco
 		if err := ctx.Err(); err != nil {
 			return result, selected, notes, err
 		}
+		result.Local = &model.LocalRunOutcome{TargetName: target.Name, Article: selector, Source: artifact, Destination: dest, SizeBytes: size, DryRun: opts.DryRun, EffectiveDate: date}
+		if selected != nil {
+			result.Local.Result = "preview"
+		}
+		if selected != nil && (opts.Revision != nil || opts.DryRun) {
+			if err := guardedLocal(ctx, root, project, config, article, *selected, opts, result.Local); err != nil {
+				return model.PublishRunOutcome{}, selected, notes, err
+			}
+			return result, selected, notes, nil
+		}
 		if !opts.DryRun {
 			raw, err := readText(artifact)
 			if err != nil {
@@ -216,7 +242,6 @@ func Run(root, project, selector string, opts RunOptions) (model.PublishRunOutco
 				return result, selected, notes, err
 			}
 		}
-		result.Local = &model.LocalRunOutcome{TargetName: target.Name, Article: selector, Source: artifact, Destination: dest, SizeBytes: size, DryRun: opts.DryRun, EffectiveDate: date}
 		return result, selected, notes, nil
 	}
 	raw, err := readText(artifact)
@@ -236,8 +261,12 @@ func Run(root, project, selector string, opts RunOptions) (model.PublishRunOutco
 	if err != nil {
 		return result, selected, nil, err
 	}
-	suggested := fmt.Sprintf("mf publish update %s --target %s --status published --target-url <URL>", selector, target.Name)
-	prompt := fmt.Sprintf("Please publish the following article to yuque-prompt (target: %s).\nArticle: %s\nSource: %s\nAfter publishing, run:\n\n    %s", target.Name, selector, article.Path, suggested)
+	suggested := ""
+	prompt := fmt.Sprintf("Prepare this article for the Yuque target %s.\nArticle: %s\nSource: %s", target.Name, selector, article.Path)
+	if selected == nil {
+		suggested = fmt.Sprintf("mf publish update %s --target %s --status published --target-url <URL>", selector, target.Name)
+		prompt = fmt.Sprintf("Please publish the following article to yuque-prompt (target: %s).\nArticle: %s\nSource: %s\nAfter publishing, run:\n\n    %s", target.Name, selector, article.Path, suggested)
+	}
 	envelope := target.Config
 	if envelope == nil {
 		envelope = map[string]any{}
@@ -257,6 +286,12 @@ func Run(root, project, selector string, opts RunOptions) (model.PublishRunOutco
 			return result, selected, notes, err
 		}
 		outcome.Destination = &dest
+	}
+	if selected != nil {
+		outcome.Result = "prompt_generated"
+		if opts.DryRun {
+			outcome.Result = "preview"
+		}
 	}
 	result.YuquePrompt = outcome
 	return result, selected, notes, nil
