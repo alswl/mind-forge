@@ -36,6 +36,9 @@ func executePublishStatus(e commandExecution) error {
 	if view.Confirmation != nil {
 		lines = append(lines, "  Confirmed Markdown "+view.Confirmation.ArtifactDigest)
 	}
+	if view.ConfirmationMatchesArtifact != nil {
+		lines = append(lines, fmt.Sprintf("  Current Markdown %s matches confirmation=%t", view.CurrentArtifactDigest, *view.ConfirmationMatchesArtifact))
+	}
 	for _, record := range view.Records {
 		lines = append(lines, fmt.Sprintf("  %s %s %s verified=%t", record.Target, record.Destination, record.PayloadDigest, record.DestinationVerified))
 	}

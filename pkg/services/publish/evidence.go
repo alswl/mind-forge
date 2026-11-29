@@ -24,13 +24,15 @@ type EvidenceResult struct {
 }
 
 type StatusView struct {
-	Identity        string                     `json:"identity"`
-	CurrentRevision string                     `json:"current_revision"`
-	Revision        string                     `json:"revision"`
-	Target          *string                    `json:"target,omitempty"`
-	State           string                     `json:"state"`
-	Records         []EvidenceResult           `json:"records"`
-	Confirmation    *model.PublicationEvidence `json:"confirmation,omitempty"`
+	Identity                    string                     `json:"identity"`
+	CurrentRevision             string                     `json:"current_revision"`
+	Revision                    string                     `json:"revision"`
+	Target                      *string                    `json:"target,omitempty"`
+	State                       string                     `json:"state"`
+	Records                     []EvidenceResult           `json:"records"`
+	Confirmation                *model.PublicationEvidence `json:"confirmation,omitempty"`
+	CurrentArtifactDigest       string                     `json:"current_artifact_sha256,omitempty"`
+	ConfirmationMatchesArtifact *bool                      `json:"confirmation_matches_artifact,omitempty"`
 }
 
 // Ready records a revision confirmation or approval of an exact local payload.
@@ -52,7 +54,7 @@ func Ready(root, project, selector string, opts RunOptions) (model.PublicationEv
 	return *run.Local.Receipt, nil
 }
 
-func guardedLocal(ctx context.Context, root, project string, config *model.MindConfig, article model.Article, selected model.Output, opts RunOptions, local *model.LocalRunOutcome) error {
+func guardedLocal(ctx context.Context, root, project string, config *model.MindConfig, article model.Article, selected model.Output, opts RunOptions, local *model.LocalRunOutcome, warnings *[]string) error {
 	prepared, err := build.Prepare(root, project, selected.Identity, build.Options{Context: ctx})
 	if err != nil {
 		return err
@@ -133,15 +135,13 @@ func guardedLocal(ctx context.Context, root, project string, config *model.MindC
 		local.Result = "published"
 		return nil
 	}
-	if err := publishFile(record.Destination, payload, opts.Force); err != nil {
+	record.PublishedAt = time.Now().UTC().Format(time.RFC3339Nano)
+	warning, err := deliverLocal(path, record, payload, opts.Force, persistReceipt)
+	if err != nil {
 		return err
 	}
-	if !verifiedDestination(record) {
-		return problem("publication_unverified", "could not verify destination bytes: "+record.Destination, "inspect the destination before retrying")
-	}
-	record.PublishedAt = time.Now().UTC().Format(time.RFC3339Nano)
-	if err := writeEvidence(path, record); err != nil {
-		return problem("publication_unverified", "destination was written but its receipt could not be recorded: "+err.Error(), "inspect the destination before retrying")
+	if warning != "" {
+		*warnings = append(*warnings, warning)
 	}
 	local.Receipt = &record
 	local.Result = "published"
@@ -200,14 +200,23 @@ func Status(ctx context.Context, root, project, selector string, target, revisio
 		}
 		verified := record.PublishedAt != "" && verifiedDestination(record)
 		view.Records = append(view.Records, EvidenceResult{record, verified})
-		if verified {
+		if record.PublishedAt != "" {
 			view.State = "published"
 		} else if view.State == "draft" && current == record.Revision && currentApproval(ctx, root, project, record) {
 			view.State = "ready"
 		}
 	}
-	if view.State == "draft" && view.Confirmation != nil && view.Revision == current {
-		view.State = "ready"
+	if view.Confirmation != nil && view.Revision == current {
+		body, renderedRevision, _, err := prepared.RenderWithRevision()
+		if err != nil {
+			return StatusView{}, err
+		}
+		view.CurrentArtifactDigest = markdown.Digest(body)
+		matches := renderedRevision == current && view.CurrentArtifactDigest == view.Confirmation.ArtifactDigest
+		view.ConfirmationMatchesArtifact = &matches
+		if view.State == "draft" && matches {
+			view.State = "ready"
+		}
 	}
 	return view, nil
 }
@@ -276,9 +285,14 @@ func writeEvidence(path string, record model.PublicationEvidence) error {
 	if err := os.MkdirAll(filepath.Dir(path), 0700); err != nil {
 		return err
 	}
-	raw, err := json.MarshalIndent(record, "", "  ")
+	raw, err := evidenceBytes(record)
 	if err != nil {
 		return err
 	}
-	return (store.AtomicWriter{}).Write(path, append(raw, '\n'), 0600)
+	return (store.AtomicWriter{}).Write(path, raw, 0600)
+}
+
+func evidenceBytes(record model.PublicationEvidence) ([]byte, error) {
+	raw, err := json.MarshalIndent(record, "", "  ")
+	return append(raw, '\n'), err
 }

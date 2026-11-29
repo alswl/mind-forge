@@ -18,7 +18,10 @@ No build file is needed. The command records the exact default Markdown
 digest as `artifact_sha256`. When the author confirmed an artifact you
 already inspected, pass its digest using `--payload-sha256`. Read back
 `mf publish status ID --json` for the current `confirmation` and state.
-Report the confirmed revision. Wait for a target and explicit delivery
+Report the confirmed revision. If `confirmation_matches_artifact` is false,
+explain that the public revision still has an author confirmation and the
+current rendered bytes differ. Show the changed bytes and get approval
+before delivering those bytes. Wait for a target and explicit delivery
 instruction before proceeding with publication.
 
 ## Deliver to an explicit target
@@ -45,7 +48,9 @@ instruction before proceeding with publication.
    `mf publish run ID --target NAME --revision REV --json`. Verify the actual
    destination against `receipt.payload_sha256`. Return the identity, revision,
    target and verified destination. If the outcome is uncertain, check the
-   destination and status before retrying.
+   destination and status before retrying. A historical Published receipt
+   establishes past delivery. Check `destination_verified` to establish
+   whether the destination still contains those bytes.
 
 A new public revision needs author confirmation. Build, preview, approval and
 `mf publish update` are separate from delivery. The author decides whether

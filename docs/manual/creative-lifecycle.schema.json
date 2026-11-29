@@ -506,7 +506,14 @@
                 "$ref": "#/$defs/evidence"
               }
             },
-            "confirmation": {
+            "current_artifact_sha256": {
+            "type": "string",
+            "pattern": "^sha256:[0-9a-f]{64}$"
+          },
+          "confirmation_matches_artifact": {
+            "type": "boolean"
+          },
+          "confirmation": {
               "$ref": "#/$defs/confirmation"
             }
           }

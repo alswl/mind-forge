@@ -100,6 +100,10 @@ mf publish status "$output_id" --json
 This records the current revision and its default Markdown digest. It writes
 only confirmation evidence. A public edit returns the current revision to
 Draft, while private-only edits preserve readiness.
+If a build setting changes the rendered bytes, status keeps the public
+revision confirmation and reports `confirmation_matches_artifact: false`
+along with the current artifact digest. Review and approve the changed
+payload before delivering it.
 
 Delivery uses the existing default Markdown build. Select an explicit target
 and use the exact Output identity. For example, with a configured local target
@@ -132,8 +136,10 @@ mf publish status "$output_id" --target desk --revision "$revision" --json
 ```
 
 A changed body, stale build, altered payload, or different destination requires
-reconciliation before delivery. Verify the destination file against the receipt's
-payload digest. Prompt generation, preview, export and legacy metadata updates
+reconciliation before delivery. A failed receipt write rolls back the
+destination when possible. A committed receipt remains evidence of past
+delivery after the destination changes. Use `destination_verified` and the
+receipt digest to check the bytes currently at that destination. Prompt generation, preview, export and legacy metadata updates
 leave verified publication evidence unchanged.
 See the [layout reference](../manual/content-layout.md) for selection and path constraints.
 

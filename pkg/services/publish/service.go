@@ -229,7 +229,7 @@ func Run(root, project, selector string, opts RunOptions) (model.PublishRunOutco
 			result.Local.Result = "preview"
 		}
 		if selected != nil && (opts.Revision != nil || opts.DryRun) {
-			if err := guardedLocal(ctx, root, project, config, article, *selected, opts, result.Local); err != nil {
+			if err := guardedLocal(ctx, root, project, config, article, *selected, opts, result.Local, &notes); err != nil {
 				return model.PublishRunOutcome{}, selected, notes, err
 			}
 			return result, selected, notes, nil

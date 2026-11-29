@@ -102,15 +102,19 @@ func StripPrivateCallouts(content string) (string, []PrivateContinuation) {
 		if callout.Continued {
 			warnings = append(warnings, PrivateContinuation{StartLine: offset + callout.StartLine, EndLine: offset + callout.EndLine, Title: callout.Title})
 		}
-		for bytes.HasSuffix(result.Bytes(), []byte("\n\n\n")) {
-			result.Truncate(result.Len() - 1)
+		eol := "\n"
+		if bytes.HasSuffix(result.Bytes(), []byte("\r\n")) {
+			eol = "\r\n"
+		}
+		for bytes.HasSuffix(result.Bytes(), []byte(eol+eol+eol)) {
+			result.Truncate(result.Len() - len(eol))
 		}
 		first = callout.EndLine
 		for first < len(lines) && strings.TrimSpace(lines[first]) == "" {
 			first++
 		}
-		if result.Len() > 0 && !bytes.HasSuffix(result.Bytes(), []byte("\n\n")) && first < len(lines) {
-			result.WriteByte('\n')
+		if result.Len() > 0 && !bytes.HasSuffix(result.Bytes(), []byte(eol+eol)) && first < len(lines) {
+			result.WriteString(eol)
 		}
 	}
 	for _, line := range lines[first:] {

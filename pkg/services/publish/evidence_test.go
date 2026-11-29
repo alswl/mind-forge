@@ -114,7 +114,7 @@ func TestLocalOutputEvidenceGuardsActualPayloadAndTarget(t *testing.T) {
 	require.Equal(t, bodyB, string(raw))
 	putPublish(t, root, strings.TrimPrefix(otherPath, root+"/"), "changed outside mf")
 	view := status(&other, nil)
-	require.Equal(t, "ready", view.State)
+	require.Equal(t, "published", view.State)
 	require.False(t, view.Records[0].DestinationVerified)
 	require.NotEmpty(t, view.Records[0].PublishedAt)
 }

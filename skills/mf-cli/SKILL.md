@@ -618,7 +618,12 @@ contains `identity`, `revision`, `artifact_sha256` and `approved_at`.
 The command renders default Markdown in memory. It needs no target or build
 file and writes only confirmation evidence. Unscoped `mf publish status ID
 --json` returns the current `confirmation` and `state: "ready"` when it is
-current. Private-only edits preserve revision. A public edit has a different
+current. Private-only edits preserve revision. When the current revision has a
+confirmation, status exposes `current_artifact_sha256` and
+`confirmation_matches_artifact`. A false match preserves the author's
+confirmation of the public revision, but the changed rendered artifact
+requires explicit approval. Target-free confirmation alone no longer makes
+that artifact Ready. A public edit has a different
 revision and starts in Draft. A historical confirmation remains queryable by
 its hash. Target-scoped status reports evidence for that target.
 
@@ -649,9 +654,11 @@ its hash. Target-scoped status reports evidence for that target.
    `destination_verified`. Status defaults to the current revision and
    accepts a historical hash to read back earlier evidence. Unscoped Ready can come from
    confirmation of the current revision. Target-scoped Ready requires the
-   current build and target to match a target-specific approval. Published requires a
-   receipt and destination bytes that still match. Historical records remain
-   visible when their artifact or destination has changed.
+   current build and target to match a target-specific approval. Published means a durable receipt exists for the queried revision and
+   scope, including when a later delivery overwrites the destination.
+   `destination_verified` reports whether the destination currently matches
+   that particular receipt. Check that field before claiming the channel
+   still contains those bytes.
 
 Local delivery uses the actual default Markdown artifact and never infers
 approval from a Handoff entry. Evidence is stored in the project's private
