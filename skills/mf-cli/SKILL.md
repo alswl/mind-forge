@@ -1,6 +1,6 @@
 ---
 name: mf-cli
-description: Use the mf CLI to manage mind 0.3.0-compatible local knowledge repositories, including minds, zero-to-many editable outputs, category/bundle layouts, Sources, Prompts and Thinking, assets, glossary terms, builds, publishing, render templates, configuration, JSON contracts, and exact command flags. Use for CLI operations, command lookup, automation safety, or structured output reference; use mf-plan or mf-write for mind/output workflows.
+description: Use the mf CLI to manage mind 0.3.0-compatible local knowledge repositories, including minds, zero-to-many editable outputs, category/bundle layouts, Sources, Prompts and Thinking, assets, glossary terms, builds, publishing, render templates, configuration, JSON contracts, and exact command flags. Use for CLI operations, command lookup, automation safety, or structured output reference; use mf, mf-plan, mf-write, mf-review, or mf-publish for authoring workflows.
 ---
 
 # mf-cli — Knowledge Repo CLI
@@ -61,7 +61,7 @@ flag names/defaults, argument arity and JSON/exit contracts. Treat the generated
 manual and each command's help as authoritative; moving code is not a reason to
 invent a command, rename a flag or migrate repository configuration.
 
-Install the three skills by linking them from the clone into a skills
+Install the authoring skills by linking them from the clone into a skills
 directory — `~/.claude/skills/` for every project, `.claude/skills/` inside one
 repo. Symlinks keep them current on `git pull`:
 
@@ -69,7 +69,7 @@ repo. Symlinks keep them current on `git pull`:
 git clone https://github.com/alswl/mind-forge.git
 cd mind-forge
 mkdir -p ~/.claude/skills
-for s in mf-cli mf-plan mf-write; do
+for s in mf mf-cli mf-plan mf-write mf-review mf-publish; do
   ln -sfn "$PWD/skills/$s" ~/.claude/skills/$s
 done
 ```
@@ -298,8 +298,37 @@ simulate rename. Unfinished journals require `lifecycle resume` or `rollback`,
 which refuse later conflicting edits. Completed transactions are not undone by
 rollback. `--emit-plan` plans must be saved outside the watched repository.
 
-There is no Feedback state command. Skills perform semantic review and bounded
-Markdown history edits. Feedback closure is not a universal delivery gate.
+### Read the current body and private feedback
+
+- `mf output show ID --revision --json` returns `data.identity` and
+  `data.revision`, a `sha256:<hex>` identifier of public Markdown before
+  build and target transforms. Private callouts, blocks and comments do not
+  enter the digest. Use the exact current Output identity.
+- `mf output show ID --feedback --json` adds `editable_path` and
+  `data.feedback` to the ordinary Output fields. Inspect `status`,
+  `diagnostics` and `threads[]`. Each thread has `id`, `state` (`open` or
+  `resolved`), `request`, ordered `replies`, source `location`, and
+  `anchor` with `text`, `status` and current `locations`. Locations are
+  absolute file paths with one-based inclusive line ranges. Empty thread IDs
+  identify legacy `mf-feedback` comments before migration.
+
+Keep feedback in editable Markdown. Paste the exact original public
+sentence or a unique literal excerpt on one line under the checkbox.
+
+```markdown
+> [!mf-private] Feedback
+> - [ ] FB-001 — Shorten the last sentence.
+>   - Anchor: The meeting ran longer than anyone expected.
+>   - Author (2026-09-08): Keep the concrete example.
+```
+
+The anchor is `exact` for one current match, `missing` after replacement,
+`ambiguous` for multiple matches, or `unrecorded` for old threads without
+a saved quote. Keep the original quote even after replacement. Duplicate
+IDs produce an ambiguous Feedback view with both thread locations. Change
+state by editing the checkbox after verifying the revision and recording a
+reply. The projections are read-only and their flags are mutually exclusive
+with each other and `--handoff`. Open feedback can remain during delivery.
 
 ### `mf article` — Legacy article commands
 
@@ -580,15 +609,65 @@ The build **fails** (rather than emit a titleless artifact) if the first/title b
 
 ### `mf publish` — Publish selected outputs and manage targets
 
-Subcommands: `run`, `update`, `target`.
+Subcommands include `ready`, `run`, `status`, `update` and `target`.
 
-**`mf publish run <ARTICLE>`**
-Publish the selected output (or legacy article) to a target (supported: `local`, `yuque-prompt`). Use exact output identity and explicit publication authorization; an update record is not proof of publication.
-`--target <TARGET>` — Publish target (optional when `publish.default_target` is configured)
+For an editable Mind Output, use the CLI-returned identity for all commands.
+When the author confirms the current version, run
+`mf publish ready ID --revision REV --json` in that turn. The response
+contains `identity`, `revision`, `artifact_sha256` and `approved_at`.
+The command renders default Markdown in memory. It needs no target or build
+file and writes only confirmation evidence. Unscoped `mf publish status ID
+--json` returns the current `confirmation` and `state: "ready"` when it is
+current. Private-only edits preserve revision. When the current revision has a
+confirmation, status exposes `current_artifact_sha256` and
+`confirmation_matches_artifact`. A false match preserves the author's
+confirmation of the public revision, but the changed rendered artifact
+requires explicit approval. Target-free confirmation alone no longer makes
+that artifact Ready. A public edit has a different
+revision and starts in Draft. A historical confirmation remains queryable by
+its hash. Target-scoped status reports evidence for that target.
 
-Without `--target`, `mf` resolves the configured `publish.default_target` from `mind.yaml`. File-based publishers (`.mind-forge/publisher/<name>.yaml`) are discovered for both explicit and default targets. Local publishers honor `config.prefix` for the destination filename.
+1. `mf build ID --format markdown --json` writes the default artifact.
+   Inspect the returned file and its `artifact_sha256` and public `revision`.
+   A custom output path or HTML build is an export.
+2. `mf publish run ID --target NAME --dry-run --json` previews the local
+   destination and reports `result: "preview"`, `revision` and
+   `payload_sha256`. Front matter options affect the target payload. Preview
+   leaves approval and destination files untouched.
+3. `mf publish ready ID --target NAME --revision REV --payload-sha256 HASH --json`
+   records explicit author approval after verifying the artifact against the
+   current render. The optional digest check binds the command to the previewed
+   bytes. After an explicit instruction to deliver, add
+   `--from-confirmation` to reuse a target-free confirmation only when the
+   exact target bytes match its saved Markdown digest. An altered payload
+   needs explicit author approval. The returned target evidence includes `identity`, `revision`, `target`,
+   `destination`, `payload_sha256` and `approved_at`.
+4. `mf publish run ID --target NAME --revision REV --json` requires matching
+   approval before a local write, including with `--force`. It returns
+   `result: "published"` and a `receipt` with `published_at` after reading
+   back and verifying the real destination. Keep the same front matter
+   options for preview, approval and delivery. Read back the file separately
+   when reporting publication.
+5. `mf publish status ID [--target NAME] [--revision REV] --json` shows
+   `current_revision`, the queried `revision`, `state` and `records[]`.
+   State is `draft`, `ready`, or `published`. Records include
+   `destination_verified`. Status defaults to the current revision and
+   accepts a historical hash to read back earlier evidence. Unscoped Ready can come from
+   confirmation of the current revision. Target-scoped Ready requires the
+   current build and target to match a target-specific approval. Published means a durable receipt exists for the queried revision and
+   scope, including when a later delivery overwrites the destination.
+   `destination_verified` reports whether the destination currently matches
+   that particular receipt. Check that field before claiming the channel
+   still contains those bytes.
 
-Private content stripped at build (spec 073) is inherited by every target — the exclusion happens once during assembly, so no per-target transform is required.
+Local delivery uses the actual default Markdown artifact and never infers
+approval from a Handoff entry. Evidence is stored in the project's private
+`.mind-forge/publication/` directory. `publish update` changes legacy
+metadata independently. `yuque-prompt` can generate a prompt and an export
+with `result: "prompt_generated"` for an Output. It produces no publication
+receipt. Legacy Articles retain their existing target selection and behavior,
+including an optional configured `publish.default_target`. Publishers can be
+defined in project `mind.yaml` or repository `.mind-forge/publisher/`.
 
 **`mf publish update <ARTICLE>`**
 Update a `publish_records` entry in `mind-index.yaml`.
@@ -688,11 +767,10 @@ mf mind index --check --project my-project --json
 
 # Build and explicitly authorized publication
 mf build projects/my-project::brief::design --dry-run --json
-mf build projects/my-project::brief::design --format html --json
+mf build projects/my-project::brief::design --format markdown --json
 mf publish target list --json
-mf publish run projects/my-project::brief::design --target local --json
-# Only if record maintenance was also requested:
-mf publish update projects/my-project::brief::design --target local --set status=published
+mf publish run projects/my-project::brief::design --target local --dry-run --json
+# After the author confirms and separately authorizes delivery, use the ready and run commands above.
 
 # Terms
 mf term new "Zettelkasten" --definition "A note-taking method" --project my-project

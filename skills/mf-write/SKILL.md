@@ -2,19 +2,18 @@
 name: mf-write
 metadata:
   version: 0.3.0
-description: Develop a legacy article or a selected output of a mind into detailed prose using its framework, selected private suggestions, Word-style feedback threads, prompt, sources, and thinking ledger; resolve verified feedback with [x]. Use for drafting, editorial revision, feedback incorporation, assembly, review, build, or explicit publishing; use mf-plan when the primary work is research, comparison, user choice, or changing goals, criteria, and structure.
+description: Develop a legacy article or a selected output of a mind into detailed prose using its framework, selected private suggestions, Word-style feedback threads, prompt, sources, and thinking ledger; resolve verified feedback with [x]. Use for drafting, editorial revision, feedback incorporation, assembly or build; use mf-plan when the primary work is research, comparison, user choice, or changing goals, criteria, and structure.
 ---
 
-# Write and ship a mind-forge article
+# Draft and revise a mind-forge article
 
-Own drafting, revision, expression, assembly, and delivery. Use an existing framework when available. When the author authorizes trial prose and the intent and evidence support it, start with a small draft even if the overall outline is still open. Use the same prompt, evidence, reasoning, and feedback across writing and planning.
+Own drafting, revision, expression and assembly. Use an existing framework when available. When the author authorizes trial prose and the intent and evidence support it, start with a small draft even if the overall outline is still open. Use the same prompt, evidence, reasoning, and feedback across writing and planning.
 
 ## Deliver data reports
 
 When the author requests a data report, pass approved narrative and
 deliverable data to `$mf-report`. Use its verified artifact paths in the
-handoff. Continue the existing Markdown build or authorized publish for
-ordinary editable Outputs.
+handoff. Use the Markdown build for ordinary editable Outputs.
 
 ## Resolve the project mode and writing target
 
@@ -29,7 +28,7 @@ Before creating a Mind/Output deliverable, reuse the resolved Mind or create it 
 | New short, cohesive deliverable | `mf article new <title> --file -p <project> --json` | `mf output new <mind> <name> --file -p <project> --json` |
 | New deliverable with independently maintained sections | `mf article new <title> -p <project> --json` | `mf output new <mind> <name> -p <project> --json` |
 | Reconcile after edits | `mf article index -p <project> --json`, then `mf article lint -p <project> --json` (Article index has no `--check`) | `mf mind index -p <project> --json`, then `mf mind index --check -p <project> --json` |
-| Build / authorized publish | `mf build <article-selector> -p <project> ...`; `mf publish run <article-selector> -p <project> --target <target> ...` | `mf build <output-identity> ...`; `mf publish run <output-identity> --target <target> ...` |
+| Build | `mf build <article-selector> -p <project> ...` | `mf build <output-identity> ...` |
 
 For a newly created legacy article, read `data.details.path`, refresh `article list`, and use the listed identity for that path in `article show`. Directory create responses may include a trailing `/`. After `mf output new`, read back the created output identity and path.
 
@@ -44,7 +43,7 @@ In the rest of this skill, “selected output” also means the resolved legacy 
 
 ## Resume and save the selected Output
 
-For category or bundle, resolve the exact Output and run `mf output show <output-identity> --handoff --json` before editing. Use the returned `editable_path` and `handoff.locations` to review the authored Markdown alongside the decision, rework and evidence, open items and next step. In a fresh session, report what you recovered and the next action before revising. With `missing` or an older CLI that lacks the flag, read the existing private notes and bound roles and report any gap. For `invalid` or `ambiguous`, report the diagnostics and locations and resolve the record only when its authority and the authorized edit are clear.
+For category or bundle, resolve the exact Output and run `mf output show <output-identity> --handoff --json` and `mf output show <output-identity> --feedback --json` before editing. Use the returned `editable_path` and `handoff.locations` to review the authored Markdown alongside the decision, rework and evidence, open items and next step. In a fresh session, report what you recovered and the next action before revising. With `missing` or an older CLI that lacks the flag, read the existing private notes and bound roles and report any gap. For `invalid` or `ambiguous`, report the diagnostics and locations and resolve the record only when its authority and the authorized edit are clear.
 
 During an authorized creative turn, update the one `Handoff` callout in the selected editable Markdown file or its existing author block when saving a writing checkpoint, changing a material decision or returning to `$mf-plan`. Use the four fields in `$mf-cli`. Keep the current decision, still-relevant reasons for rework and their evidence references, open items and next step. Re-query the same identity to verify the saved record. Existing author intent, Sources, Thinking, Suggestions and Feedback retain their own roles. Leave Legacy Article handoff on its existing path.
 
@@ -52,7 +51,7 @@ During an authorized creative turn, update the one `Handoff` callout in the sele
 
 - Select only the requested files and scope; otherwise continue empty, stub, or explicitly targeted sections.
 - Reconcile recovered work with the latest instruction. Carry forward only explicit author authorization that applies to this output and scope. For a Legacy Article, recover from its private plan or existing Thinking keyed to the exact CLI identity.
-- Start with a useful, reviewable draft of the authorized section when the saved plan gives it enough direction. Place author-supplied prose verbatim in the agreed context and preserve the surrounding heading hierarchy. Leave deferred sections as they are. Use feedback and verified new material to revise the draft in later passes, and report the next unresolved choice only if it affects the work the author wants to do next.
+- Start with a useful, reviewable draft of the authorized section when the author provides a workable idea, existing prose, or actionable feedback. A short draft can be delivered in chat on the first turn from one idea. A full plan, saved task state, and closure of unrelated feedback are optional. Place author-supplied prose verbatim in the agreed context and preserve the surrounding heading hierarchy. Leave deferred sections as they are. Use feedback and verified new material to revise the draft in later passes, and report the next unresolved choice only if it affects the work the author wants to do next.
 - Treat the existing heading hierarchy as the writing contract. Expand it section by section; if the overall structure must change, record the reason and hand the structural decision back to `$mf-plan`.
 - Read private regions titled `Suggestions` and `Feedback` as workflow input. In `Suggestions`, ensure `[x]` items are reflected in the prose and leave `[ ]` items dormant unless the user explicitly overrides the selection. A checked suggestion remains selected after drafting; on later runs, verify or refine its existing realization instead of inserting it again. Generic `mf-private` notes outside these titled regions remain context, not automatic instructions.
 - Do not fill every heading from general model knowledge. Use the prompt, selected suggestions, explicit feedback, authored prose, and verified sources. When these do not establish a required judgment, leave the framework intact and ask for the missing choice instead of inventing a position.
@@ -77,7 +76,7 @@ Recognize short and multiline Markdown comments beginning with `mf-feedback`. As
 Treat each private `Feedback` item as a Word-style anchored comment thread:
 
 - Treat the private thread as the authoritative current status. Thinking may record reasoning and audit history keyed by `FB-NNN`, but must not carry a separate open/resolved state.
-- Preserve its stable `FB-NNN` ID, location, and immutable first-line request. Append dated `Author` and `Agent` replies; never overwrite or delete thread history.
+- Preserve its stable `FB-NNN` ID, location and immutable first-line request. Capture the exact original public quote in an `Anchor:` line before revising or migrating a legacy annotation. Keep that original quote when the passage changes. Append dated `Author` and `Agent` replies; never overwrite or delete thread history.
 - `[ ]` means open. Implement one open thread at a time, verify the prose satisfies it, append an `Agent` resolution reply describing the concrete change, then change it to `[x]`. A checkmark records verified resolution, not acknowledgement or effort.
 - Leave partial, ambiguous, or blocked threads open and append what remains. Ask for clarification when the missing choice materially changes the result.
 - When the user reopens a resolved thread, change `[x]` back to `[ ]` and append the new dated request or reason. Keep the earlier resolution visible.
@@ -92,7 +91,7 @@ Treat each private `Feedback` item as a Word-style anchored comment thread:
 - Promote feedback to the prompt only when it establishes a durable goal, constraint, criterion, protocol, or writing rule.
 - Never silently delete feedback.
 
-Feedback is development state. There is no Feedback state CLI and no universal all-feedback-closed build or publication gate. Report remaining issues for the author to judge, and honor any explicit delivery constraints. Preserve history with bounded Markdown edits after semantic verification.
+Feedback is development state. Use `mf output show ID --feedback --json` to read state, original anchors and replies. Open feedback can continue through ordinary drafting and build. Report remaining issues for the author to judge, and honor any explicit delivery constraints. Preserve history with bounded Markdown edits after semantic verification.
 
 ## Private content: annotations and internal blocks
 
@@ -128,10 +127,10 @@ Map the supplied evidence against the old draft first: new facts, conflicts, aff
 
 A clean check proves mechanical consistency only. Review evidence, intent, author wording and limited scope separately. When a reliable before/after author revision exists, record its cause in Thinking and promote only durable rules into Prompt; otherwise use explicit feedback and do not invent a delta.
 
-## Publish only with explicit authorization
+## Continue from the draft
 
-Ordinary writing, readiness review or build intent does not authorize publication. Confirm the selected output and known destination from the existing user instructions; do not ask again for an already authorized action. Inspect project targets in the actual `mind.yaml` and repository publishers with `mf publish target list/show --json` (those viewers do not enumerate project-local targets), build fresh from verified inputs, run the authorized `mf publish run <selector> -p <project> --target <target> --json` using the same mode-specific selector as build, and inspect the actual destination content.
-
-Report unresolved Feedback and evidence gaps for the human delivery decision. They do not impose a universal closure gate. Honor the user's specific release constraints. Never publish to another target or expand a local-only authorization to a remote service.
-
-`mf publish update` records metadata; it does not publish content. Use it only when registration is requested, after actual publication succeeded, and read back the record. If build or publish fails, stop dependent publication/registration and state the failure accurately; an existing destination file does not prove this run succeeded.
+Return readable text and identify the passages revised. If more work is needed,
+tie one next action to the draft. Use [mf-review](../mf-review/SKILL.md) for
+reader feedback, [mf-plan](../mf-plan/SKILL.md) for a missing or changed source,
+and [mf-publish](../mf-publish/SKILL.md) for review of the exact payload,
+author confirmation and authorized delivery.

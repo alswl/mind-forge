@@ -8,32 +8,44 @@ import (
 
 	"github.com/alswl/mind-forge/pkg/common/task"
 
+	"github.com/alswl/mind-forge/pkg/common/markdown"
 	"github.com/alswl/mind-forge/pkg/common/model"
 	output "github.com/alswl/mind-forge/pkg/common/outcome"
 	"github.com/alswl/mind-forge/pkg/dal/store"
 	"github.com/alswl/mind-forge/pkg/services/content"
 )
 
+type Artifact struct {
+	Size     int64
+	Revision string
+	Digest   string
+}
+
 func (p *Prepared) Execute(repo string, runner PipelineRunner) (int64, []string, error) {
+	artifact, warnings, err := p.ExecuteArtifact(repo, runner)
+	return artifact.Size, warnings, err
+}
+
+func (p *Prepared) ExecuteArtifact(repo string, runner PipelineRunner) (Artifact, []string, error) {
 	if err := task.Context(p.Context).Err(); err != nil {
-		return 0, nil, err
+		return Artifact{}, nil, err
 	}
 	if p.Plan.DryRun {
-		return 0, nil, output.Usage("cannot publish a dry-run build plan", "")
+		return Artifact{}, nil, output.Usage("cannot publish a dry-run build plan", "")
 	}
-	body, warnings, err := p.Render()
+	body, revision, warnings, err := p.RenderWithRevision()
 	if err != nil {
-		return 0, warnings, err
+		return Artifact{}, warnings, err
 	}
 	task.Notify(p.Context, task.Stage{Operation: "build", Name: "writing output"})
 	if err := task.Context(p.Context).Err(); err != nil {
-		return 0, warnings, err
+		return Artifact{}, warnings, err
 	}
 	if err := os.MkdirAll(filepath.Dir(p.Plan.OutputPath), 0755); err != nil {
-		return 0, warnings, err
+		return Artifact{}, warnings, err
 	}
 	if err := (store.AtomicWriter{}).Write(p.Plan.OutputPath, []byte(body), 0644); err != nil {
-		return 0, warnings, err
+		return Artifact{}, warnings, err
 	}
 	if runner == nil {
 		runner = NewPipelineRunner(task.Context(p.Context), p.processIO)
@@ -41,16 +53,16 @@ func (p *Prepared) Execute(repo string, runner PipelineRunner) (int64, []string,
 	_, notes, err := RunPipelineContext(task.Context(p.Context), p.project, p.assets, p.config.Pipeline, false, runner)
 	warnings = append(warnings, notes...)
 	if err != nil {
-		return 0, warnings, err
+		return Artifact{}, warnings, err
 	}
 	if p.Location != nil {
 		if err := content.IndexOutputProjection(repo, p.project); err != nil {
-			return 0, warnings, err
+			return Artifact{}, warnings, err
 		}
 	} else if err := p.autoIndex(time.Now()); err != nil {
 		warnings = append(warnings, "auto-index failed: "+err.Error())
 	}
-	return int64(len(body)), warnings, nil
+	return Artifact{Size: int64(len(body)), Revision: revision, Digest: markdown.Digest(body)}, warnings, nil
 }
 
 func (p *Prepared) autoIndex(now time.Time) error {

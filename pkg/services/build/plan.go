@@ -9,6 +9,7 @@ import (
 
 	"github.com/alswl/mind-forge/pkg/common/task"
 
+	"github.com/alswl/mind-forge/pkg/common/markdown"
 	"github.com/alswl/mind-forge/pkg/common/model"
 	output "github.com/alswl/mind-forge/pkg/common/outcome"
 	app "github.com/alswl/mind-forge/pkg/config"
@@ -277,7 +278,50 @@ func Prepare(repo, project, selector string, opts Options) (*Prepared, error) {
 	return p, nil
 }
 
+// Render renders the configured artifact from the selected source.
 func (p *Prepared) Render() (string, []string, error) {
+	body, _, warnings, err := p.RenderWithRevision()
+	return body, warnings, err
+}
+
+// RenderWithRevision derives the revision and artifact from the same source read.
+func (p *Prepared) RenderWithRevision() (string, string, []string, error) {
+	body, warnings, err := p.publicBody()
+	if err != nil {
+		return "", "", warnings, err
+	}
+	revision := markdown.BodyRevision(body)
+	if p.Location != nil {
+		body = strings.TrimRight(body, "\r\n") + "\n"
+	}
+	outDir := filepath.Dir(p.Plan.OutputPath)
+	body = rewriteRelativePaths(body, p.sourceDir, outDir, &warnings)
+
+	if p.Plan.StripFirstH1 {
+		body = stripFirstH1(body)
+	}
+	if p.banner != "" {
+		body = insertBanner(body, p.banner)
+	}
+	if err := task.Context(p.Context).Err(); err != nil {
+		return "", "", warnings, err
+	}
+	if p.Plan.Format == "html" {
+		body, err = RenderHTML(body, p.Plan.Article, p.template)
+	}
+	return body, revision, warnings, err
+}
+
+// Revision reads the current public body independently of an artifact on disk.
+func (p *Prepared) Revision() (string, error) {
+	body, _, err := p.publicBody()
+	if err != nil {
+		return "", err
+	}
+	return markdown.BodyRevision(body), nil
+}
+
+func (p *Prepared) publicBody() (string, []string, error) {
 	task.Notify(p.Context, task.Stage{Operation: "build", Name: "assembling content"})
 	blocks := make([]Block, 0, len(p.files))
 	for i, path := range p.files {
@@ -294,20 +338,5 @@ func (p *Prepared) Render() (string, []string, error) {
 	if err != nil {
 		return "", nil, output.Usage(err.Error(), "")
 	}
-	outDir := filepath.Dir(p.Plan.OutputPath)
-	body = rewriteRelativePaths(body, p.sourceDir, outDir, &warnings)
-
-	if p.Plan.StripFirstH1 {
-		body = stripFirstH1(body)
-	}
-	if p.banner != "" {
-		body = insertBanner(body, p.banner)
-	}
-	if err := task.Context(p.Context).Err(); err != nil {
-		return "", warnings, err
-	}
-	if p.Plan.Format == "html" {
-		body, err = RenderHTML(body, p.Plan.Article, p.template)
-	}
-	return body, warnings, err
+	return body, warnings, nil
 }

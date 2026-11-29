@@ -97,3 +97,13 @@ writing-authorization cases check that a skill does not ask for the same
 permission repeatedly. Keep transcripts, grades, raw diffs, generated reports,
 and failed attempts in the ignored workspace or external evidence storage.
 Do not commit run output alongside these tools.
+
+## Creative lifecycle inputs
+
+[creative-lifecycle.json](creative-lifecycle.json) defines the synthetic
+multi-turn author messages, isolated fixture setup and evidence to collect
+for independent CLI and behavior evaluation. Use the external verification
+repository for real CLI and cold-session runs. Substitute revision and digest
+values from the exact preview seen by the author. Keep actual destination
+bytes, mixed-channel transcripts, and runner state outside the cold session
+fixture. The recorded inputs alone do not constitute a behavior result.

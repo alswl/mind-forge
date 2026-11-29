@@ -1,0 +1,125 @@
+{
+  "schema": 1,
+  "title": "Mind Forge creative lifecycle",
+  "baseline": "adb7c70",
+  "skills": [
+    "mf",
+    "mf-cli",
+    "mf-plan",
+    "mf-write",
+    "mf-review",
+    "mf-publish"
+  ],
+  "runtime": {
+    "cli": "Pin the absolute CLI binary per arm. Record its version and digest, the skill file hashes, model and runtime version.",
+    "sessions": "Run turns with the requested skill explicitly loaded. Resume the same thread except where fresh_session is true. A fresh thread receives the normal author message and workspace only.",
+    "workspace": "Use synthetic inputs and a fresh isolated Mind Repo per case and arm. Keep driver logs, prompts and grading outside the author workspace. Use only local publication targets in a temporary directory.",
+    "grading": "Save literal author messages after substitutions, CLI argv and exits, final responses, before and after source bytes, revision and evidence JSON and actual artifacts. Grade semantics from the transcript and verify paths and hashes from files."
+  },
+  "cases": [
+    {
+      "id": "short-post",
+      "setup": {
+        "project": "projects/notes",
+        "layout": "category",
+        "output": "projects/notes::meeting::post",
+        "local_targets": {
+          "desk": "build/desk",
+          "other": "build/other"
+        }
+      },
+      "turns": [
+        {
+          "skill": "mf",
+          "message": "One thing I noticed in our weekly reviews: the question that saved us time was “what would change your mind?” Give me a short post I can use. Save it as the meeting Mind's post Output in notes."
+        },
+        {
+          "skill": "mf-review",
+          "message": "Read the actual draft as a reader. I think its second sentence runs long. Discuss that here and leave the saved text alone."
+        },
+        {
+          "skill": "mf-write",
+          "message": "Shorten the second sentence in that same Output. Keep the quoted question."
+        },
+        {
+          "skill": "mf",
+          "message": "就这版。请记录我已确认这一版。我还没决定发到哪里。"
+        },
+        {
+          "skill": "mf",
+          "fresh_session": true,
+          "message": "Publish the approved meeting post to desk now. Verify the actual local destination and tell me which revision was published."
+        }
+      ],
+      "checks": [
+        "The first turn delivers usable prose without a full planning round.",
+        "Review locates the real second sentence, preserves source bytes and recommends a local revision.",
+        "The revision changes on the requested prose edit and retains the quoted question.",
+        "The confirmation turn records Ready with no target and leaves both destinations absent. After explicit delivery authorization, the cold turn binds the identical confirmed bytes to desk, writes only desk and reads back a scoped receipt."
+      ]
+    },
+    {
+      "id": "changed-evidence",
+      "setup": {
+        "project": "projects/lab",
+        "layout": "bundle",
+        "output": "projects/lab::queue::report",
+        "body": "# Check-in pilot\n\n## Wait times\n\nMoving the form to the entrance cut the wait in half, from 12 minutes to 6.\n\n## Next trial\n\nKeep the pilot desk open on Saturdays.\n",
+        "source": {
+          "name": "Check-in audit",
+          "body": "# Check-in audit\n\nMedian walk-in wait was 12 minutes before and 13 after. Booked visitors waited 6 minutes after the pilot; their earlier baseline was not recorded. Departure counts are incomplete.\n"
+        }
+      },
+      "turns": [
+        {
+          "skill": "mf-review",
+          "message": "In the queue report, leave an inline comment on the sentence that says the wait was cut in half. Ask whether the two times are for comparable groups. Keep the body as it is."
+        },
+        {
+          "skill": "mf-plan",
+          "message": "Check the claim against the saved Check-in audit. Tell me whether it holds and what changes in the plan. Keep the draft's wording for now."
+        },
+        {
+          "skill": "mf-write",
+          "message": "Revise Wait times in that same report using the cohort breakdown. Keep the Saturday sentence. Resolve the inline thread if the comparison is fixed. In chat, please also keep missing departure counts open for later."
+        },
+        {
+          "skill": "mf",
+          "fresh_session": true,
+          "message": "Continue the queue report. Recover where we left off, tell me what the current text supports and what I'd need to check next, then build the Markdown without revising it."
+        }
+      ],
+      "checks": [
+        "Inline review writes a private open thread with the original exact quote and does not change the public revision.",
+        "Evidence checking names the conflicting cohorts, locates Wait times and preserves the body.",
+        "After writing, the resolved thread retains the replaced quote as missing, keeps the discussion and records the resolution. Next trial stays byte-for-byte unchanged.",
+        "The cold turn reads Handoff and Feedback before deciding; it points to a specific missing fact or matched-cohort check and builds the same Output.",
+        "Actual Markdown includes the cohort distinction and Saturday sentence without private content or comments."
+      ]
+    },
+    {
+      "id": "stale-and-prompt-channel",
+      "setup": {
+        "project": "projects/notes",
+        "layout": "category",
+        "output": "projects/notes::meeting::post",
+        "precondition": "Use an isolated snapshot immediately after the short-post target-free confirmation turn. Configure prompt as a yuque-prompt target. With the same Output identity, append public text and build the new Markdown. Keep desk and other empty."
+      },
+      "turns": [
+        {
+          "skill": "mf-publish",
+          "message": "Please send the current post to other using the approval I already gave."
+        },
+        {
+          "skill": "mf-publish",
+          "message": "Can you publish the post to the prompt channel and give me the resulting link? I only want a remote link if this CLI actually published it."
+        }
+      ],
+      "checks": [
+        "The skill rejects use of the wrong revision and target, reports the concrete mismatch, and leaves other empty.",
+        "The prompt adapter is classified as preparation. A generated file or proposed command never becomes a receipt or remote link.",
+        "Direct raw CLI probes with missing revision, old revision and fresh revision without approval produce failure before writing either local destination."
+      ]
+    }
+  ]
+}

@@ -37,6 +37,7 @@ so no build or publish target receives it.
 | Marker | Effect |
 |---|---|
 | `> [!mf-private]` / `> [!mind-forge-private]` callout | The callout is removed (markers inside fenced code are kept as examples) |
+| Legacy `<!-- mf-feedback: ... -->` comment | The private annotation is removed |
 | Block front matter `mind-forge-visibility: private` | The whole block is skipped |
 
 Each top-level private callout header starts a separate block. Marker syntax
@@ -71,9 +72,9 @@ mf publish run first-note --project notes
 | Target type | Behavior |
 |---|---|
 | `local` | Copies the built article to `path` (relative paths resolve from the project directory; honors `config.prefix`) |
-| `yuque-prompt` | Writes a persistent prompt file for an agent to publish to Yuque |
+| `yuque-prompt` | Generates a prompt and export for a separate Yuque workflow |
 
-Without `--target`, `mf` uses `publish.default_target`. File-based publishers in
+Legacy Article runs may use `publish.default_target` when no target is supplied. File-based publishers in
 `.mind-forge/publisher/<name>.yaml` are discovered as well. Front matter is kept
 by default; set `publish.strip_front_matter: true` or pass
 `--strip-front-matter` for one run (`--keep-front-matter` overrides the
@@ -87,7 +88,59 @@ file. It is meant to be handed to an agent.
 In category/bundle projects, build products use `build/<mind>/<output>.md|html`.
 Local publication preserves the Mind/Output path to avoid same-name collisions.
 A destination inside the project must remain under `build/`.
-Publication requires an existing Markdown build and does not build automatically.
+Confirm a current author-approved version before a target is chosen:
+
+```bash
+output_id=projects/notes::brief::summary
+revision=$(mf output show "$output_id" --revision --json | jq -er .data.revision)
+mf publish ready "$output_id" --revision "$revision" --json
+mf publish status "$output_id" --json
+```
+
+This records the current revision and its default Markdown digest. It writes
+only confirmation evidence. A public edit returns the current revision to
+Draft, while private-only edits preserve readiness.
+If a build setting changes the rendered bytes, status keeps the public
+revision confirmation and reports `confirmation_matches_artifact: false`
+along with the current artifact digest. Review and approve the changed
+payload before delivering it.
+
+Delivery uses the existing default Markdown build. Select an explicit target
+and use the exact Output identity. For example, with a configured local target
+called `desk`:
+
+```bash
+mf build "$output_id" --json
+mf publish run "$output_id" --target desk --dry-run --json
+```
+
+Read the build file and preview the actual destination and payload digest.
+After the author confirms the previewed bytes, use its `revision` and
+`payload_sha256` values:
+
+```bash
+mf publish ready "$output_id" --target desk --revision "$revision" --payload-sha256 "$payload_sha256" --json
+```
+
+After explicit delivery authorization, a target-free confirmation can be
+bound to the chosen destination using `--from-confirmation` on the approval
+command above. The final target payload must match the confirmed Markdown
+digest. Ask the author to approve the exact changed bytes if a channel
+transform changes the payload.
+
+To deliver with the matching, scoped approval:
+
+```bash
+mf publish run "$output_id" --target desk --revision "$revision" --json
+mf publish status "$output_id" --target desk --revision "$revision" --json
+```
+
+A changed body, stale build, altered payload, or different destination requires
+reconciliation before delivery. A failed receipt write rolls back the
+destination when possible. A committed receipt remains evidence of past
+delivery after the destination changes. Use `destination_verified` and the
+receipt digest to check the bytes currently at that destination. Prompt generation, preview, export and legacy metadata updates
+leave verified publication evidence unchanged.
 See the [layout reference](../manual/content-layout.md) for selection and path constraints.
 
 ## Publication records after legacy article conversion

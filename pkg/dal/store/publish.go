@@ -2,6 +2,7 @@ package store
 
 import (
 	"errors"
+	"fmt"
 	"os"
 	"path/filepath"
 	"syscall"
@@ -9,7 +10,16 @@ import (
 
 // PublishFile stages bytes or a symlink and keeps the previous file until metadata commits.
 func PublishFile(destination string, raw []byte, mode os.FileMode, link string, commit func() (bool, error)) (result error) {
-	if info, err := os.Lstat(destination); err == nil && info.IsDir() {
+	return publishStaged(destination, raw, mode, link, false, commit)
+}
+
+// PublishNewFile installs staged bytes only if destination does not exist.
+func PublishNewFile(destination string, raw []byte, mode os.FileMode, commit func() (bool, error)) error {
+	return publishStaged(destination, raw, mode, "", true, commit)
+}
+
+func publishStaged(destination string, raw []byte, mode os.FileMode, link string, exclusive bool, commit func() (bool, error)) (result error) {
+	if info, err := os.Lstat(destination); err == nil && info.IsDir() && !exclusive {
 		return &os.PathError{Op: "remove", Path: destination, Err: syscall.EISDIR}
 	}
 	directory, err := os.MkdirTemp(filepath.Dir(destination), ".mf-publish-*")
@@ -31,6 +41,20 @@ func PublishFile(destination string, raw []byte, mode os.FileMode, link string, 
 	if err != nil {
 		return err
 	}
+	if exclusive {
+		if err := os.Link(staged, destination); err != nil {
+			return err
+		}
+		published, err := commit()
+		if err != nil && !published {
+			if rollback := removeStagedLink(staged, destination); rollback != nil {
+				retain = true
+				return errors.Join(err, fmt.Errorf("publication rollback failed; staged bytes remain in %s: %w", staged, rollback))
+			}
+			return err
+		}
+		return err
+	}
 	pending, err := BeginRename(staged, destination)
 	if err != nil {
 		return err
@@ -39,9 +63,28 @@ func PublishFile(destination string, raw []byte, mode os.FileMode, link string, 
 	if err != nil && !published {
 		if rollback := pending.Rollback(); rollback != nil {
 			retain = true
-			return errors.Join(err, rollback)
+			return errors.Join(err, fmt.Errorf("publication rollback failed; backup may remain in %s: %w", pending.directory, rollback))
 		}
 		return err
 	}
 	return errors.Join(err, pending.Commit())
+}
+
+// An independent writer may have replaced the destination after installation.
+func removeStagedLink(staged, destination string) error {
+	original, err := os.Stat(staged)
+	if err != nil {
+		return err
+	}
+	current, err := os.Lstat(destination)
+	if errors.Is(err, os.ErrNotExist) {
+		return nil
+	}
+	if err != nil {
+		return err
+	}
+	if !os.SameFile(original, current) {
+		return fmt.Errorf("publication rollback refused to remove changed destination: %s", destination)
+	}
+	return os.Remove(destination)
 }

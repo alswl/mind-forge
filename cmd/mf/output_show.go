@@ -5,6 +5,7 @@ import (
 
 	"github.com/alswl/mind-forge/internal/output"
 	app "github.com/alswl/mind-forge/pkg/config"
+	"github.com/alswl/mind-forge/pkg/services/build"
 	"github.com/alswl/mind-forge/pkg/services/content"
 	"github.com/spf13/cobra"
 )
@@ -39,7 +40,25 @@ func executeOutputShow(command *cobra.Command, application *app.Context, args []
 	if application.Quiet {
 		return nil
 	}
-	data, err := jsonObject(item)
+	var projection any = item
+	if boolFlag(command, "feedback") {
+		projection, err = content.ReadOutputFeedback(command.Context(), project, item)
+	} else if boolFlag(command, "revision") {
+		prepared, prepErr := build.Prepare(application.RepoRoot, project, item.Identity, build.Options{Context: command.Context()})
+		if prepErr != nil {
+			return prepErr
+		}
+		revision, revisionErr := prepared.Revision()
+		err = revisionErr
+		projection = struct {
+			Identity string `json:"identity"`
+			Revision string `json:"revision"`
+		}{item.Identity, revision}
+	}
+	if err != nil {
+		return err
+	}
+	data, err := jsonObject(projection)
 	if err != nil {
 		return err
 	}
