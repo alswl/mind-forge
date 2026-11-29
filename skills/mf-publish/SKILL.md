@@ -1,45 +1,52 @@
 ---
 name: mf-publish
-description: Verify and prepare an exact Mind Forge deliverable, record author confirmation for a revision and target, or publish with explicit authorization and verify the destination. Use for readiness checks, publication receipts, and stale approvals.
+description: Record author confirmation of a current Mind Forge revision, prepare a target payload, or publish with explicit authorization and verify the destination. Use for version confirmation, readiness, publication receipts, and stale approvals.
 ---
 
 # Confirm and publish a Mind Forge Output
 
-Use the commands in [mf-cli](../mf-cli/SKILL.md). Resolve the exact Output and
-explicit target, read the current text and relevant private records, and
-inspect the target definition. An approval to publish must match the selected
-Output, exact payload and destination. The author can approve a version and
-authorize release in one explicit request or in separate turns. On a resumed
-publication request, query `mf publish status ID --target NAME --json` for
-the existing approval. Use its revision and matching payload when verified.
-If current state is Draft, report the specific mismatch and await the author's
-confirmation of the changed input. A request to use an earlier approval does
-not approve new bytes or a different channel.
+Resolve the exact Output using [mf-cli](../mf-cli/SKILL.md). Read the current
+text and relevant private records. Treat a clear “this version” confirmation
+as approval of that revision. When the version is clear, record it in the
+same turn, even if the author has yet to choose a target.
 
-1. Inspect the selected target. Local targets can produce verified publication
-   evidence. A `yuque-prompt` target can prepare a prompt when requested.
-   Report the generated prompt as preparation. No remote receipt is available
-   from that adapter. Keep legacy Article workflows on their existing CLI path.
-2. Build the selected Output with `mf build ID --format markdown --json`.
-   Read the returned artifact, check that it contains the intended current
-   text and excludes private material, and get the public revision with
-   `mf output show ID --revision --json`. Use the default artifact path for
-   guarded local delivery. Run `mf publish run ID --target NAME --dry-run --json`
-   to inspect the canonical destination and exact target payload digest.
-   Read the payload the author is confirming, including any front matter policy.
-3. When the author confirms those bytes for that target, record it using
-   `mf publish ready ID --target NAME --revision REV --payload-sha256 HASH --json`.
-   Use the digest from the inspected preview and repeat any explicit front
-   matter option. Read back `mf publish status ID --target NAME --revision REV --json`.
-   The Readiness record is separate from authorization to deliver.
-4. Only on explicit instruction to deliver, run
-   `mf publish run ID --target NAME --revision REV --json` with the approved
-   front matter policy. Read the receipt and actual destination. Independently
-   verify that the destination bytes match `receipt.payload_sha256`. Return
-   the identity, revision, target and verified destination. If the result is
-   uncertain, inspect the destination and status before retrying. A changed
-   revision, payload or destination needs renewed approval. A build, preview,
-   or `mf publish update` is insufficient evidence of delivery.
+## Confirm the version
 
-The author decides whether remaining feedback or evidence gaps affect delivery.
-Follow any explicit constraints for that draft and channel.
+Read `mf output show ID --revision --json` and check that it identifies the
+text the author confirmed. Then run `mf publish ready ID --revision REV --json`.
+No build file is needed. The command records the exact default Markdown
+digest as `artifact_sha256`. When the author confirmed an artifact you
+already inspected, pass its digest using `--payload-sha256`. Read back
+`mf publish status ID --json` for the current `confirmation` and state.
+Report the confirmed revision. Wait for a target and explicit delivery
+instruction before proceeding with publication.
+
+## Deliver to an explicit target
+
+1. Read current status both without a target and with `--target NAME`.
+   Inspect the target definition. Local targets can return verified receipts.
+   Report a `yuque-prompt` result as preparation when the author requests it.
+   Follow the existing Legacy Article CLI path for legacy projects.
+2. Build the exact Output with `mf build ID --format markdown --json`. Read
+   the artifact and verify the current revision and private content exclusion.
+   Run `mf publish run ID --target NAME --dry-run --json` to inspect the
+   canonical destination and exact target payload digest.
+3. Use existing scoped approval when it matches the current revision, previewed
+   digest and destination. Otherwise, when the author explicitly requests
+   delivery to NAME and `confirmation.artifact_sha256` matches the previewed
+   payload, bind it using
+   `mf publish ready ID --target NAME --revision REV --from-confirmation --payload-sha256 HASH --json`.
+   Check the returned destination against the preview before proceeding.
+   If a channel transform or another change produces different bytes, show
+   the author the differences and obtain explicit approval of those bytes
+   before using `publish ready` for that target without `--from-confirmation`.
+   Keep any explicit front matter option consistent in all commands.
+4. With explicit delivery authorization and matching scoped approval, run
+   `mf publish run ID --target NAME --revision REV --json`. Verify the actual
+   destination against `receipt.payload_sha256`. Return the identity, revision,
+   target and verified destination. If the outcome is uncertain, check the
+   destination and status before retrying.
+
+A new public revision needs author confirmation. Build, preview, approval and
+`mf publish update` are separate from delivery. The author decides whether
+remaining feedback or evidence gaps affect release.

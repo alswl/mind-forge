@@ -27,8 +27,8 @@ invoked directly.
 - Draft, continue, or revise prose with [mf-write](../mf-write/SKILL.md).
 - Read the current text or discuss inline or chat feedback with
   [mf-review](../mf-review/SKILL.md).
-- Prepare a local payload for confirmation, record explicit approval, or
-  execute authorized publication with [mf-publish](../mf-publish/SKILL.md).
+- Record a clear confirmation of the current version in the same turn, even
+  before a target is named, or execute explicitly authorized publication with [mf-publish](../mf-publish/SKILL.md).
 
 Return the draft, judgment, feedback, or other requested result during this
 turn. If work remains, give one next action tied to a specific passage, changed

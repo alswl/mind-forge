@@ -564,8 +564,8 @@
       "access": "read",
       "flags": [],
       "arguments": [],
-      "help": "Publish selected outputs or legacy articles to configured targets\n\nUsage: mf publish [OPTIONS] [COMMAND]\n\nCommands:\n  ready   Record author approval for an exact local payload\n  status  Read revision and target evidence\n  run     Publish a selected output or legacy article to a target\n  update  Update publish record metadata\n  target  List and manage publish targets\n\nOptions:\n      --root <PATH>             Mind Repo root directory\n      --config <PATH>           Config file path\n  -v, --verbose...              Verbose output\n  -q, --quiet                   Silence non-error output\n  -o, --output <FORMAT>         Output format [default: text] [possible values:\n                                text, json]\n      --json                    Shorthand for --output json\n      --no-color                Disable colored output\n  -p, --project <NAME_OR_PATH>  Project name or path (cwd-relative,\n                                repo-relative, or absolute)\n  -h, --help                    Print help\n  -V, --version                 Print version\n",
-      "help_default": "Publish selected outputs or legacy articles to configured targets\n\nUsage: mf publish [OPTIONS] [COMMAND]\n\nCommands:\n  ready   Record author approval for an exact local payload\n  status  Read revision and target evidence\n  run     Publish a selected output or legacy article to a target\n  update  Update publish record metadata\n  target  List and manage publish targets\n\nOptions:\n      --root <PATH>             Mind Repo root directory\n      --config <PATH>           Config file path\n  -v, --verbose...              Verbose output\n  -q, --quiet                   Silence non-error output\n  -o, --output <FORMAT>         Output format [default: text] [possible values: text, json]\n      --json                    Shorthand for --output json\n      --no-color                Disable colored output\n  -p, --project <NAME_OR_PATH>  Project name or path (cwd-relative, repo-relative, or absolute)\n  -h, --help                    Print help\n  -V, --version                 Print version\n",
+      "help": "Publish selected outputs or legacy articles to configured targets\n\nUsage: mf publish [OPTIONS] [COMMAND]\n\nCommands:\n  ready   Confirm an Output revision or approve an exact local payload\n  status  Read revision and target evidence\n  run     Publish a selected output or legacy article to a target\n  update  Update publish record metadata\n  target  List and manage publish targets\n\nOptions:\n      --root <PATH>             Mind Repo root directory\n      --config <PATH>           Config file path\n  -v, --verbose...              Verbose output\n  -q, --quiet                   Silence non-error output\n  -o, --output <FORMAT>         Output format [default: text] [possible values:\n                                text, json]\n      --json                    Shorthand for --output json\n      --no-color                Disable colored output\n  -p, --project <NAME_OR_PATH>  Project name or path (cwd-relative,\n                                repo-relative, or absolute)\n  -h, --help                    Print help\n  -V, --version                 Print version\n",
+      "help_default": "Publish selected outputs or legacy articles to configured targets\n\nUsage: mf publish [OPTIONS] [COMMAND]\n\nCommands:\n  ready   Confirm an Output revision or approve an exact local payload\n  status  Read revision and target evidence\n  run     Publish a selected output or legacy article to a target\n  update  Update publish record metadata\n  target  List and manage publish targets\n\nOptions:\n      --root <PATH>             Mind Repo root directory\n      --config <PATH>           Config file path\n  -v, --verbose...              Verbose output\n  -q, --quiet                   Silence non-error output\n  -o, --output <FORMAT>         Output format [default: text] [possible values: text, json]\n      --json                    Shorthand for --output json\n      --no-color                Disable colored output\n  -p, --project <NAME_OR_PATH>  Project name or path (cwd-relative, repo-relative, or absolute)\n  -h, --help                    Print help\n  -V, --version                 Print version\n",
       "examples": [
         {
           "prerequisites": [
@@ -6500,7 +6500,7 @@
         "ready"
       ],
       "aliases": [],
-      "about": "Record author approval for an exact local payload",
+      "about": "Confirm an Output revision or approve an exact local payload",
       "usage": "publish ready [OPTIONS] <IDENTITY>",
       "required_subcommand": false,
       "repo_required": true,
@@ -6511,10 +6511,10 @@
           "short": "",
           "kind": "string",
           "repeat": false,
-          "required": true,
+          "required": false,
           "hidden": false,
           "value_name": "TARGET",
-          "help": "Name of the publication target",
+          "help": "Local target for payload approval or binding",
           "aliases": [],
           "conflicts": [],
           "requires": []
@@ -6527,10 +6527,25 @@
           "required": true,
           "hidden": false,
           "value_name": "HASH",
-          "help": "Approved public body revision for a local Mind Output",
+          "help": "Exact current public body revision",
           "aliases": [],
           "conflicts": [],
           "requires": []
+        },
+        {
+          "name": "from-confirmation",
+          "short": "",
+          "kind": "bool",
+          "repeat": false,
+          "required": false,
+          "hidden": false,
+          "value_name": "",
+          "help": "Bind an existing confirmation to an identical target payload",
+          "aliases": [],
+          "conflicts": [],
+          "requires": [
+            "target"
+          ]
         },
         {
           "name": "payload-sha256",
@@ -6540,7 +6555,7 @@
           "required": false,
           "hidden": false,
           "value_name": "HASH",
-          "help": "Expected digest of the exact target bytes",
+          "help": "Expected digest of the default Markdown or target payload",
           "aliases": [],
           "conflicts": [],
           "requires": []
@@ -6584,9 +6599,21 @@
           "kind": "string"
         }
       ],
-      "help": "Record author approval for an exact local payload\n\nUsage: mf publish ready [OPTIONS] <IDENTITY>\n\nArguments:\n  <IDENTITY>  Mind Output identity\n\nOptions:\n      --target <TARGET>         Name of the publication target\n      --revision <HASH>         Approved public body revision for a local Mind Output\n      --payload-sha256 <HASH>   Expected digest of the exact target bytes\n      --strip-front-matter      Remove the complete front-matter block from the published payload\n      --keep-front-matter       Keep front matter even when publish.strip_front_matter is enabled\n      --root <PATH>             Mind Repo root directory\n      --config <PATH>           Config file path\n  -v, --verbose...              Verbose output\n  -q, --quiet                   Silence non-error output\n  -o, --output <FORMAT>         Output format [default: text] [possible values:\n                                text, json]\n      --json                    Shorthand for --output json\n      --no-color                Disable colored output\n  -p, --project <NAME_OR_PATH>  Project name or path (cwd-relative,\n                                repo-relative, or absolute)\n  -h, --help                    Print help\n  -V, --version                 Print version\n",
-      "help_default": "Record author approval for an exact local payload\n\nUsage: mf publish ready [OPTIONS] <IDENTITY>\n\nArguments:\n  <IDENTITY>  Mind Output identity\n\nOptions:\n      --target <TARGET>         Name of the publication target\n      --revision <HASH>         Approved public body revision for a local Mind Output\n      --payload-sha256 <HASH>   Expected digest of the exact target bytes\n      --strip-front-matter      Remove the complete front-matter block from the published payload\n      --keep-front-matter       Keep front matter even when publish.strip_front_matter is enabled\n      --root <PATH>             Mind Repo root directory\n      --config <PATH>           Config file path\n  -v, --verbose...              Verbose output\n  -q, --quiet                   Silence non-error output\n  -o, --output <FORMAT>         Output format [default: text] [possible values:\n                                text, json]\n      --json                    Shorthand for --output json\n      --no-color                Disable colored output\n  -p, --project <NAME_OR_PATH>  Project name or path (cwd-relative,\n                                repo-relative, or absolute)\n  -h, --help                    Print help\n  -V, --version                 Print version\n",
+      "help": "Confirm an Output revision or approve an exact local payload\n\nUsage: mf publish ready [OPTIONS] <IDENTITY>\n\nArguments:\n  <IDENTITY>  Mind Output identity\n\nOptions:\n      --target <TARGET>         Local target for payload approval or binding\n      --revision <HASH>         Exact current public body revision\n      --from-confirmation      Bind an existing confirmation to an identical\n                                target payload\n      --payload-sha256 <HASH>   Expected digest of the default Markdown or target payload\n      --strip-front-matter      Remove the complete front-matter block from the published payload\n      --keep-front-matter       Keep front matter even when publish.strip_front_matter is enabled\n      --root <PATH>             Mind Repo root directory\n      --config <PATH>           Config file path\n  -v, --verbose...              Verbose output\n  -q, --quiet                   Silence non-error output\n  -o, --output <FORMAT>         Output format [default: text] [possible values:\n                                text, json]\n      --json                    Shorthand for --output json\n      --no-color                Disable colored output\n  -p, --project <NAME_OR_PATH>  Project name or path (cwd-relative,\n                                repo-relative, or absolute)\n  -h, --help                    Print help\n  -V, --version                 Print version\n",
+      "help_default": "Confirm an Output revision or approve an exact local payload\n\nUsage: mf publish ready [OPTIONS] <IDENTITY>\n\nArguments:\n  <IDENTITY>  Mind Output identity\n\nOptions:\n      --target <TARGET>         Local target for payload approval or binding\n      --revision <HASH>         Exact current public body revision\n      --from-confirmation      Bind an existing confirmation to an identical\n                                target payload\n      --payload-sha256 <HASH>   Expected digest of the default Markdown or target payload\n      --strip-front-matter      Remove the complete front-matter block from the published payload\n      --keep-front-matter       Keep front matter even when publish.strip_front_matter is enabled\n      --root <PATH>             Mind Repo root directory\n      --config <PATH>           Config file path\n  -v, --verbose...              Verbose output\n  -q, --quiet                   Silence non-error output\n  -o, --output <FORMAT>         Output format [default: text] [possible values:\n                                text, json]\n      --json                    Shorthand for --output json\n      --no-color                Disable colored output\n  -p, --project <NAME_OR_PATH>  Project name or path (cwd-relative,\n                                repo-relative, or absolute)\n  -h, --help                    Print help\n  -V, --version                 Print version\n",
       "examples": [
+        {
+          "prerequisites": [
+            "mf init .",
+            "mf project new projects/lab --layout category --root .",
+            "mf mind new brief -p lab --root .",
+            "mf output new brief summary --file -p lab --root .",
+            "revision=$(mf output show projects/lab::brief::summary --revision --json --root . | jq -er .data.revision)",
+            "# Author has confirmed the current version."
+          ],
+          "command": "mf publish ready projects/lab::brief::summary --revision \"$revision\" --root . --json",
+          "effect": "Confirm the current revision without a target or destination write."
+        },
         {
           "prerequisites": [
             "mf init .",

@@ -24,18 +24,25 @@ type EvidenceResult struct {
 }
 
 type StatusView struct {
-	Identity        string           `json:"identity"`
-	CurrentRevision string           `json:"current_revision"`
-	Revision        string           `json:"revision"`
-	Target          *string          `json:"target,omitempty"`
-	State           string           `json:"state"`
-	Records         []EvidenceResult `json:"records"`
+	Identity        string                     `json:"identity"`
+	CurrentRevision string                     `json:"current_revision"`
+	Revision        string                     `json:"revision"`
+	Target          *string                    `json:"target,omitempty"`
+	State           string                     `json:"state"`
+	Records         []EvidenceResult           `json:"records"`
+	Confirmation    *model.PublicationEvidence `json:"confirmation,omitempty"`
 }
 
-// Ready records an explicit approval of the bytes that the local target would receive.
+// Ready records a revision confirmation or approval of an exact local payload.
 func Ready(root, project, selector string, opts RunOptions) (model.PublicationEvidence, error) {
-	if opts.Target == nil || opts.Revision == nil {
-		return model.PublicationEvidence{}, output.Usage("publish ready requires --target and --revision", "")
+	if opts.Revision == nil || *opts.Revision == "" {
+		return model.PublicationEvidence{}, output.Usage("publish ready requires --revision", "")
+	}
+	if opts.Target == nil {
+		if opts.FromConfirmation || opts.StripFrontMatter || opts.KeepFrontMatter {
+			return model.PublicationEvidence{}, output.Usage("binding confirmation and front-matter overrides require --target", "")
+		}
+		return confirmRevision(root, project, selector, opts)
 	}
 	opts.approve, opts.DryRun = true, false
 	run, _, _, err := Run(root, project, selector, opts)
@@ -79,6 +86,18 @@ func guardedLocal(ctx context.Context, root, project string, config *model.MindC
 	}
 	if opts.DryRun {
 		return nil
+	}
+	if opts.FromConfirmation {
+		confirmation, err := readConfirmation(project, record.Identity, record.Revision)
+		if err != nil {
+			return err
+		}
+		if confirmation == nil {
+			return problem("confirmation_required", "no author confirmation matches this Output revision", "confirm the current revision before binding it to a target")
+		}
+		if confirmation.ArtifactDigest != record.PayloadDigest {
+			return problem("changed_payload", "the target payload differs from the confirmed Markdown bytes", "show the author the changed payload and get explicit approval for it")
+		}
 	}
 	path, err := evidencePath(project, record)
 	if err != nil {
@@ -149,6 +168,12 @@ func Status(ctx context.Context, root, project, selector string, target, revisio
 	if err != nil {
 		return StatusView{}, err
 	}
+	if target == nil {
+		view.Confirmation, err = readConfirmation(project, view.Identity, view.Revision)
+		if err != nil {
+			return StatusView{}, err
+		}
+	}
 	entries, err := os.ReadDir(dir)
 	if errors.Is(err, os.ErrNotExist) {
 		return view, nil
@@ -180,6 +205,9 @@ func Status(ctx context.Context, root, project, selector string, target, revisio
 		} else if view.State == "draft" && current == record.Revision && currentApproval(ctx, root, project, record) {
 			view.State = "ready"
 		}
+	}
+	if view.State == "draft" && view.Confirmation != nil && view.Revision == current {
+		view.State = "ready"
 	}
 	return view, nil
 }

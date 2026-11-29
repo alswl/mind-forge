@@ -23,7 +23,9 @@ func executePublishReady(e commandExecution) error {
 	if err != nil {
 		return err
 	}
-	record, err := publish.Ready(a.RepoRoot, project, selector, publishRunOptions(e.Command))
+	opts := publishRunOptions(e.Command)
+	opts.FromConfirmation = boolFlag(e.Command, "from-confirmation")
+	record, err := publish.Ready(a.RepoRoot, project, selector, opts)
 	if err != nil {
 		return err
 	}
@@ -31,5 +33,11 @@ func executePublishReady(e commandExecution) error {
 	if err != nil {
 		return err
 	}
-	return renderTerm(a, e.Stdout, e.Stderr, data, fmt.Sprintf("Ready %s %s for %s\nPayload %s\nDestination %s", record.Identity, record.Revision, record.Target, record.PayloadDigest, record.Destination), nil)
+	text := fmt.Sprintf("Ready %s %s", record.Identity, record.Revision)
+	if record.Target == "" {
+		text += "\nMarkdown " + record.ArtifactDigest
+	} else {
+		text += fmt.Sprintf(" for %s\nPayload %s\nDestination %s", record.Target, record.PayloadDigest, record.Destination)
+	}
+	return renderTerm(a, e.Stdout, e.Stderr, data, text, nil)
 }

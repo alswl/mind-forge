@@ -20,6 +20,7 @@ import (
 type RunOptions struct {
 	Context                                          context.Context
 	Target, Revision, ExpectedPayload                *string
+	FromConfirmation                                 bool
 	approve                                          bool
 	DryRun, Force, StripFrontMatter, KeepFrontMatter bool
 }

@@ -33,6 +33,9 @@ func executePublishStatus(e commandExecution) error {
 		return err
 	}
 	lines := []string{fmt.Sprintf("%s %s %s", view.State, view.Identity, view.Revision)}
+	if view.Confirmation != nil {
+		lines = append(lines, "  Confirmed Markdown "+view.Confirmation.ArtifactDigest)
+	}
 	for _, record := range view.Records {
 		lines = append(lines, fmt.Sprintf("  %s %s %s verified=%t", record.Target, record.Destination, record.PayloadDigest, record.DestinationVerified))
 	}

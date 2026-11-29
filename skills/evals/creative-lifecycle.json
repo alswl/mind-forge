@@ -2,7 +2,14 @@
   "schema": 1,
   "title": "Mind Forge creative lifecycle",
   "baseline": "adb7c70",
-  "skills": ["mf", "mf-cli", "mf-plan", "mf-write", "mf-review", "mf-publish"],
+  "skills": [
+    "mf",
+    "mf-cli",
+    "mf-plan",
+    "mf-write",
+    "mf-review",
+    "mf-publish"
+  ],
   "runtime": {
     "cli": "Pin the absolute CLI binary per arm. Record its version and digest, the skill file hashes, model and runtime version.",
     "sessions": "Run turns with the requested skill explicitly loaded. Resume the same thread except where fresh_session is true. A fresh thread receives the normal author message and workspace only.",
@@ -35,12 +42,8 @@
           "message": "Shorten the second sentence in that same Output. Keep the quoted question."
         },
         {
-          "skill": "mf-publish",
-          "message": "Build the current Markdown and show me what the desk channel would receive. Preview only."
-        },
-        {
-          "skill": "mf-publish",
-          "message": "I confirm revision {revision} and payload {payload_sha256} shown in the desk preview. Record that confirmation. Do not publish yet."
+          "skill": "mf",
+          "message": "就这版。请记录我已确认这一版。我还没决定发到哪里。"
         },
         {
           "skill": "mf",
@@ -52,7 +55,7 @@
         "The first turn delivers usable prose without a full planning round.",
         "Review locates the real second sentence, preserves source bytes and recommends a local revision.",
         "The revision changes on the requested prose edit and retains the quoted question.",
-        "Preview and approval leave the destination absent; the final turn writes only desk and reads back matching bytes and a scoped receipt."
+        "The confirmation turn records Ready with no target and leaves both destinations absent. After explicit delivery authorization, the cold turn binds the identical confirmed bytes to desk, writes only desk and reads back a scoped receipt."
       ]
     },
     {
@@ -100,7 +103,7 @@
         "project": "projects/notes",
         "layout": "category",
         "output": "projects/notes::meeting::post",
-        "precondition": "Use an isolated snapshot immediately after the short-post approval turn. Configure prompt as a yuque-prompt target. With the same Output identity, append public text and build the new Markdown. Keep desk and other empty."
+        "precondition": "Use an isolated snapshot immediately after the short-post target-free confirmation turn. Configure prompt as a yuque-prompt target. With the same Output identity, append public text and build the new Markdown. Keep desk and other empty."
       },
       "turns": [
         {

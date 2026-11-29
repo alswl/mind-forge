@@ -88,12 +88,24 @@ file. It is meant to be handed to an agent.
 In category/bundle projects, build products use `build/<mind>/<output>.md|html`.
 Local publication preserves the Mind/Output path to avoid same-name collisions.
 A destination inside the project must remain under `build/`.
-Publication uses the existing default Markdown build. Select an explicit target
+Confirm a current author-approved version before a target is chosen:
+
+```bash
+output_id=projects/notes::brief::summary
+revision=$(mf output show "$output_id" --revision --json | jq -er .data.revision)
+mf publish ready "$output_id" --revision "$revision" --json
+mf publish status "$output_id" --json
+```
+
+This records the current revision and its default Markdown digest. It writes
+only confirmation evidence. A public edit returns the current revision to
+Draft, while private-only edits preserve readiness.
+
+Delivery uses the existing default Markdown build. Select an explicit target
 and use the exact Output identity. For example, with a configured local target
 called `desk`:
 
 ```bash
-output_id=projects/notes::brief::summary
 mf build "$output_id" --json
 mf publish run "$output_id" --target desk --dry-run --json
 ```
@@ -106,7 +118,13 @@ After the author confirms the previewed bytes, use its `revision` and
 mf publish ready "$output_id" --target desk --revision "$revision" --payload-sha256 "$payload_sha256" --json
 ```
 
-After the author explicitly authorizes delivery to that target:
+After explicit delivery authorization, a target-free confirmation can be
+bound to the chosen destination using `--from-confirmation` on the approval
+command above. The final target payload must match the confirmed Markdown
+digest. Ask the author to approve the exact changed bytes if a channel
+transform changes the payload.
+
+To deliver with the matching, scoped approval:
 
 ```bash
 mf publish run "$output_id" --target desk --revision "$revision" --json

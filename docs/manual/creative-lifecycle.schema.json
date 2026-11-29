@@ -361,7 +361,14 @@
       ],
       "properties": {
         "data": {
-          "$ref": "#/$defs/approval"
+          "oneOf": [
+            {
+              "$ref": "#/$defs/confirmation"
+            },
+            {
+              "$ref": "#/$defs/approval"
+            }
+          ]
         }
       }
     },
@@ -498,8 +505,41 @@
               "items": {
                 "$ref": "#/$defs/evidence"
               }
+            },
+            "confirmation": {
+              "$ref": "#/$defs/confirmation"
             }
           }
+        }
+      }
+    },
+    "confirmation": {
+      "type": "object",
+      "required": [
+        "identity",
+        "revision",
+        "artifact_sha256",
+        "approved_at"
+      ],
+      "properties": {
+        "identity": {
+          "type": "string"
+        },
+        "revision": {
+          "type": "string",
+          "pattern": "^sha256:[0-9a-f]{64}$"
+        },
+        "target": false,
+        "destination": false,
+        "payload_sha256": false,
+        "approved_at": {
+          "type": "string",
+          "format": "date-time"
+        },
+        "published_at": false,
+        "artifact_sha256": {
+          "type": "string",
+          "pattern": "^sha256:[0-9a-f]{64}$"
         }
       }
     }

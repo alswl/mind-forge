@@ -3038,7 +3038,7 @@ Publish selected outputs or legacy articles to configured targets
 
 ###### **Subcommands:**
 
-* `ready` — Record author approval for an exact local payload
+* `ready` — Confirm an Output revision or approve an exact local payload
 * `status` — Read revision and target evidence
 * `run` — Publish to a local target or generate a publication prompt
 * `update` — Update publish record metadata
@@ -3059,7 +3059,7 @@ Examples (use a disposable directory for setup):
 
 ## `mf publish ready`
 
-Record author approval for an exact local payload
+Confirm an Output revision or approve an exact local payload
 
 **Usage:** `mf publish ready [OPTIONS] <IDENTITY>`
 
@@ -3069,14 +3069,25 @@ Record author approval for an exact local payload
 
 ###### **Options:**
 
-* `--target <TARGET>` — Name of the publication target
-* `--revision <HASH>` — Approved public body revision for a local Mind Output
-* `--payload-sha256 <HASH>` — Expected digest of the exact target bytes
+* `--target <TARGET>` — Local target for payload approval or binding
+* `--revision <HASH>` — Exact current public body revision
+* `--from-confirmation` — Bind an existing confirmation to an identical target payload
+* `--payload-sha256 <HASH>` — Expected digest of the default Markdown or target payload
 * `--strip-front-matter` — Remove the complete front-matter block from the published payload
 * `--keep-front-matter` — Keep front matter even when publish.strip_front_matter is enabled
 
 ```text
 Examples (use a disposable directory for setup):
+  Prerequisites:
+    mf init .
+    mf project new projects/lab --layout category --root .
+    mf mind new brief -p lab --root .
+    mf output new brief summary --file -p lab --root .
+    revision=$(mf output show projects/lab::brief::summary --revision --json --root . | jq -er .data.revision)
+    # Author has confirmed the current version.
+  Command:
+    mf publish ready projects/lab::brief::summary --revision "$revision" --root . --json
+  Effect: Confirm the current revision without a target or destination write.
   Prerequisites:
     mf init .
     mf project new projects/lab --layout category --root .

@@ -612,6 +612,15 @@ The build **fails** (rather than emit a titleless artifact) if the first/title b
 Subcommands include `ready`, `run`, `status`, `update` and `target`.
 
 For an editable Mind Output, use the CLI-returned identity for all commands.
+When the author confirms the current version, run
+`mf publish ready ID --revision REV --json` in that turn. The response
+contains `identity`, `revision`, `artifact_sha256` and `approved_at`.
+The command renders default Markdown in memory. It needs no target or build
+file and writes only confirmation evidence. Unscoped `mf publish status ID
+--json` returns the current `confirmation` and `state: "ready"` when it is
+current. Private-only edits preserve revision. A public edit has a different
+revision and starts in Draft. A historical confirmation remains queryable by
+its hash. Target-scoped status reports evidence for that target.
 
 1. `mf build ID --format markdown --json` writes the default artifact.
    Inspect the returned file and its `artifact_sha256` and public `revision`.
@@ -623,7 +632,10 @@ For an editable Mind Output, use the CLI-returned identity for all commands.
 3. `mf publish ready ID --target NAME --revision REV --payload-sha256 HASH --json`
    records explicit author approval after verifying the artifact against the
    current render. The optional digest check binds the command to the previewed
-   bytes. The returned evidence includes `identity`, `revision`, `target`,
+   bytes. After an explicit instruction to deliver, add
+   `--from-confirmation` to reuse a target-free confirmation only when the
+   exact target bytes match its saved Markdown digest. An altered payload
+   needs explicit author approval. The returned target evidence includes `identity`, `revision`, `target`,
    `destination`, `payload_sha256` and `approved_at`.
 4. `mf publish run ID --target NAME --revision REV --json` requires matching
    approval before a local write, including with `--force`. It returns
@@ -635,8 +647,9 @@ For an editable Mind Output, use the CLI-returned identity for all commands.
    `current_revision`, the queried `revision`, `state` and `records[]`.
    State is `draft`, `ready`, or `published`. Records include
    `destination_verified`. Status defaults to the current revision and
-   accepts a historical hash to read back earlier evidence. Ready requires the
-   current build and target to match an approval. Published requires a
+   accepts a historical hash to read back earlier evidence. Unscoped Ready can come from
+   confirmation of the current revision. Target-scoped Ready requires the
+   current build and target to match a target-specific approval. Published requires a
    receipt and destination bytes that still match. Historical records remain
    visible when their artifact or destination has changed.
 
