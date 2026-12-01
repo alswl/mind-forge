@@ -4,7 +4,16 @@ import { parseFragment, type DefaultTreeAdapterMap } from "parse5";
 const { parse: cssParse, walk } = require("css-tree") as typeof import("css-tree");
 
 const embeddedImage = /^data:image\/(?:png|gif|jpeg|webp|avif|bmp|x-icon);base64,[a-z0-9+/]+=*$/i;
+const embeddedFont = /^data:font\/woff2;base64,([a-z0-9+/]+={0,2})$/i;
 const localFragment = /^#[^\s]*$/;
+
+function isEmbeddedWOFF2(value: string): boolean {
+  const match = embeddedFont.exec(value);
+  if (!match || match[1].length % 4 !== 0) return false;
+  const bytes = Buffer.from(match[1], "base64");
+  return bytes.length >= 48 && bytes.subarray(0, 4).equals(Buffer.from("wOF2")) &&
+    bytes.readUInt32BE(8) === bytes.length;
+}
 
 export function checkCSS(css: string, context: string, declaration = false) {
   const invalid = (value: string): never => { throw new Error(`${context}: external or unsupported CSS resource ${value}`); };
@@ -12,8 +21,14 @@ export function checkCSS(css: string, context: string, declaration = false) {
     context: declaration ? "declarationList" : "stylesheet",
     onParseError(error) { throw new Error(`${context}: ${error.message}`); },
   });
-  walk(tree, node => {
-    if (node.type === "Url" && !localFragment.test(node.value) && !embeddedImage.test(node.value)) invalid(node.value);
+  walk(tree, function (node, _item, list) {
+    if (node.type === "Url" && !localFragment.test(node.value) && !embeddedImage.test(node.value)) {
+      const src = this.declaration;
+      const fontFace = this.atrule;
+      if (fontFace?.name.toLowerCase() !== "font-face" || fontFace.block !== this.block ||
+        src?.property.toLowerCase() !== "src" || src.value.type !== "Value" ||
+        src.value.children !== list || !isEmbeddedWOFF2(node.value)) invalid(node.value);
+    }
     if (node.type === "Atrule" && node.name.toLowerCase() === "import") invalid("@import");
     if (node.type === "Function" && /^(?:-webkit-)?image-set$/i.test(node.name)) invalid(node.name);
     if (node.type === "Raw" && /url|image-set|@import|\\/i.test(node.value)) invalid(node.value);
