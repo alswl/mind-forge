@@ -12,7 +12,7 @@ export function page(title: string, markup: string, customCSS: string, theme: Th
   if (/<\/style/i.test(customCSS)) throw new Error("bundled CSS cannot contain a style closing tag");
   const hash = createHash("sha256").update(enhance).digest("base64");
   const script = interactive ? `<script>${enhance}</script>` : "";
-  const policy = `default-src 'none'; img-src data:; style-src 'unsafe-inline'; script-src ${interactive ? "'sha256-" + hash + "'" : "'none'"}; base-uri 'none'; form-action 'none'`;
+  const policy = `default-src 'none'; img-src data:; font-src data:; style-src 'unsafe-inline'; script-src ${interactive ? "'sha256-" + hash + "'" : "'none'"}; base-uri 'none'; form-action 'none'`;
   return `<!doctype html>
 <html lang="en" data-theme="${theme}">
 <head><meta charset="utf-8">

@@ -14,7 +14,10 @@ const bundle = async (entry, name, external = []) => {
     format: "cjs", external, write: false, minify: true, legalComments: "eof",
     jsx: "automatic", loader: { ".css": "text", ".txt": "text" },
   });
-  output.set(`${service}/engine/${name}.gz`, gzipSync(result.outputFiles[0].contents, { level: 9 }));
+  const compressed = gzipSync(result.outputFiles[0].contents, { level: 9 });
+  // Match the existing gzip header on every build platform.
+  compressed[9] = 3;
+  output.set(`${service}/engine/${name}.gz`, compressed);
 };
 await bundle("src/build/worker.ts", "worker.cjs");
 await bundle("src/renderers/builtins.tsx", "builtins.cjs", ["react", "react/jsx-runtime"]);
