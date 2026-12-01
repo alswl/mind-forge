@@ -9,17 +9,23 @@ import (
 )
 
 func replaceProtectedSection(raw []byte, section string, rendered []byte) ([]byte, error) {
+	result, _, err := replaceIndexSectionTracked(raw, section, rendered)
+	return result, err
+}
+
+func replaceIndexSectionTracked(raw []byte, section string, rendered []byte) ([]byte, []string, error) {
 	document, err := ParseYAML(raw)
 	if err != nil {
-		return nil, err
+		return nil, nil, err
 	}
-	if len(document.Root.Content) == 0 {
-		return replaceIndexSection(raw, section, rendered), nil
+	if len(document.Root.Content) == 0 || document.Root.Content[0].Kind != yaml.MappingNode {
+		result := replaceIndexSection(raw, section, rendered)
+		if bytes.Equal(raw, result) {
+			return result, nil, nil
+		}
+		return result, []string{section}, nil
 	}
 	root := document.Root.Content[0]
-	if root.Kind != yaml.MappingNode {
-		return replaceIndexSection(raw, section, rendered), nil
-	}
 	anchors := map[string]bool{}
 	var collect func(*yaml.Node)
 	collect = func(node *yaml.Node) {
@@ -60,7 +66,7 @@ func replaceProtectedSection(raw []byte, section string, rendered []byte) ([]byt
 			}
 			updates[name], err = model.CloneYAMLValue(node)
 			if err != nil {
-				return nil, err
+				return nil, nil, err
 			}
 			collect(node)
 			changed = true
@@ -71,7 +77,7 @@ func replaceProtectedSection(raw []byte, section string, rendered []byte) ([]byt
 	for name, node := range updates {
 		block, err := yaml.Marshal(map[string]any{name: node})
 		if err != nil {
-			return nil, err
+			return nil, nil, err
 		}
 		blocks[name] = block
 		names = append(names, name)
@@ -88,7 +94,7 @@ func replaceProtectedSection(raw []byte, section string, rendered []byte) ([]byt
 	if fallback {
 		expanded, err := model.CloneYAMLValue(root)
 		if err != nil {
-			return nil, err
+			return nil, nil, err
 		}
 		replacements := map[string]*yaml.Node{}
 		for name, block := range blocks {
@@ -98,7 +104,7 @@ func replaceProtectedSection(raw []byte, section string, rendered []byte) ([]byt
 			}
 			doc, err := ParseYAML(block)
 			if err != nil {
-				return nil, err
+				return nil, nil, err
 			}
 			replacements[name] = doc.Root.Content[0].Content[1]
 		}
@@ -125,15 +131,27 @@ func replaceProtectedSection(raw []byte, section string, rendered []byte) ([]byt
 		if crlf {
 			result = bytes.ReplaceAll(result, []byte("\n"), []byte("\r\n"))
 		}
-		return result, err
+		if err != nil || bytes.Equal(raw, result) {
+			return result, nil, err
+		}
+		// The existing fallback emits the whole root mapping.
+		for i := 0; i < len(root.Content); i += 2 {
+			names = append(names, root.Content[i].Value)
+		}
+		return result, names, nil
 	}
 	sort.Strings(names)
+	var rewritten []string
 	for _, name := range names {
 		block := blocks[name]
 		if crlf && !bytes.Contains(block, []byte("\r\n")) {
 			block = bytes.ReplaceAll(block, []byte("\n"), []byte("\r\n"))
 		}
-		raw = replaceIndexSection(raw, name, block)
+		replaced := replaceIndexSection(raw, name, block)
+		if !bytes.Equal(raw, replaced) {
+			rewritten = append(rewritten, name)
+		}
+		raw = replaced
 	}
-	return raw, nil
+	return raw, rewritten, nil
 }

@@ -128,7 +128,15 @@ func RenderVerb(result VerbResult, options DisplayOptions) string {
 		if result.Kind == "source" {
 			return fmt.Sprintf("%s source: added %d, kept %d, missing %d (retained)", prefix, added, kept, removed)
 		}
-		return fmt.Sprintf("%s %s: +%d =%d -%d", prefix, result.Kind, added, kept, removed)
+		summary := fmt.Sprintf("%s %s: +%d =%d -%d", prefix, result.Kind, added, kept, removed)
+		if sections, _ := result.Details["rewritten_sections"].([]string); len(sections) > 0 {
+			action := "Rewrote"
+			if result.DryRun {
+				action = "Would rewrite"
+			}
+			summary += "\n" + action + " mind-index.yaml sections: " + strings.Join(sections, ", ")
+		}
+		return summary
 	case Lint:
 		return renderLint(result, options)
 	}

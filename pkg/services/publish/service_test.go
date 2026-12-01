@@ -8,6 +8,9 @@ import (
 	"time"
 
 	"github.com/alswl/mind-forge/pkg/common/model"
+	output "github.com/alswl/mind-forge/pkg/common/outcome"
+	"github.com/stretchr/testify/assert"
+	"github.com/stretchr/testify/require"
 )
 
 func putPublish(t *testing.T, root, name, body string) {
@@ -108,5 +111,30 @@ func TestPublishPreviewCacheMissDoesNotMaterializeIndex(t *testing.T) {
 	}
 	if _, err := os.Stat(filepath.Join(root, "exported")); !os.IsNotExist(err) {
 		t.Fatal("preview materialized destination")
+	}
+}
+
+func TestPublishCacheMissReportsArticleIndexConflict(t *testing.T) {
+	root := t.TempDir()
+	putPublish(t, root, "mind.yaml", "schema: '1'\npublish:\n  default_target: desk\n  targets:\n  - name: desk\n    type: local\n    path: exported\n")
+	const index = "schema: '1'\narticles:\n  docs/report:\n    title: File\n    article_path: docs/report.md\n"
+	putPublish(t, root, "mind-index.yaml", index)
+	putPublish(t, root, "docs/report.md", "file")
+	putPublish(t, root, "docs/report/01-opening.md", "directory")
+	putPublish(t, root, "docs/new.md", "unregistered")
+	putPublish(t, root, "outputs/new.md", "local artifact")
+
+	for _, dryRun := range []bool{true, false} {
+		_, _, _, err := Run(root, root, "new", RunOptions{DryRun: dryRun})
+		var failure *output.Error
+		if assert.ErrorAs(t, err, &failure, "dry-run=%v", dryRun) {
+			assert.Equal(t, "content_conflict", failure.Kind)
+			assert.Contains(t, failure.Message, "docs/report.md")
+		}
+		raw, err := os.ReadFile(filepath.Join(root, "mind-index.yaml"))
+		require.NoError(t, err)
+		assert.Equal(t, index, string(raw))
+		_, err = os.Stat(filepath.Join(root, "exported"))
+		assert.True(t, os.IsNotExist(err), "publication destination unexpectedly exists")
 	}
 }

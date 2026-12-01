@@ -1,5 +1,23 @@
 package model
 
+import (
+	"path"
+	"strings"
+)
+
+// NormalizeArticlePath compares project-relative paths without changing their shape.
+func NormalizeArticlePath(relative string) string {
+	if relative == "" {
+		return ""
+	}
+	return path.Clean(relative)
+}
+
+// ArticleIndexKey is the YAML mapping key for a project-relative article path.
+func ArticleIndexKey(relative string) string {
+	return strings.TrimRight(strings.TrimSuffix(relative, ".md"), "/")
+}
+
 type ScannedArticle struct {
 	Title       string  `json:"title"`
 	Filename    string  `json:"filename"`
