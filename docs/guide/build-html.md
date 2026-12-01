@@ -67,3 +67,41 @@ message explains the requirement and the source is already visible.
 
 CDN access is a supported runtime prerequisite. Offline bundles, formula rendering,
 footnotes, theme/plugin suites and automatic HTTP hosting are outside this feature.
+
+## Standalone Markdown files
+
+```sh
+mf build-file notes.md
+mf build-file notes.md --out preview/notes.html --watch
+```
+
+`mf build-file` works inside and outside a Mind Repo. It renders a Markdown file
+with the built-in HTML template and leaves the source bytes unchanged. By default,
+it writes an adjacent file with the same stem and the `.html` extension. Relative
+input and explicit output paths are resolved from the working directory. Missing
+output directories are created. The command refuses output paths that refer to the
+source, including symlink and hard link aliases. An existing output must be a
+regular file. Relative links and images continue to reference their original
+locations when the output moves.
+
+Watch mode builds immediately, then watches the source's parent directory for
+saves, including saves that replace the file. The directory must remain available
+while watching. A short debounce merges bursts of save events, and builds run
+one at a time. Only successful builds replace the HTML. A failed initial build
+or rebuild reports the source and reason on stderr, retains any previous HTML,
+and retries on the next save. Resource changes are picked up when the browser
+reloads the resource. Refresh the page to see a rebuilt document. Ctrl-C or SIGTERM
+stops the watcher cleanly with exit status 0. Watching acquires no Mind Repo lock.
+
+With `--json` or `--output json`, a one-shot success writes a standard result
+envelope to stdout with `data.source`, `data.output`, `data.format`, and
+`data.size_bytes`. Both paths are absolute and the format is `html`. A one-shot
+failure writes an error envelope to stderr and exits nonzero. In watch mode,
+each successful build writes one newline-delimited result envelope to stdout.
+Each build failure writes one error envelope with kind `build_file_failed` to
+stderr, or `usage` for an overlapping path. Watch setup and event-stream errors
+use `build_file_watch_failed`. There is no extra result on shutdown.
+`--quiet` suppresses successful stdout in both modes and keeps diagnostics.
+If the HTML was replaced and a subsequent filesystem sync or cleanup reports a
+problem, the command reports a warning on stderr and in JSON `data.warnings`
+when it emits the success result.

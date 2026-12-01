@@ -63,11 +63,19 @@ func PrepareHTMLTemplate(value string) (string, error) {
 // RenderHTML consumes assembled public Markdown. The renderer alone owns the
 // executable runtime and head; source HTML is displayed as escaped text.
 func RenderHTML(source, title, template string) (string, error) {
+	return renderHTML(source, title, template)
+}
+
+func renderHTML(source, title, template string, options ...goldmark.Option) (string, error) {
 	_, body, eol, ok := markdown.InitialFrontMatter(source)
 	if ok {
 		source = strings.TrimPrefix(body, eol)
 	}
-	md := goldmark.New(goldmark.WithExtensions(extension.Table, extension.Strikethrough), goldmark.WithRendererOptions(renderer.WithNodeRenderers(util.Prioritized(safeHTMLRenderer{}, 100))))
+	defaults := []goldmark.Option{
+		goldmark.WithExtensions(extension.Table, extension.Strikethrough),
+		goldmark.WithRendererOptions(renderer.WithNodeRenderers(util.Prioritized(safeHTMLRenderer{}, 100))),
+	}
+	md := goldmark.New(append(defaults, options...)...)
 	var output bytes.Buffer
 	if err := md.Convert([]byte(source), &output); err != nil {
 		return "", err

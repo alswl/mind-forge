@@ -10,7 +10,7 @@ func TestCommandSpecFrozenTreeAndAliases(t *testing.T) {
 	if err != nil {
 		t.Fatal(err)
 	}
-	if len(spec.Commands) != 133 {
+	if len(spec.Commands) != 134 {
 		t.Fatalf("command inventory changed: %d", len(spec.Commands))
 	}
 	for _, item := range []struct{ input, want []string }{
@@ -60,6 +60,7 @@ func TestAccessClassificationRecoveryOverridesDryRunAndUnknownDefaultsWrite(t *t
 		required bool
 	}{
 		{[]string{"project", "index"}, false}, {[]string{"project", "list"}, true}, {[]string{"config", "generate"}, false}, {[]string{"version"}, false}, {[]string{"future"}, true},
+		{[]string{"build-file"}, false},
 	} {
 		if got := spec.RequiresRepo(item.path); got != item.required {
 			t.Fatalf("repo requirement %v: %t", item.path, got)

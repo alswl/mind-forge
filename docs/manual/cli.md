@@ -106,6 +106,7 @@ This document contains the help content for the `mf` command-line program.
 * [`mf term correction remove`↴](#mf-term-correction-remove)
 * [`mf term move`↴](#mf-term-move)
 * [`mf build`↴](#mf-build)
+* [`mf build-file`↴](#mf-build-file)
 * [`mf publish`↴](#mf-publish)
 * [`mf publish ready`↴](#mf-publish-ready)
 * [`mf publish status`↴](#mf-publish-status)
@@ -161,6 +162,7 @@ mind-forge: a local-first knowledge management CLI
 * `asset` — Manage project assets
 * `term` — Manage terminology
 * `build` — Build a selected mind output or legacy article
+* `build-file` — Render a standalone Markdown file to HTML
 * `publish` — Publish selected outputs or legacy articles to configured targets
 * `render` — Generate render prompts (emits prompts only, no output files)
 * `config` — Manage configuration
@@ -3027,6 +3029,36 @@ Examples (use a disposable directory for setup):
   Command:
     mf build note -p lab --dry-run --root .
   Effect: Inspect merge order and output path without running a pipeline.
+```
+
+
+## `mf build-file`
+
+Render a standalone Markdown file to HTML
+
+**Usage:** `mf build-file [OPTIONS] <PATH>`
+
+###### **Arguments:**
+
+* `<PATH>` — Path to the source Markdown file
+
+###### **Options:**
+
+* `--out <PATH>` — Destination HTML file (default: adjacent .html)
+* `--watch` — Rebuild when the source is saved
+
+```text
+Examples (use a disposable directory for setup):
+  Prerequisites:
+    # Run from a directory containing notes.md.
+  Command:
+    mf build-file notes.md
+  Effect: Render an existing notes.md as notes.html in the same directory.
+  Prerequisites:
+    # Run from a directory containing notes.md.
+  Command:
+    mf build-file notes.md --out preview/notes.html --watch
+  Effect: Build the preview immediately and refresh it on each save.
 ```
 
 
