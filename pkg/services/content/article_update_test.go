@@ -91,3 +91,40 @@ func TestLegacyArticleStatusRoundTripsThroughIndexRefresh(t *testing.T) {
 	require.NoError(t, err)
 	require.Equal(t, source, string(raw))
 }
+
+func TestArticleUpdateRetainsLegacyIndexRendering(t *testing.T) {
+	root := canonicalPath(t.TempDir())
+	index := "schema: '1'\narticles:\n" +
+		"  - title: Directory\n    article_path: docs/report/\n" +
+		"  - title: File\n    article_path: docs/report.md\n" +
+		"  - title: Literal path\n    article_path: ./docs//other.md/\n"
+	prompt := "---\ntitle: File\n---\n"
+	putContent(t, root, "mind-index.yaml", index)
+	putContent(t, root, "prompts/report.md", prompt)
+	indexPath := filepath.Join(root, "mind-index.yaml")
+	promptPath := filepath.Join(root, "prompts/report.md")
+	title := "Updated File"
+
+	_, err := UpdateArticle(root, "docs/report.md", ArticleUpdateOptions{Title: &title, DryRun: true})
+	require.NoError(t, err)
+	raw, err := os.ReadFile(indexPath)
+	require.NoError(t, err)
+	require.Equal(t, index, string(raw))
+	raw, err = os.ReadFile(promptPath)
+	require.NoError(t, err)
+	require.Equal(t, prompt, string(raw))
+
+	_, updateErr := UpdateArticle(root, "docs/report.md", ArticleUpdateOptions{Title: &title})
+	raw, err = os.ReadFile(promptPath)
+	require.NoError(t, err)
+	require.Equal(t, "---\ntitle: Updated File\n---\n", string(raw))
+	require.NoError(t, updateErr, "legacy index rendering must accept the existing sequence after updating the prompt")
+	raw, err = os.ReadFile(indexPath)
+	require.NoError(t, err)
+	require.Contains(t, string(raw), "  ./docs//other.md:\n")
+	document, err := store.ReadIndex(indexPath, false)
+	require.NoError(t, err)
+	require.Len(t, *document.Value.Articles, 2)
+	require.Equal(t, "docs/report.md", (*document.Value.Articles)[0].Path)
+	require.Equal(t, title, (*document.Value.Articles)[0].Title)
+}

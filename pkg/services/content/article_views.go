@@ -211,8 +211,9 @@ func ShowArticle(project, selector string) (ArticleListItem, []string, error) {
 	}
 	articles := *discovered.Articles
 	var selected *model.Article
+	selectedPath := model.NormalizeArticlePath(selector)
 	for i := range articles {
-		if articles[i].Path == selector {
+		if model.NormalizeArticlePath(articles[i].Path) == selectedPath {
 			selected = &articles[i]
 			break
 		}

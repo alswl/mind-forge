@@ -62,15 +62,24 @@ func ParsePromptFrontMatter(content string) (string, *string) {
 }
 
 func ReconcilePrompts(project string, dryRun bool) (model.PromptIndexReport, error) {
-	report := model.PromptIndexReport{DryRun: dryRun, Added: model.JSONArray[model.Prompt]{}, Removed: model.JSONArray[model.Prompt]{}}
 	path := filepath.Join(project, "mind-index.yaml")
 	document, err := store.ReadIndex(path, false)
 	if err != nil {
-		return report, err
+		return model.PromptIndexReport{DryRun: dryRun, Added: model.JSONArray[model.Prompt]{}, Removed: model.JSONArray[model.Prompt]{}}, err
 	}
+	updated := document.Value
+	report, err := reconcilePrompts(project, &updated, dryRun)
+	if err == nil && !dryRun {
+		err = document.Write(path, updated, false)
+	}
+	return report, err
+}
+
+func reconcilePrompts(project string, updated *model.Index, dryRun bool) (model.PromptIndexReport, error) {
+	report := model.PromptIndexReport{DryRun: dryRun, Added: model.JSONArray[model.Prompt]{}, Removed: model.JSONArray[model.Prompt]{}}
 	previous := map[string]string{}
-	if document.Value.Prompts != nil {
-		for _, entry := range *document.Value.Prompts {
+	if updated.Prompts != nil {
+		for _, entry := range *updated.Prompts {
 			previous[entry.Path] = entry.UpdatedAt
 		}
 	}
@@ -110,37 +119,44 @@ func ReconcilePrompts(project string, dryRun bool) (model.PromptIndexReport, err
 		entries = append(entries, entry)
 		found[relative] = true
 	}
-	if document.Value.Prompts != nil {
-		for _, entry := range *document.Value.Prompts {
+	if updated.Prompts != nil {
+		for _, entry := range *updated.Prompts {
 			if !found[entry.Path] {
 				report.Removed = append(report.Removed, entry)
 			}
 		}
 	}
-	if !dryRun {
-		updated := document.Value
+	if len(entries) > 0 || updated.Prompts != nil {
 		updated.Prompts = &entries
+	}
+	return report, nil
+}
+
+func ReconcileThinking(project string, dryRun bool) (model.ThinkingIndexReport, error) {
+	path := filepath.Join(project, "mind-index.yaml")
+	document, err := store.ReadIndex(path, false)
+	if err != nil {
+		return model.ThinkingIndexReport{DryRun: dryRun, Added: model.JSONArray[model.Thinking]{}, Removed: model.JSONArray[model.Thinking]{}}, err
+	}
+	updated := document.Value
+	report, err := reconcileThinking(project, &updated, dryRun)
+	if err == nil && !dryRun {
 		err = document.Write(path, updated, false)
 	}
 	return report, err
 }
 
-func ReconcileThinking(project string, dryRun bool) (model.ThinkingIndexReport, error) {
+func reconcileThinking(project string, updated *model.Index, dryRun bool) (model.ThinkingIndexReport, error) {
 	report := model.ThinkingIndexReport{DryRun: dryRun, Added: model.JSONArray[model.Thinking]{}, Removed: model.JSONArray[model.Thinking]{}}
-	path := filepath.Join(project, "mind-index.yaml")
-	document, err := store.ReadIndex(path, false)
-	if err != nil {
-		return report, err
-	}
 	previous := map[string]string{}
-	if document.Value.Thinking != nil {
-		for _, entry := range *document.Value.Thinking {
+	if updated.Thinking != nil {
+		for _, entry := range *updated.Thinking {
 			previous[entry.Path] = entry.UpdatedAt
 		}
 	}
 	byKey := map[string]string{}
-	if document.Value.Articles != nil {
-		for _, article := range *document.Value.Articles {
+	if updated.Articles != nil {
+		for _, article := range *updated.Articles {
 			byKey[ArticleOutputStem(article.Path)] = article.Path
 		}
 	}
@@ -174,19 +190,17 @@ func ReconcileThinking(project string, dryRun bool) (model.ThinkingIndexReport, 
 		entries = append(entries, entry)
 		found[relative] = true
 	}
-	if document.Value.Thinking != nil {
-		for _, entry := range *document.Value.Thinking {
+	if updated.Thinking != nil {
+		for _, entry := range *updated.Thinking {
 			if !found[entry.Path] {
 				report.Removed = append(report.Removed, entry)
 			}
 		}
 	}
-	if !dryRun {
-		updated := document.Value
+	if len(entries) > 0 || updated.Thinking != nil {
 		updated.Thinking = &entries
-		err = document.Write(path, updated, false)
 	}
-	return report, err
+	return report, nil
 }
 
 func PromptProjection(project string) (model.JSONArray[model.Prompt], error) {
