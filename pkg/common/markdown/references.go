@@ -1,6 +1,7 @@
 package markdown
 
 import (
+	"net/url"
 	"path/filepath"
 	"strings"
 	"unicode"
@@ -75,7 +76,35 @@ func RebaseRelativeTarget(target, sourceDir, baseDir string) (string, bool) {
 			return "", false
 		}
 	}
-	relative, err := filepath.Rel(base, resolved)
+	return relativeReferencePath(base, resolved)
+}
+
+// RebaseLocalReference rebases a Markdown URL between local directories.
+// The same local filesystem can address paths under different top-level directories.
+func RebaseLocalReference(target, sourceDir, baseDir string) (string, bool) {
+	path, suffix := target, ""
+	if i := strings.IndexAny(target, "?#"); i >= 0 {
+		path, suffix = target[:i], target[i:]
+	}
+	if !ShouldRewriteTarget(path) || strings.Contains(strings.SplitN(path, "/", 2)[0], ":") {
+		return "", false
+	}
+	escapeDir := func(dir string) string {
+		path := (&url.URL{Path: filepath.ToSlash(dir)}).EscapedPath()
+		return filepath.FromSlash(strings.ReplaceAll(path, "&", "%26"))
+	}
+	relative, ok := relativeReferencePath(escapeDir(baseDir), filepath.Join(escapeDir(sourceDir), path))
+	if strings.Contains(strings.SplitN(relative, "/", 2)[0], ":") {
+		relative = "./" + relative
+	}
+	if strings.HasSuffix(path, "/") && ok {
+		relative += "/"
+	}
+	return relative + suffix, ok
+}
+
+func relativeReferencePath(base, target string) (string, bool) {
+	relative, err := filepath.Rel(base, target)
 	return filepath.ToSlash(relative), err == nil
 }
 

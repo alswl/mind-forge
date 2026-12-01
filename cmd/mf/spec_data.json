@@ -135,8 +135,8 @@
       "access": "read",
       "flags": [],
       "arguments": [],
-      "help": "mind-forge: a local-first knowledge management CLI\n\nUsage: mf [OPTIONS] [COMMAND]\n\nCommands:\n  init        Initialize a directory as a Mind Repo\n  project     Manage projects\n  article     Manage legacy articles\n  mind        Manage minds, including minds without outputs\n  additional  Discover and manage additional files and directories\n  lifecycle   Apply and recover local layout lifecycle transactions\n  output      Manage editable outputs belonging to minds\n  prompt      View prompt projections\n  thinking    View thinking projections\n  source      Manage content sources\n  asset       Manage project assets\n  term        Manage terminology [aliases: terms]\n  build       Build a selected mind output or legacy article\n  publish     Publish selected outputs or legacy articles to configured targets\n  render      Generate render prompts (emits prompts only, no output files)\n  report      Manage data reports\n  config      Manage configuration\n  completion  Generate shell completion scripts\n  version     Show version information\n\nOptions:\n      --root <PATH>             Mind Repo root directory\n      --config <PATH>           Config file path\n  -v, --verbose...              Verbose output\n  -q, --quiet                   Silence non-error output\n  -o, --output <FORMAT>         Output format [default: text] [possible values:\n                                text, json]\n      --json                    Shorthand for --output json\n      --no-color                Disable colored output\n  -p, --project <NAME_OR_PATH>  Project name or path (cwd-relative,\n                                repo-relative, or absolute)\n  -h, --help                    Print help\n  -V, --version                 Print version\n",
-      "help_default": "mind-forge: a local-first knowledge management CLI\n\nUsage: mf [OPTIONS] [COMMAND]\n\nCommands:\n  init        Initialize a directory as a Mind Repo\n  project     Manage projects\n  article     Manage legacy articles\n  mind        Manage minds, including minds without outputs\n  additional  Discover and manage additional files and directories\n  lifecycle   Apply and recover local layout lifecycle transactions\n  output      Manage editable outputs belonging to minds\n  prompt      View prompt projections\n  thinking    View thinking projections\n  source      Manage content sources\n  asset       Manage project assets\n  term        Manage terminology [aliases: terms]\n  build       Build a selected mind output or legacy article\n  publish     Publish selected outputs or legacy articles to configured targets\n  render      Generate render prompts (emits prompts only, no output files)\n  report      Manage data reports\n  config      Manage configuration\n  completion  Generate shell completion scripts\n  version     Show version information\n\nOptions:\n      --root <PATH>             Mind Repo root directory\n      --config <PATH>           Config file path\n  -v, --verbose...              Verbose output\n  -q, --quiet                   Silence non-error output\n  -o, --output <FORMAT>         Output format [default: text] [possible values: text, json]\n      --json                    Shorthand for --output json\n      --no-color                Disable colored output\n  -p, --project <NAME_OR_PATH>  Project name or path (cwd-relative, repo-relative, or absolute)\n  -h, --help                    Print help\n  -V, --version                 Print version\n",
+      "help": "mind-forge: a local-first knowledge management CLI\n\nUsage: mf [OPTIONS] [COMMAND]\n\nCommands:\n  init        Initialize a directory as a Mind Repo\n  project     Manage projects\n  article     Manage legacy articles\n  mind        Manage minds, including minds without outputs\n  additional  Discover and manage additional files and directories\n  lifecycle   Apply and recover local layout lifecycle transactions\n  output      Manage editable outputs belonging to minds\n  prompt      View prompt projections\n  thinking    View thinking projections\n  source      Manage content sources\n  asset       Manage project assets\n  term        Manage terminology [aliases: terms]\n  build       Build a selected mind output or legacy article\n  build-file  Render a standalone Markdown file to HTML\n  publish     Publish selected outputs or legacy articles to configured targets\n  render      Generate render prompts (emits prompts only, no output files)\n  report      Manage data reports\n  config      Manage configuration\n  completion  Generate shell completion scripts\n  version     Show version information\n\nOptions:\n      --root <PATH>             Mind Repo root directory\n      --config <PATH>           Config file path\n  -v, --verbose...              Verbose output\n  -q, --quiet                   Silence non-error output\n  -o, --output <FORMAT>         Output format [default: text] [possible values:\n                                text, json]\n      --json                    Shorthand for --output json\n      --no-color                Disable colored output\n  -p, --project <NAME_OR_PATH>  Project name or path (cwd-relative,\n                                repo-relative, or absolute)\n  -h, --help                    Print help\n  -V, --version                 Print version\n",
+      "help_default": "mind-forge: a local-first knowledge management CLI\n\nUsage: mf [OPTIONS] [COMMAND]\n\nCommands:\n  init        Initialize a directory as a Mind Repo\n  project     Manage projects\n  article     Manage legacy articles\n  mind        Manage minds, including minds without outputs\n  additional  Discover and manage additional files and directories\n  lifecycle   Apply and recover local layout lifecycle transactions\n  output      Manage editable outputs belonging to minds\n  prompt      View prompt projections\n  thinking    View thinking projections\n  source      Manage content sources\n  asset       Manage project assets\n  term        Manage terminology [aliases: terms]\n  build       Build a selected mind output or legacy article\n  build-file  Render a standalone Markdown file to HTML\n  publish     Publish selected outputs or legacy articles to configured targets\n  render      Generate render prompts (emits prompts only, no output files)\n  report      Manage data reports\n  config      Manage configuration\n  completion  Generate shell completion scripts\n  version     Show version information\n\nOptions:\n      --root <PATH>             Mind Repo root directory\n      --config <PATH>           Config file path\n  -v, --verbose...              Verbose output\n  -q, --quiet                   Silence non-error output\n  -o, --output <FORMAT>         Output format [default: text] [possible values: text, json]\n      --json                    Shorthand for --output json\n      --no-color                Disable colored output\n  -p, --project <NAME_OR_PATH>  Project name or path (cwd-relative, repo-relative, or absolute)\n  -h, --help                    Print help\n  -V, --version                 Print version\n",
       "examples": [
         {
           "prerequisites": [
@@ -549,6 +549,71 @@
           ],
           "command": "mf build note -p lab --dry-run --root .",
           "effect": "Inspect merge order and output path without running a pipeline."
+        }
+      ]
+    },
+    {
+      "path": [
+        "build-file"
+      ],
+      "aliases": [],
+      "about": "Render a standalone Markdown file to HTML",
+      "usage": "build-file [OPTIONS] <PATH>",
+      "required_subcommand": false,
+      "repo_required": false,
+      "access": "write",
+      "flags": [
+        {
+          "name": "out",
+          "short": "",
+          "kind": "string",
+          "repeat": false,
+          "required": false,
+          "hidden": false,
+          "value_name": "PATH",
+          "help": "Destination HTML file (default: adjacent .html)",
+          "aliases": [],
+          "conflicts": [],
+          "requires": []
+        },
+        {
+          "name": "watch",
+          "short": "",
+          "kind": "bool",
+          "repeat": false,
+          "required": false,
+          "hidden": false,
+          "value_name": "",
+          "help": "Rebuild when the source is saved",
+          "aliases": [],
+          "conflicts": [],
+          "requires": []
+        }
+      ],
+      "arguments": [
+        {
+          "name": "PATH",
+          "required": true,
+          "repeat": false,
+          "kind": "string"
+        }
+      ],
+      "help": "Render a standalone Markdown file to HTML\n\nUsage: mf build-file [OPTIONS] <PATH>\n\nArguments:\n  <PATH>  Path to the source Markdown file\n\nOptions:\n      --out <PATH>              Destination HTML file (default: adjacent .html)\n      --watch                   Rebuild when the source is saved\n      --config <PATH>           Config file path\n  -v, --verbose...              Verbose output\n  -q, --quiet                   Silence non-error output\n  -o, --output <FORMAT>         Output format [default: text] [possible values:\n                                text, json]\n      --json                    Shorthand for --output json\n      --no-color                Disable colored output\n  -h, --help                    Print help\n  -V, --version                 Print version\n",
+      "help_default": "Render a standalone Markdown file to HTML\n\nUsage: mf build-file [OPTIONS] <PATH>\n\nArguments:\n  <PATH>  Path to the source Markdown file\n\nOptions:\n      --out <PATH>              Destination HTML file (default: adjacent .html)\n      --watch                   Rebuild when the source is saved\n      --config <PATH>           Config file path\n  -v, --verbose...              Verbose output\n  -q, --quiet                   Silence non-error output\n  -o, --output <FORMAT>         Output format [default: text] [possible values: text, json]\n      --json                    Shorthand for --output json\n      --no-color                Disable colored output\n  -h, --help                    Print help\n  -V, --version                 Print version\n",
+      "examples": [
+        {
+          "prerequisites": [
+            "# Run from a directory containing notes.md."
+          ],
+          "command": "mf build-file notes.md",
+          "effect": "Render an existing notes.md as notes.html in the same directory."
+        },
+        {
+          "prerequisites": [
+            "# Run from a directory containing notes.md."
+          ],
+          "command": "mf build-file notes.md --out preview/notes.html --watch",
+          "effect": "Build the preview immediately and refresh it on each save."
         }
       ]
     },
