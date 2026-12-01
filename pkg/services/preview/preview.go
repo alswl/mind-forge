@@ -43,8 +43,8 @@ func Open(ctx context.Context, cwd, input string) (*Source, error) {
 	if !filepath.IsAbs(input) {
 		input = filepath.Join(cwd, input)
 	}
-	name, err := filepath.Rel(dir, input)
-	if err != nil || !filepath.IsLocal(name) || !markdownPath(name) {
+	name, inside := files.WorktreeRelative(dir, input)
+	if !inside || !markdownPath(name) {
 		return nil, errors.New("provide a .md or .markdown file path inside the Git working tree")
 	}
 	root, err := os.OpenRoot(dir)

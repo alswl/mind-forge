@@ -11,6 +11,62 @@ import (
 	"syscall"
 )
 
+// WorktreeRelative resolves aliases up to the physical worktree root and keeps
+// the suffix lexical for OpenRegular to check for symlinks.
+func WorktreeRelative(root, input string) (string, bool) {
+	input = filepath.Clean(input)
+	if name, err := filepath.Rel(root, input); err == nil && filepath.IsLocal(name) {
+		return name, true
+	}
+
+	separator := string(filepath.Separator)
+	physical := separator
+	pending := strings.Split(filepath.Dir(input), separator)
+	const maxSymlinks = 255
+	links := 0
+	for len(pending) > 0 && physical != root {
+		var component string
+		component, pending = pending[0], pending[1:]
+		switch component {
+		case "", ".":
+			continue
+		case "..":
+			physical = filepath.Dir(physical)
+			continue
+		}
+		next := filepath.Join(physical, component)
+		info, err := os.Lstat(next)
+		if err != nil {
+			return "", false
+		}
+		if info.Mode()&os.ModeSymlink != 0 {
+			links++
+			target, err := os.Readlink(next)
+			if err != nil || links > maxSymlinks {
+				return "", false
+			}
+			if filepath.IsAbs(target) {
+				physical = separator
+			}
+			pending = append(strings.Split(target, separator), pending...)
+			continue
+		}
+		if !info.IsDir() {
+			return "", false
+		}
+		physical = next
+	}
+	if physical != root {
+		return "", false
+	}
+	for _, component := range pending {
+		if component == ".." {
+			return "", false
+		}
+	}
+	return filepath.Join(append(pending, filepath.Base(input))...), true
+}
+
 func OpenRegular(root *os.Root, name string) (*os.File, error) {
 	if !filepath.IsLocal(name) || filepath.Clean(name) != name {
 		return nil, fs.ErrInvalid
