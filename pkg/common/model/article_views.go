@@ -15,7 +15,7 @@ func NormalizeArticlePath(relative string) string {
 
 // ArticleIndexKey is the YAML mapping key for a project-relative article path.
 func ArticleIndexKey(relative string) string {
-	return strings.TrimSuffix(NormalizeArticlePath(relative), ".md")
+	return strings.TrimRight(strings.TrimSuffix(relative, ".md"), "/")
 }
 
 type ScannedArticle struct {

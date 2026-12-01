@@ -1,6 +1,7 @@
 package content
 
 import (
+	"fmt"
 	"path"
 	"path/filepath"
 	"sort"
@@ -101,6 +102,59 @@ func roleIndexDetails[T any](added, removed model.JSONArray[T], kept uint64) map
 	return map[string]any{"added": added, "removed": removed, "kept_count": kept, "scanned_count": uint64(len(added)) + kept}
 }
 
+type articleIndexPlan struct {
+	articles []model.Article
+	diff     model.ArticleDiff
+	kept     int
+}
+
+// planArticleIndex checks storage compatibility before callers write index projections.
+func planArticleIndex(project string, config *model.MindConfig, index model.Index, scanned []model.ScannedArticle, docs string, now time.Time) (articleIndexPlan, []string, error) {
+	timestamp := articleTimestamp(now)
+	supplemental, warnings, err := articleIndexSupplement(project, config, docs, timestamp)
+	if err != nil {
+		return articleIndexPlan{}, warnings, err
+	}
+	articles, diff := reconcileArticleEntries(index, scanned, docs, supplemental)
+	kept := len(articles)
+	covered := make(map[string]bool, kept+len(diff.Added))
+	for _, article := range articles {
+		covered[model.NormalizeArticlePath(article.Path)] = true
+	}
+	for _, item := range diff.Added {
+		target := scannedArticlePath(item, docs)
+		articles = append(articles, freshArticle(project, target, item.Title, timestamp))
+		covered[model.NormalizeArticlePath(target)] = true
+	}
+	for _, article := range supplemental {
+		key := model.NormalizeArticlePath(article.Path)
+		if !covered[key] {
+			articles = append(articles, article)
+			covered[key] = true
+			diff.Added = append(diff.Added, supplementalArticleView(article))
+		}
+	}
+	if err := validateArticleIndexPaths(articles); err != nil {
+		return articleIndexPlan{}, warnings, err
+	}
+	return articleIndexPlan{articles: articles, diff: diff, kept: kept}, warnings, nil
+}
+
+func validateArticleIndexPaths(articles []model.Article) error {
+	paths := make(map[string]string, len(articles))
+	for _, article := range articles {
+		key := model.ArticleIndexKey(article.Path)
+		if previous, exists := paths[key]; exists && model.NormalizeArticlePath(previous) != model.NormalizeArticlePath(article.Path) {
+			return &output.Error{
+				Kind:    "content_conflict",
+				Message: fmt.Sprintf("article index key %q is shared by %q and %q", key, previous, article.Path),
+			}
+		}
+		paths[key] = article.Path
+	}
+	return nil
+}
+
 func IndexArticles(project string, dryRun bool, now time.Time) (output.VerbResult, []string, error) {
 	result := output.VerbResult{Verb: output.Index, Kind: "article", DryRun: dryRun}
 	config, err := ConfigFor(project)
@@ -120,36 +174,11 @@ func IndexArticles(project string, dryRun bool, now time.Time) (output.VerbResul
 	if err != nil {
 		return result, nil, err
 	}
-	timestamp := articleTimestamp(now)
-	supplemental, warnings, err := articleIndexSupplement(project, config, layout.Articles, timestamp)
+	plan, warnings, err := planArticleIndex(project, config, document.Value, scanned, layout.Articles, now)
 	if err != nil {
 		return result, warnings, err
 	}
-	articles, diff := reconcileArticleEntries(document.Value, scanned, layout.Articles, supplemental)
-	kept := len(articles)
-	covered := make(map[string]bool, kept+len(diff.Added))
-	for _, article := range articles {
-		covered[model.NormalizeArticlePath(article.Path)] = true
-	}
-	addedJSON := make([]map[string]any, 0, len(diff.Added))
-	for _, item := range diff.Added {
-		target := scannedArticlePath(item, layout.Articles)
-		articles = append(articles, freshArticle(project, target, item.Title, timestamp))
-		covered[model.NormalizeArticlePath(target)] = true
-		addedJSON = append(addedJSON, articleIndexEntry(target))
-	}
-	for _, article := range supplemental {
-		key := model.NormalizeArticlePath(article.Path)
-		if !covered[key] {
-			articles = append(articles, article)
-			covered[key] = true
-			addedJSON = append(addedJSON, articleIndexEntry(article.Path))
-			diff.Added = append(diff.Added, supplementalArticleView(article))
-		}
-	}
-	if err := store.ValidateArticleIndexPaths(articles); err != nil {
-		return result, warnings, err
-	}
+	articles, diff, kept := plan.articles, plan.diff, plan.kept
 	updated := document.Value
 	if updated.Articles == nil || len(*updated.Articles) != kept || len(articles) != kept {
 		sort.SliceStable(articles, func(i, j int) bool { return articles[i].Path < articles[j].Path })
@@ -193,6 +222,10 @@ func IndexArticles(project string, dryRun bool, now time.Time) (output.VerbResul
 	if dryRun {
 		details["added"], details["removed"] = []model.ScannedArticle(diff.Added), []model.Article(diff.Removed)
 	} else {
+		addedJSON := make([]map[string]any, 0, len(diff.Added))
+		for _, item := range diff.Added {
+			addedJSON = append(addedJSON, articleIndexEntry(scannedArticlePath(item, layout.Articles)))
+		}
 		removedJSON := make([]map[string]any, 0, len(diff.Removed))
 		for _, item := range diff.Removed {
 			removedJSON = append(removedJSON, articleIndexEntry(item.Path))

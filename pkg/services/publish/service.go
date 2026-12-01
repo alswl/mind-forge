@@ -2,6 +2,7 @@ package publish
 
 import (
 	"context"
+	"errors"
 	"fmt"
 	"os"
 	"path/filepath"
@@ -145,6 +146,10 @@ func Run(root, project, selector string, opts RunOptions) (model.PublishRunOutco
 		}
 
 		if err != nil {
+			var failure *output.Error
+			if errors.As(err, &failure) && failure.Kind == "content_conflict" {
+				return result, nil, nil, err
+			}
 			err = problem("not_found", "article '"+selector+"' not found in mind-index.yaml", "run `mf article index` to refresh the index")
 		}
 	}
