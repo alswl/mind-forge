@@ -381,6 +381,9 @@ func renderParseFailure(command *cobra.Command, spec *Spec, failure *parseFailur
 	if failure.kind == "subcommand_required" && os.Getenv("COLUMNS") == "80" {
 		failure.label = item.Help
 	}
+	if command.Name() == "build" && command.Parent() == command.Root() {
+		item = buildDiagnosticSpec(command, item, failure)
+	}
 	text := ParseErrorText(spec, item, failure, args)
 	if (failure.kind == "invalid_value" || failure.kind == "value_required") && failure.flag.Name == "output" && slices.Contains(args, "build") {
 		format := "text"

@@ -18,7 +18,11 @@ func newBuildFileCommand(item CommandSpec, handler Handler) (*cobra.Command, err
 }
 
 func buildFileCommand(e commandExecution) error {
-	file, err := build.NewFileBuild(e.Application.CWD, e.Args[0], optionalFlag(e.Command, "out"))
+	return buildStandaloneFile(e, e.Args[0])
+}
+
+func buildStandaloneFile(e commandExecution, source string) error {
+	file, err := build.NewFileBuild(e.Application.CWD, source, optionalFlag(e.Command, "out"))
 	if err != nil {
 		return err
 	}

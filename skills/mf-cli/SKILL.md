@@ -589,7 +589,25 @@ Short (≤2 Han-character) pure-CJK `word` corrections are **advisory** (spec 07
 First-class alias for `term lint --fix`. Same flags as `term lint`, including `--include-suggested`/`--min-confidence` for suggested corrections and `--exclude-term`/`--exclude-original` to narrow scope.
 Accepts a repeatable `--term <NAME>` (canonical name, case-sensitive exact match) or `--term <NAME:ORIGINAL>` (a specific correction pair) to scope corrections. When omitted, all terms are applied (unchanged). Naming a term or pair that does not exist in scope exits with code 2 and lists the unknown term(s) on stderr — no edits are made. Deleting a single correction uses a separate existing command: `mf term correction remove <TERM> <ORIGINAL>`.
 
-### `mf build <SELECTOR>` — Build a selected output (or legacy article)
+### `mf build` — Build managed content or render a standalone file
+
+For an explicitly selected standalone Markdown file, use `--file <PATH>`.
+This works outside a Mind Repo and defaults to adjacent HTML. Use `--out` for a
+specific destination and `--watch` to rebuild on saves.
+
+```sh
+mf build --file notes.md
+mf build --file notes.md --out preview/notes.html --watch
+```
+
+Supply either `--file` or one managed selector. With `--file`, omit `--root`,
+`--project` and `--dry-run`. HTML is the only file-mode format. JSON results
+include `source`, `output`, `format` and `size_bytes`. Standalone rendering uses
+the file directly. Review the file before sharing the HTML. Existing scripts can
+continue to use `mf build-file <PATH>` with `--out`, `--watch` and `--json`.
+
+For managed content, use `mf build <SELECTOR>`. A positional path such as
+`mf build notes.md --format html` still selects managed content.
 
 `--out <PATH>` — Artifact file path (must not overwrite source)
 `--format <markdown|html>` — Artifact format, default Markdown

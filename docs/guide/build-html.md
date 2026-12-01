@@ -71,11 +71,11 @@ footnotes, theme/plugin suites and automatic HTTP hosting are outside this featu
 ## Standalone Markdown files
 
 ```sh
-mf build-file notes.md
-mf build-file notes.md --out preview/notes.html --watch
+mf build --file notes.md
+mf build --file notes.md --out preview/notes.html --watch
 ```
 
-`mf build-file` works inside and outside a Mind Repo. It renders a Markdown file
+`mf build --file` works inside and outside a Mind Repo. It renders a Markdown file
 with the built-in HTML template and leaves the source bytes unchanged. By default,
 it writes an adjacent file with the same stem and the `.html` extension. Relative
 input and explicit output paths are resolved from the working directory. Missing
@@ -83,6 +83,16 @@ output directories are created. The command refuses output paths that refer to t
 source, including symlink and hard link aliases. An existing output must be a
 regular file. Relative links and images continue to reference their original
 locations when the output moves.
+
+Use `--file <PATH>` to select standalone mode. A positional selector such as
+`mf build notes.md --format html` still selects managed content. Supply exactly
+one selector. `--watch` requires `--file`, and `--root`, `--project` and
+`--dry-run` apply only to managed builds. File mode defaults to HTML and accepts
+an explicit `--format html`. The standalone renderer processes the file directly,
+so review its contents before sharing the artifact.
+
+`mf build-file <PATH>` remains available for existing scripts, with the same
+output, watch and JSON options.
 
 Watch mode builds immediately, then watches the source's parent directory for
 saves, including saves that replace the file. The directory must remain available

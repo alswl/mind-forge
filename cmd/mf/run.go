@@ -64,7 +64,8 @@ func runWithProcessIO(ctx context.Context, args []string, stdout, stderr io.Writ
 		}
 		command.SetContext(withRuntime(command.Context(), settings))
 		command.SetContext(logging.WithLogger(command.Context(), stderr, settings.Verbose > 0))
-		if len(item.Path) == 1 && (item.Path[0] == "build-file" || item.Path[0] == "preview") {
+		if len(item.Path) == 1 && (item.Path[0] == "build-file" || item.Path[0] == "preview" ||
+			(item.Path[0] == "build" && flagPresent(command, "file"))) {
 			// Standalone file commands do not participate in Mind Repo sessions.
 			application := &app.Context{CWD: cwd, Format: diagnosticFormat, Quiet: settings.Quiet, Color: !settings.NoColor}
 			return commandRegistrations[item.Path[0]].run(commandExecution{Command: command, Application: application, Args: positional, Stdout: stdout, Stderr: stderr})
