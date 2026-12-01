@@ -7,6 +7,7 @@ import Ajv2019 from "ajv/dist/2019";
 import Ajv2020 from "ajv/dist/2020";
 import { compile, Unavailable } from "./compile";
 import { page } from "./document";
+import { renderDeck } from "./deck";
 import type { Job, Module } from "../types";
 
 const protocol = "report.mind-forge/v1";
@@ -35,6 +36,9 @@ function syncComponent(value: unknown, label: string) {
 
 export async function render(job: Job, embedded: string) {
   if (job.protocol !== protocol) throw new Error(`unsupported protocol ${String(job.protocol)}`);
+  if (job.deck) return JSON.stringify(renderDeck(job.deck));
+  if (job.view === "deck") throw new Error("expected deck pages");
+  const view = job.view;
   const scratch = await mkdtemp(join(tmpdir(), "mf-report-render-"));
   try {
     const { code, react, server, css } = await compile(job, scratch, embedded);
@@ -69,7 +73,7 @@ export async function render(job: Job, embedded: string) {
       const verify = validator(module);
       return [module.id, (props: Record<string, unknown>) => {
         verify(props, `renderer ${job.renderer.id} component ${module.id} props`);
-        return el(Component, { ...props, view: job.view, theme: job.theme });
+        return el(Component, { ...props, view, theme: job.theme });
       }];
     }));
     const components = { get(id: string) {
@@ -78,7 +82,7 @@ export async function render(job: Job, embedded: string) {
       return Component;
     } };
     const Renderer = syncComponent(code.Renderer, job.renderer.id);
-    const context = { Renderer, data, view: job.view, theme: job.theme, components };
+    const context = { Renderer, data, view, theme: job.theme, components };
     if (job.fragment) {
       if (css) throw new Error("SVG fragments require presentation attributes; the compiled components import CSS");
       const { width, height } = job.fragment;
@@ -93,7 +97,7 @@ export async function render(job: Job, embedded: string) {
     }
     const Report = syncComponent(code.Report, "report entry");
     const title = typeof data?.title === "string" ? data.title : "Report";
-    return page(title, server.renderToStaticMarkup(el(Report, context)), css, job.theme, job.view === "chart");
+    return page(title, server.renderToStaticMarkup(el(Report, context)), css, job.theme, view === "chart");
   } finally {
     await rm(scratch, { recursive: true, force: true });
   }
