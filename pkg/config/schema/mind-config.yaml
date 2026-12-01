@@ -120,6 +120,13 @@ definitions:
     - category
     - bundle
     type: string
+  DeckConfig:
+    type: object
+    properties:
+      renderers:
+        type: object
+        additionalProperties:
+          type: string
   LayoutConfig:
     description: |-
       Canonical layout configuration for project directories.
@@ -351,6 +358,10 @@ properties:
     type:
     - string
     - 'null'
+  deck:
+    anyOf:
+    - $ref: '#/definitions/DeckConfig'
+    - type: 'null'
   description:
     type:
     - string

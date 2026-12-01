@@ -173,3 +173,74 @@ func normalizeSVG(raw []byte, f Fragment) ([]byte, error) {
 	}
 	return out.Bytes(), nil
 }
+
+// CheckDeckSVG validates an independent, resource-free SVG image.
+func CheckDeckSVG(raw []byte) error {
+	decoder := xml.NewDecoder(bytes.NewReader(raw))
+	scope := svgIDs{ids: make(map[string]bool), refs: make(map[string]bool)}
+	depth, rootSeen := 0, false
+	for {
+		token, err := decoder.Token()
+		if errors.Is(err, io.EOF) {
+			break
+		}
+		if err != nil {
+			return err
+		}
+		switch node := token.(type) {
+		case xml.StartElement:
+			if node.Name.Space != svgNamespace || !member(svgElements, node.Name.Local) {
+				return fmt.Errorf("unsupported SVG element %s", node.Name.Local)
+			}
+			if depth == 0 {
+				if rootSeen || node.Name.Local != "svg" {
+					return fmt.Errorf("expected exactly one svg root")
+				}
+				rootSeen = true
+			}
+			seen := make(map[xml.Name]bool)
+			for _, attr := range node.Attr {
+				if seen[attr.Name] {
+					return fmt.Errorf("duplicate SVG attribute %s", attr.Name.Local)
+				}
+				seen[attr.Name] = true
+				switch {
+				case attr.Name.Space == "" && attr.Name.Local == "xmlns" && attr.Value == svgNamespace:
+					continue
+				case attr.Name.Space == "xmlns" && attr.Name.Local == "xlink" && attr.Value == "http://www.w3.org/1999/xlink":
+					continue
+				case attr.Name.Space == "http://www.w3.org/1999/xlink" && attr.Name.Local == "href":
+					attr.Name.Space = ""
+				case attr.Name.Space == "" && attr.Name.Local == "version" && depth == 0:
+					continue
+				}
+				if _, err := scope.attribute(attr); err != nil {
+					return err
+				}
+			}
+			depth++
+		case xml.EndElement:
+			depth--
+		case xml.CharData:
+			if depth == 0 && strings.TrimSpace(string(node)) != "" {
+				return fmt.Errorf("unexpected text outside SVG")
+			}
+		case xml.Comment:
+		case xml.ProcInst:
+			if node.Target != "xml" || rootSeen {
+				return fmt.Errorf("unsupported SVG processing instruction")
+			}
+		default:
+			return fmt.Errorf("unsupported SVG directive")
+		}
+	}
+	if !rootSeen {
+		return fmt.Errorf("expected an svg root")
+	}
+	for ref := range scope.refs {
+		if !scope.ids[ref] {
+			return fmt.Errorf("unresolved SVG reference %q", ref)
+		}
+	}
+	return nil
+}

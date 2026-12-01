@@ -29,6 +29,9 @@ type CatalogComponent struct {
 }
 
 type Job struct {
+	Deck       []DeckPage         `json:"deck,omitempty"`
+	DeckMode   string             `json:"deckMode,omitempty"`
+	DeckTitle  string             `json:"deckTitle,omitempty"`
 	Fragment   *Fragment          `json:"fragment,omitempty"`
 	Protocol   string             `json:"protocol"`
 	WorkDir    string             `json:"workDir"`

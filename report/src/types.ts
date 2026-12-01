@@ -1,4 +1,5 @@
 import type { ComponentType } from "react";
+import type { DeckPage } from "./build/deck";
 
 export type View = "chart" | "table";
 export type Theme = "system" | "light" | "dark";
@@ -29,7 +30,7 @@ export interface Job {
   data: string;
   renderer: Module;
   components: Module[];
-  view: View | "fragment";
+  view: View | "fragment" | "deck";
   theme: Theme;
   stage: string;
   artifact: string;
@@ -39,4 +40,7 @@ export interface Job {
     components: { entry: string; x: number; y: number; width: number; height: number }[];
   };
   catalog?: CatalogComponent[];
+  deck?: DeckPage[];
+  deckMode?: "assets" | "document";
+  deckTitle?: string;
 }

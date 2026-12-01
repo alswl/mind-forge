@@ -115,3 +115,60 @@ use `build_file_watch_failed`. There is no extra result on shutdown.
 If the HTML was replaced and a subsequent filesystem sync or cleanup reports a
 problem, the command reports a warning on stderr and in JSON `data.warnings`
 when it emits the success result.
+
+## Offline slide decks
+
+`mf deck build <OUTPUT> --out <FILE> [--page <ID>]` builds a managed Mind
+Output as a self-contained HTML slide deck. The build uses the report worker
+embedded in `mf` and requires Node 24 on `PATH`. The exported file opens
+directly in a browser from the filesystem.
+
+Start each page with a top-level `mf-slide` fenced block. Its JSON object
+supplies a stable lowercase ID and a non-empty title.
+
+~~~~markdown
+```mf-slide
+{"id":"overview","title":"Overview"}
+```
+This quarter's deliveries are ready for review.
+~~~~
+
+Use `mf-html` for static HTML or SVG and `mf-css` for page-scoped styles.
+Relative image paths resolve from the source file containing the reference.
+Decks support local PNG, JPEG, WebP, and a static SVG subset. External
+resources, embedded fonts, executable markup, and unsafe CSS are rejected.
+Local bitmap files must decode successfully and fit within 16,777,216 pixels.
+
+An `mf-render` fence calls a named renderer registered in the project
+`mind.yaml`. To use the built-in bar chart, register a name such as
+`quarter-bars` under `deck.renderers` with the value
+`builtin/bar-chart-v1`. Bind `series` to a JSON file under `data/`
+containing an array of `{"label":"Q1","value":4}` rows. The optional
+`mark` binds a file in the configured project asset directory. The optional
+`caption` binds the public text of a managed Mind Output.
+
+```sh
+mf deck build annual::slides -p minds --out build/decks/annual.html
+mf deck build annual::slides -p minds --page overview --out build/decks/overview.html
+```
+
+The commands above run from the selected project directory. An explicit
+destination must be an `.html` file under that project's `build/decks/`.
+Relative destinations are interpreted from the working directory. A single-page
+build still validates all page declarations. A failed build preserves any
+previous destination file.
+
+Open the exported file and choose a page from the contents list. Left and
+Right move between pages, and Home and End jump to the first or last page.
+Browser Back and Forward restore the page from the address bar. Share or
+bookmark a direct page link such as `annual.html#overview`. When a page ID
+cannot be found, the contents list lets you select an available page.
+
+The single-page file uses the same page content and styles. Its direct link
+uses the same ID. With JavaScript disabled, the pages remain readable in
+order and the contents links jump to their headings.
+
+Print from the browser with headers and footers disabled. The export requests
+landscape paper and starts each logical slide on a new sheet. A long slide
+continues on additional sheets. The contents and navigation controls are
+omitted from print, and a single-page export prints only its selected slide.

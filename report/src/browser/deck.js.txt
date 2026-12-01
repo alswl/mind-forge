@@ -1,0 +1,78 @@
+(() => {
+  "use strict";
+  const main = document.querySelector("body > main");
+  const nav = document.querySelector("body > nav");
+  const pages = Array.from(main.children);
+  const links = Array.from(nav.querySelectorAll("ol a"));
+  const previous = nav.querySelector("[data-previous]");
+  const next = nav.querySelector("[data-next]");
+  const status = nav.querySelector("[data-position]");
+  const missing = nav.querySelector("[data-missing]");
+  let current;
+  let currentFragment;
+
+  function restore(focus) {
+    let id = location.hash.slice(1);
+    try { id = decodeURIComponent(id); } catch { /* Show the unknown-page state. */ }
+    const anchor = id ? document.getElementById(id) : null;
+    const index = id ? pages.indexOf(anchor?.closest("[data-mf-page]")) : 0;
+    const changed = index !== current || id !== currentFragment;
+    current = index;
+    currentFragment = id;
+    pages.forEach((page, i) => {
+      page.hidden = i !== current;
+      if (i === current) links[i].setAttribute("aria-current", "page");
+      else links[i].removeAttribute("aria-current");
+    });
+    previous.disabled = current <= 0;
+    next.disabled = current < 0 || current === pages.length - 1;
+    status.textContent = current < 0 ? "" : (current + 1) + " / " + pages.length;
+    missing.hidden = current >= 0;
+    const subsection = current >= 0 && anchor && anchor !== pages[current];
+    if (changed && subsection) {
+      if (focus) {
+        if (!anchor.hasAttribute("tabindex") && anchor.tabIndex < 0) {
+          anchor.setAttribute("tabindex", "-1");
+          anchor.addEventListener("blur", () => anchor.removeAttribute("tabindex"), { once: true });
+        }
+        anchor.focus({ preventScroll: true });
+      }
+      anchor.scrollIntoView();
+    } else if (focus && changed) {
+      (current < 0 ? missing : pages[current].firstElementChild).focus({ preventScroll: true });
+      window.scrollTo(0, 0);
+    }
+  }
+
+  function go(index) {
+    if (index === current || index < 0 || index >= pages.length) return;
+    history.pushState(null, "", "#" + pages[index].id);
+    restore(true);
+  }
+
+  links.forEach((link, index) => link.addEventListener("click", event => {
+    if (event.button !== 0 || event.altKey || event.ctrlKey || event.metaKey || event.shiftKey) return;
+    event.preventDefault();
+    go(index);
+  }));
+  previous.addEventListener("click", () => go(current - 1));
+  next.addEventListener("click", () => go(current + 1));
+  window.addEventListener("hashchange", () => restore(true));
+  window.addEventListener("popstate", () => restore(true));
+  document.addEventListener("keydown", event => {
+    const target = event.target;
+    if (event.defaultPrevented || event.altKey || event.ctrlKey || event.metaKey || event.shiftKey ||
+        (target instanceof HTMLElement && (target.isContentEditable ||
+          target.closest("input, textarea, select, [role=textbox], [role=combobox]")))) return;
+    const index = event.key === "ArrowLeft" && current >= 0 ? current - 1
+      : event.key === "ArrowRight" && current >= 0 ? current + 1
+      : event.key === "Home" ? 0 : event.key === "End" ? pages.length - 1 : null;
+    if (index === null) return;
+    event.preventDefault();
+    go(index);
+  });
+
+  if ("scrollRestoration" in history) history.scrollRestoration = "manual";
+  nav.querySelector("[data-controls]").hidden = pages.length < 2;
+  restore(false);
+})();

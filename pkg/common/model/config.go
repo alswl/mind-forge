@@ -387,6 +387,24 @@ func (template Template) MarshalYAML() (any, error) {
 	return flattenYAML(wire(template), template.Extra)
 }
 
+type DeckConfig struct {
+	Renderers JSONObject[string] `json:"renderers" yaml:"renderers"`
+}
+
+func (config *DeckConfig) UnmarshalYAML(node *yaml.Node) error {
+	type wire DeckConfig
+	var result wire
+	fields, err := decodeRecord(node, &result, nil, "renderers")
+	if err != nil {
+		return err
+	}
+	if err := rejectNullItems(fields["renderers"]); err != nil {
+		return err
+	}
+	*config = DeckConfig(result)
+	return nil
+}
+
 type MindConfig struct {
 	ReservedRoots JSONArray[string]            `json:"reserved_roots,omitempty" yaml:"reserved_roots,omitempty"`
 	ContentLayout *string                      `json:"content_layout,omitempty" yaml:"content_layout,omitempty"`
@@ -394,6 +412,7 @@ type MindConfig struct {
 	SchemaVersion string                       `json:"schema_version" yaml:"schema_version"`
 	Project       *ProjectMeta                 `json:"project,omitempty" yaml:"project,omitempty"`
 	Build         BuildConfig                  `json:"build" yaml:"build"`
+	Deck          *DeckConfig                  `json:"deck,omitempty" yaml:"deck,omitempty"`
 	Publish       PublishConfig                `json:"publish" yaml:"publish"`
 	Source        SourceConfig                 `json:"source" yaml:"source"`
 	Term          TermConfig                   `json:"term" yaml:"term"`

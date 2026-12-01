@@ -107,6 +107,8 @@ This document contains the help content for the `mf` command-line program.
 * [`mf term move`↴](#mf-term-move)
 * [`mf build`↴](#mf-build)
 * [`mf build-file`↴](#mf-build-file)
+* [`mf deck`↴](#mf-deck)
+* [`mf deck build`↴](#mf-deck-build)
 * [`mf preview`↴](#mf-preview)
 * [`mf publish`↴](#mf-publish)
 * [`mf publish ready`↴](#mf-publish-ready)
@@ -164,6 +166,7 @@ mind-forge: a local-first knowledge management CLI
 * `term` — Manage terminology
 * `build` — Build a managed output, legacy article, or standalone Markdown file
 * `build-file` — Render standalone Markdown to HTML (compatibility command; see mf build --file)
+* `deck` — Build offline slide decks
 * `preview` — Open a local Markdown preview for comparing Git versions
 * `publish` — Publish selected outputs or legacy articles to configured targets
 * `render` — Generate render prompts (emits prompts only, no output files)
@@ -3068,6 +3071,51 @@ Examples (use a disposable directory for setup):
   Command:
     mf build-file notes.md
   Effect: Render notes.html using the compatibility spelling of mf build --file notes.md.
+```
+
+
+## `mf deck`
+
+Build offline slide decks
+
+**Usage:** `mf deck [COMMAND]`
+
+###### **Subcommands:**
+
+* `build` — Build a complete offline HTML deck or one selected page
+
+```text
+Examples (use a disposable directory for setup):
+  Prerequisites:
+    # In a project containing the managed Output annual::slides.
+  Command:
+    mf deck build annual::slides --out build/decks/annual.html
+  Effect: Open annual.html offline and use the contents list or arrow keys to change pages.
+```
+
+
+## `mf deck build`
+
+Build a complete offline HTML deck or one selected page
+
+**Usage:** `mf deck build [OPTIONS] --out <PATH> <OUTPUT>`
+
+###### **Arguments:**
+
+* `<OUTPUT>` — Managed Mind Output selector
+
+###### **Options:**
+
+* `--out <PATH>` — Required .html destination under project build/decks
+* `--page <ID>` — Export only the selected page
+
+```text
+Examples (use a disposable directory for setup):
+  Prerequisites:
+    # In a project containing the managed Output annual::slides.
+  Command:
+    mf deck build annual::slides --out build/decks/trend.html --page trend
+  Effect: Open trend.html#trend offline or print the selected slide.
 ```
 
 

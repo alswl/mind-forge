@@ -14,14 +14,23 @@ import (
 
 const maxInput = 16 << 20
 
+// UnsafePathError reports a path that violates the rooted file policy.
+type UnsafePathError struct{ Message string }
+
+func (err *UnsafePathError) Error() string { return err.Message }
+
+func unsafePath(format string, args ...any) error {
+	return &UnsafePathError{Message: fmt.Sprintf(format, args...)}
+}
+
 // Local checks the manifest spelling before any path cleanup can erase traversal.
 func Local(path string) error {
 	if !filepath.IsLocal(path) || strings.ContainsAny(path, "\\:\x00") {
-		return fmt.Errorf("expected a relative path, got %q", path)
+		return unsafePath("expected a relative path, got %q", path)
 	}
 	for _, part := range strings.Split(path, "/") {
 		if part == ".." {
-			return fmt.Errorf("parent traversal in %q", path)
+			return unsafePath("parent traversal in %q", path)
 		}
 	}
 	return nil
@@ -51,7 +60,7 @@ func Check(root *os.Root, path string, missing bool) error {
 		}
 		dir = filepath.Join(dir, part)
 		if !exact && alias {
-			return fmt.Errorf("%s: filename case mismatch", dir)
+			return unsafePath("%s: filename case mismatch", dir)
 		}
 		info, err := root.Lstat(dir)
 		if errors.Is(err, os.ErrNotExist) && missing {
@@ -61,7 +70,7 @@ func Check(root *os.Root, path string, missing bool) error {
 			return err
 		}
 		if info.Mode()&os.ModeSymlink != 0 {
-			return fmt.Errorf("%s: symlinks are not supported", dir)
+			return unsafePath("%s: symlinks are not supported", dir)
 		}
 	}
 	return nil

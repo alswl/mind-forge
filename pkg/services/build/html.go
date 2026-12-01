@@ -94,6 +94,16 @@ func renderMarkdown(source string, options ...goldmark.Option) (string, error) {
 	return output.String(), nil
 }
 
+// RenderStaticMarkdown renders a fragment with literal HTML and plain code.
+func RenderStaticMarkdown(source string) (string, error) {
+	md := htmlMarkdown(goldmark.WithRendererOptions(renderer.WithNodeRenderers(
+		util.Prioritized(staticFragmentRenderer{}, 90),
+	)))
+	var output bytes.Buffer
+	err := md.Convert([]byte(source), &output)
+	return output.String(), err
+}
+
 func htmlDocument(title, body, extraStyle, formAction string) string {
 	hash := sha256.Sum256([]byte(htmlRuntime))
 	return fmt.Sprintf("<!doctype html>\n<html lang=\"en\"><head><meta charset=\"utf-8\"><meta name=\"viewport\" content=\"width=device-width, initial-scale=1\"><meta http-equiv=\"Content-Security-Policy\" content=\"default-src 'none'; script-src 'sha256-%s' https://cdn.jsdelivr.net/npm/mermaid@11.12.0/; style-src 'unsafe-inline'; img-src 'self' https: http:; font-src 'self'; connect-src 'none'; object-src 'none'; base-uri 'none'; form-action %s\"><title>%s</title><style>%s</style></head><body>%s<script type=\"module\">%s</script></body></html>\n", base64.StdEncoding.EncodeToString(hash[:]), formAction, html.EscapeString(title), htmlStyle+extraStyle, body, htmlRuntime)
@@ -179,6 +189,12 @@ func RenderPreviewBody(source string, rewrite func(string) string) (template.HTM
 
 type safeHTMLRenderer struct{}
 
+type staticFragmentRenderer struct{}
+
+func (staticFragmentRenderer) RegisterFuncs(reg renderer.NodeRendererFuncRegisterer) {
+	reg.Register(ast.KindFencedCodeBlock, renderPlainCode)
+}
+
 func (safeHTMLRenderer) RegisterFuncs(reg renderer.NodeRendererFuncRegisterer) {
 	reg.Register(ast.KindRawHTML, renderLiteralHTML)
 	reg.Register(ast.KindHTMLBlock, renderLiteralHTML)
@@ -208,15 +224,24 @@ func renderCode(w util.BufWriter, source []byte, node ast.Node, entering bool) (
 		return ast.WalkContinue, nil
 	}
 	n := node.(*ast.FencedCodeBlock)
-	value := html.EscapeString(string(n.Lines().Value(source)))
 	info := ""
 	if n.Info != nil {
 		info = strings.TrimSpace(string(n.Info.Segment.Value(source)))
 	}
 	if info == "mermaid" {
+		value := html.EscapeString(string(n.Lines().Value(source)))
 		_, err := w.WriteString("<figure class=\"mf-diagram\"><p class=\"mf-diagram-status\" aria-live=\"polite\">Mermaid diagram is not rendered yet. JavaScript and CDN access are required; source follows.</p><div class=\"mf-diagram-output\"></div><details open><summary>Diagram source</summary><pre><code>" + value + "</code></pre></details></figure>\n")
 		return ast.WalkSkipChildren, err
 	}
+	return renderPlainCode(w, source, node, entering)
+}
+
+func renderPlainCode(w util.BufWriter, source []byte, node ast.Node, entering bool) (ast.WalkStatus, error) {
+	if !entering {
+		return ast.WalkContinue, nil
+	}
+	n := node.(*ast.FencedCodeBlock)
+	value := html.EscapeString(string(n.Lines().Value(source)))
 	class := ""
 	if language := n.Language(source); len(language) > 0 {
 		class = " class=\"language-" + html.EscapeString(string(language)) + "\""

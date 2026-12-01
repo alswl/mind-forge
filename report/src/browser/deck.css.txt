@@ -1,0 +1,72 @@
+@layer mf-shell, mf-inline, mf-content;
+
+@layer mf-shell {
+  :root {
+    color-scheme: light;
+    font: 100%/1.55 system-ui, sans-serif;
+    color: #192633;
+    background: #eef2f4;
+  }
+
+  body { margin: 0; }
+  body > nav, body > main { max-width: 64rem; margin-inline: auto; padding-inline: clamp(1rem, 4vw, 3rem); }
+  body > nav { padding-block: 1rem; line-height: 24px; }
+  body > nav ol { display: flex; flex-wrap: wrap; gap: .35rem 1rem; padding: 0; margin: 0 0 .75rem; list-style: none; }
+  body > nav a { color: #234d68; text-underline-offset: .2em; }
+  body > nav [aria-current="page"] { color: #132b3c; font-weight: 700; }
+  body > nav button { font: inherit; min-block-size: 32px; }
+  body > nav [data-controls]:not([hidden]) { display: flex; align-items: center; min-block-size: 32px; }
+  body > nav [data-position] { margin-inline: .6em; }
+  body > nav [data-missing] { margin-block: 1rem 0; }
+  body > main > [data-mf-page] {
+    box-sizing: border-box;
+    margin: 0 0 1.25rem;
+    padding: clamp(1rem, 4vw, 3rem);
+    border: 1px solid #c9d3d9;
+    background: white;
+    overflow-wrap: anywhere;
+  }
+  body > main > [data-mf-page] > h2:first-child { font-size: clamp(1.5rem, 4vw, 2.5rem); margin: 0 0 .75em; line-height: 1.15; }
+  body > main > [data-mf-page] :is(img, svg) { max-width: 100%; }
+  body > main > [data-mf-page] pre { overflow: auto; }
+  body > main > [data-mf-page] th, body > main > [data-mf-page] td { padding: .15em .6em; border-bottom: 1px solid #c9d3d9; }
+  :focus-visible { outline: .16rem solid #245e8a; outline-offset: .15rem; }
+
+  @page { size: landscape; margin: 12mm; }
+  @media print {
+    :root, body { background: white; }
+    body > nav { display: none !important; }
+    body > main {
+      max-width: none; margin: 0; padding: 0;
+      display: block !important;
+    }
+    body > main > [data-mf-page] {
+      display: block !important;
+      margin: 0; padding: 0; border: 0;
+    }
+    body > main > [data-mf-page] + [data-mf-page] { break-before: page !important; }
+    body > main > [data-mf-page],
+    body > main > [data-mf-page] :not(svg *) {
+      position: static !important;
+      height: auto !important;
+      min-height: 0 !important;
+      max-height: none !important;
+      block-size: auto !important;
+      min-block-size: 0 !important;
+      max-block-size: none !important;
+      overflow: visible !important;
+      contain: none !important;
+      content-visibility: visible !important;
+      clip-path: none !important;
+    }
+    body > main > [data-mf-page] :is(img, svg) {
+      display: block;
+      max-width: 100% !important;
+      max-height: 165mm !important;
+      object-fit: contain !important;
+      break-inside: avoid !important;
+    }
+    body > main > [data-mf-page] pre { white-space: pre-wrap !important; }
+    body > main > [data-mf-page] h2 { break-after: avoid; }
+  }
+}
