@@ -41,4 +41,6 @@ export interface Job {
   };
   catalog?: CatalogComponent[];
   deck?: DeckPage[];
+  deckMode?: "assets" | "document";
+  deckTitle?: string;
 }

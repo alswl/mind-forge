@@ -16,10 +16,12 @@ interface DeckBlock {
   location: string;
   payload?: string;
   call?: DeckCall;
+  assets?: Record<string, string>;
 }
 
 export interface DeckPage {
   id: string;
+  title?: string;
   blocks: DeckBlock[];
 }
 
@@ -98,14 +100,70 @@ function rewriteCSSValues(tree: CssNode, ids: Map<string, string>) {
   });
 }
 
+type Resource = (name: string) => string;
+
+function resourceURL(value: string, resource: Resource) {
+  if (!value || value.startsWith("#") || /^(?:[a-z][a-z0-9+.-]*:|\/\/)/i.test(value)) return value;
+  return resource(value);
+}
+
+function parseResourceCSS(source: string, context: "stylesheet" | "declarationList" | "value", resource: Resource) {
+  const tree = parse(source, { context, onParseError(error) { throw error; } });
+  walk(tree, node => {
+    if (node.type === "Url") node.value = resourceURL(node.value, resource);
+  });
+  return tree;
+}
+
+function rewriteResources(fragment: Fragment, resource: Resource) {
+  visit(fragment, node => {
+    for (const attr of node.attrs) {
+      if ((node.tagName === "img" && attr.name === "src") ||
+        (node.tagName === "image" && node.namespaceURI.endsWith("/svg") && attr.name === "href")) {
+        attr.value = resourceURL(attr.value, resource);
+      } else if (attr.name === "style") {
+        attr.value = generate(parseResourceCSS(attr.value, "declarationList", resource));
+      } else if (paint.has(attr.name) && /url|\\/i.test(attr.value)) {
+        attr.value = generate(parseResourceCSS(attr.value, "value", resource));
+      }
+    }
+  });
+}
+
+export function deckResources(pages: DeckPage[]) {
+  return pages.map(page => page.blocks.map(block => at(block.location, () => {
+    const refs = new Set<string>();
+    const collect = (name: string) => {
+      refs.add(name);
+      return name;
+    };
+    if (block.kind === "mf-css") parseResourceCSS(block.payload ?? "", "stylesheet", collect);
+    else rewriteResources(parseBlock(block), collect);
+    return [...refs];
+  })));
+}
+
+export function deckImages(pages: DeckPage[]) {
+  return new Set(pages.flatMap(page => page.blocks.flatMap(block => [
+    ...Object.values(block.assets ?? {}), block.call?.mark ?? "",
+  ])).filter(value => value.startsWith("data:image/svg+xml;base64,")));
+}
+
+function boundResource(block: DeckBlock): Resource {
+  return name => {
+    if (!Object.hasOwn(block.assets ?? {}, name)) throw new Error(`unresolved local resource ${JSON.stringify(name)}`);
+    return block.assets![name];
+  };
+}
+
 function declarations(block: CSSBlock) {
   if (block.children.some(node => node.type !== "Declaration")) {
     throw new Error("expected CSS declarations");
   }
 }
 
-function scopedCSS(source: string, pageID: string, ids: Map<string, string>) {
-  const tree = parse(source, { onParseError(error) { throw error; } });
+function scopedCSS(source: string, pageID: string, ids: Map<string, string>, resource: Resource) {
+  const tree = parseResourceCSS(source, "stylesheet", resource);
   if (tree.type !== "StyleSheet") throw new Error("expected a stylesheet");
   function scopeRule(rule: Rule) {
     if (rule.prelude.type !== "SelectorList") throw new Error("unsupported CSS selector");
@@ -162,7 +220,7 @@ function parseBlock(block: DeckBlock) {
   throw new Error(`unknown deck block ${JSON.stringify(block.kind)}`);
 }
 
-function renderPage(page: DeckPage) {
+function renderPage(page: DeckPage, images: ReadonlySet<string>) {
   if (!/^[a-z][a-z0-9-]*$/.test(page.id)) throw new Error("invalid deck page ID");
   const ids = new Map<string, string>();
   const fragments = page.blocks.filter(block => block.kind !== "mf-css").map(block => {
@@ -179,7 +237,7 @@ function renderPage(page: DeckPage) {
         if (attr.name !== "id") continue;
         if (!attr.value || /\s/.test(attr.value)) throw new Error("invalid empty or whitespace-containing ID");
         if (ids.has(attr.value)) throw new Error(`duplicate page-local ID ${JSON.stringify(attr.value)}`);
-        const id = `mf-deck-${page.id.length}-${page.id}-${Buffer.from(attr.value).toString("hex")}`;
+        const id = `mf_deck_${page.id.length}-${page.id}-${Buffer.from(attr.value).toString("hex")}`;
         ids.set(attr.value, id);
         attr.value = id;
       }
@@ -187,6 +245,7 @@ function renderPage(page: DeckPage) {
   }
 
   const html = fragments.map(({ block, fragment }) => at(block.location, () => {
+    rewriteResources(fragment, boundResource(block));
     visit(fragment, node => {
       for (const attr of node.attrs) {
         if (idRefs.has(attr.name)) {
@@ -198,23 +257,25 @@ function renderPage(page: DeckPage) {
           attr.value = inlineCSS(attr.value, ids, "declarationList");
         } else if (paint.has(attr.name) && /url|\\/i.test(attr.value)) {
           attr.value = inlineCSS(attr.value, ids, "value");
-          checkCSS(`${attr.name}:${attr.value}`, attr.name, true);
+          checkCSS(`${attr.name}:${attr.value}`, attr.name, true, images);
         }
       }
     });
     const html = serialize(fragment);
-    checkMarkup(html);
+    checkMarkup(html, images);
     return html;
   })).join("");
   const css = page.blocks.filter(block => block.kind === "mf-css").map(block => at(block.location, () => {
     const source = block.payload ?? "";
-    const stylesheet = scopedCSS(source, page.id, ids);
-    checkCSS(stylesheet, "page stylesheet");
+    const stylesheet = scopedCSS(source, page.id, ids, boundResource(block));
+    checkCSS(stylesheet, "page stylesheet", false, images);
     return stylesheet;
   })).join("\n");
-  return { id: page.id, html: `<section data-mf-page="${page.id}">${html}</section>`, css };
+  const title = page.title === undefined ? "" : `<h2>${escape(page.title).replaceAll("\r", "&#13;")}</h2>`;
+  return { id: page.id, html: `<section id="${page.id}" data-mf-page="${page.id}">${title}${html}</section>`, css };
 }
 
 export function renderDeck(pages: DeckPage[]) {
-  return pages.map(renderPage);
+  const images = deckImages(pages);
+  return pages.map(page => renderPage(page, images));
 }

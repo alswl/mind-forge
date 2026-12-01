@@ -54,7 +54,7 @@ func PrepareRender(ctx context.Context, repo, project string, selection Selectio
 	}
 	pages := make([]report.DeckPage, 0, len(selection.Pages))
 	for _, page := range selection.Pages {
-		result := report.DeckPage{ID: page.ID, Blocks: make([]report.DeckBlock, 0, len(page.Blocks))}
+		result := report.DeckPage{ID: page.ID, Title: page.Title, Blocks: make([]report.DeckBlock, 0, len(page.Blocks))}
 		for _, block := range page.Blocks {
 			if err := ctx.Err(); err != nil {
 				return nil, err

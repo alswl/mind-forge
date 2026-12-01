@@ -3,14 +3,9 @@ package deck
 import (
 	"bytes"
 	"context"
-	"encoding/base64"
 	"encoding/json"
 	"fmt"
-	"image"
-	_ "image/jpeg"
-	_ "image/png"
 	"io"
-	"net/http"
 	"path/filepath"
 	"strings"
 	"unicode/utf8"
@@ -182,20 +177,7 @@ func (b deckBindings) mark(path string) (string, error) {
 	if err != nil {
 		return "", err
 	}
-	media := http.DetectContentType(raw)
-	switch media {
-	case "image/png", "image/jpeg":
-		if _, _, err := image.DecodeConfig(bytes.NewReader(raw)); err != nil {
-			return "", fmt.Errorf("invalid %s: %w", media, err)
-		}
-	case "image/webp":
-		if len(raw) < 20 || string(raw[12:15]) != "VP8" {
-			return "", fmt.Errorf("invalid WebP image")
-		}
-	default:
-		return "", fmt.Errorf("unsupported asset media type %s", media)
-	}
-	return "data:" + media + ";base64," + base64.StdEncoding.EncodeToString(raw), nil
+	return encodeImage(raw, path)
 }
 
 func (b deckBindings) caption(ctx context.Context, selector string) (string, error) {

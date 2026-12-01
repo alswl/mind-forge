@@ -7,7 +7,8 @@ import Ajv2019 from "ajv/dist/2019";
 import Ajv2020 from "ajv/dist/2020";
 import { compile, Unavailable } from "./compile";
 import { page } from "./document";
-import { renderDeck } from "./deck";
+import { deckResources, renderDeck } from "./deck";
+import { renderDeckDocument } from "./deck-document";
 import type { Job, Module } from "../types";
 
 const protocol = "report.mind-forge/v1";
@@ -36,7 +37,11 @@ function syncComponent(value: unknown, label: string) {
 
 export async function render(job: Job, embedded: string) {
   if (job.protocol !== protocol) throw new Error(`unsupported protocol ${String(job.protocol)}`);
-  if (job.deck) return JSON.stringify(renderDeck(job.deck));
+  if (job.deck) {
+    if (job.deckMode === "assets") return JSON.stringify(deckResources(job.deck));
+    if (job.deckMode === "document") return renderDeckDocument(job.deck, job.deckTitle ?? "");
+    return JSON.stringify(renderDeck(job.deck));
+  }
   if (job.view === "deck") throw new Error("expected deck pages");
   const view = job.view;
   const scratch = await mkdtemp(join(tmpdir(), "mf-report-render-"));

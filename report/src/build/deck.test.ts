@@ -51,7 +51,7 @@ describe("deck fragments", () => {
     ];
     const pages = [{ id: "trend", blocks }, { id: "comparison", blocks }];
     const [first, second] = renderDeck(pages);
-    const id = (value: string) => `mf-deck-5-trend-${Buffer.from(value).toString("hex")}`;
+    const id = (value: string) => `mf_deck_5-trend-${Buffer.from(value).toString("hex")}`;
     expect(first.css).toContain(`@media (min-width:1px){:where([data-mf-page="trend"]) .tile,:where([data-mf-page="trend"]) #${id("label")}`);
     expect(first.css).toContain(`url(#${id("clip")})`);
     expect(first.html).toContain(`aria-labelledby="${id("label")}"`);

@@ -1,0 +1,160 @@
+package deck
+
+import (
+	"bytes"
+	"context"
+	"encoding/base64"
+	"fmt"
+	"image"
+	_ "image/jpeg"
+	_ "image/png"
+	"net/http"
+	"net/url"
+	"os"
+	"path/filepath"
+	"strings"
+
+	app "github.com/alswl/mind-forge/pkg/config"
+	dal "github.com/alswl/mind-forge/pkg/dal/report"
+	"github.com/alswl/mind-forge/pkg/services/content"
+	"github.com/alswl/mind-forge/pkg/services/report"
+)
+
+func encodeImage(raw []byte, path string) (string, error) {
+	media := http.DetectContentType(raw)
+	if strings.EqualFold(filepath.Ext(path), ".svg") {
+		if err := report.CheckDeckSVG(raw); err != nil {
+			return "", err
+		}
+		media = "image/svg+xml"
+	} else {
+		switch media {
+		case "image/png", "image/jpeg":
+			if _, _, err := image.DecodeConfig(bytes.NewReader(raw)); err != nil {
+				return "", fmt.Errorf("invalid %s: %w", media, err)
+			}
+		case "image/webp":
+			if len(raw) < 20 || string(raw[12:15]) != "VP8" {
+				return "", fmt.Errorf("invalid WebP image")
+			}
+		default:
+			return "", fmt.Errorf("unsupported asset media type %s", media)
+		}
+	}
+	return "data:" + media + ";base64," + base64.StdEncoding.EncodeToString(raw), nil
+}
+
+func inputRoots(root *os.Root, project string) ([]string, error) {
+	config, err := content.ConfigFor(project)
+	if err != nil {
+		return nil, err
+	}
+	layout, err := app.ResolveAndValidateLayout(project, config)
+	if err != nil {
+		return nil, err
+	}
+	inputs := []string{"data", layout.Assets, layout.Articles, layout.Sources}
+	for i, input := range inputs {
+		if err := dal.Local(input); err != nil {
+			return nil, err
+		}
+		inputs[i] = filepath.Clean(input)
+		if err := checkInputRoot(project, inputs[i]); err != nil {
+			return nil, err
+		}
+		if err := dal.Check(root, inputs[i], true); err != nil {
+			return nil, fmt.Errorf("input root %q: %w", inputs[i], err)
+		}
+	}
+	return inputs, nil
+}
+
+func checkInputRoot(project, input string) error {
+	path := filepath.Join(project, input)
+	output := filepath.Join(project, deckDirectory)
+	for _, candidate := range []string{path, canonicalRoot(path)} {
+		if overlap(candidate, output) || overlap(candidate, canonicalRoot(output)) {
+			return fmt.Errorf("input root %q overlaps the deck output directory", input)
+		}
+	}
+	return nil
+}
+
+func overlap(first, second string) bool {
+	// Treat case aliases as overlaps on a case-insensitive project filesystem.
+	first, second = strings.ToLower(first), strings.ToLower(second)
+	return isUnder(first, second) || isUnder(second, first)
+}
+
+// Resolve existing prefixes too, since an input or output root may be missing.
+func canonicalRoot(path string) string {
+	var suffix []string
+	for current := path; ; current = filepath.Dir(current) {
+		if real, err := filepath.EvalSymlinks(current); err == nil {
+			for i := len(suffix) - 1; i >= 0; i-- {
+				real = filepath.Join(real, suffix[i])
+			}
+			return real
+		}
+		if filepath.Dir(current) == current {
+			return path
+		}
+		suffix = append(suffix, filepath.Base(current))
+	}
+}
+
+func embedResources(ctx context.Context, root *os.Root, inputs []string, selection Selection, pages []report.DeckPage, worker report.Worker) error {
+	resources, err := report.DeckResources(ctx, worker, pages)
+	if err != nil {
+		return err
+	}
+	cache := make(map[string]string)
+	for i, page := range resources {
+		for j, refs := range page {
+			block := &pages[i].Blocks[j]
+			for _, ref := range refs {
+				if err := ctx.Err(); err != nil {
+					return err
+				}
+				source := selection.Pages[i].Blocks[j].Source.Path
+				value, err := localImage(root, inputs, source, ref, cache)
+				if err != nil {
+					return fmt.Errorf("%w: %s: resource %q: %w", report.ErrInvalid, block.Location, ref, err)
+				}
+				if block.Assets == nil {
+					block.Assets = make(map[string]string)
+				}
+				block.Assets[ref] = value
+			}
+		}
+	}
+	return nil
+}
+
+func localImage(root *os.Root, inputs []string, source, ref string, cache map[string]string) (string, error) {
+	link, err := url.Parse(ref)
+	if err != nil || link.IsAbs() || link.Host != "" || link.RawQuery != "" || link.ForceQuery ||
+		link.Fragment != "" || link.Path == "" || filepath.IsAbs(link.Path) || strings.ContainsAny(link.Path, "\\:\x00") {
+		return "", fmt.Errorf("expected a local image path without a query or fragment")
+	}
+	path := filepath.Join(filepath.Dir(source), filepath.FromSlash(link.Path))
+	for _, input := range inputs {
+		if !isUnder(input, path) {
+			continue
+		}
+		if value, ok := cache[path]; ok {
+			return value, nil
+		}
+		raw, err := dal.Read(root, path)
+		if err != nil {
+			return "", err
+		}
+		value, err := encodeImage(raw, path)
+		if err != nil {
+			return "", err
+		}
+		cache[path] = value
+		return value, nil
+	}
+	return "", fmt.Errorf("image path %q is outside the project input roots", path)
+}
