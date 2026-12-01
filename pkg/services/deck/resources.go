@@ -4,6 +4,7 @@ import (
 	"bytes"
 	"context"
 	"encoding/base64"
+	"encoding/binary"
 	"errors"
 	"fmt"
 	"image"
@@ -18,7 +19,10 @@ import (
 	"github.com/alswl/mind-forge/pkg/common/model"
 	dal "github.com/alswl/mind-forge/pkg/dal/report"
 	"github.com/alswl/mind-forge/pkg/services/report"
+	_ "golang.org/x/image/webp"
 )
+
+const maxImagePixels = 16 << 20
 
 func encodeImage(raw []byte, path string) (string, error) {
 	media := http.DetectContentType(raw)
@@ -28,22 +32,32 @@ func encodeImage(raw []byte, path string) (string, error) {
 		}
 		media = "image/svg+xml"
 	} else {
-		switch media {
-		case "image/png", "image/jpeg":
-			if _, _, err := image.DecodeConfig(bytes.NewReader(raw)); err != nil {
-				return "", fmt.Errorf("invalid %s: %w", media, err)
-			}
-		case "image/webp":
-			if len(raw) < 20 || string(raw[12:15]) != "VP8" {
-				return "", fmt.Errorf("invalid WebP image")
-			}
-		default:
+		if media != "image/png" && media != "image/jpeg" && media != "image/webp" {
 			return "", fmt.Errorf("unsupported asset media type %s", media)
+		}
+		if err := validateBitmap(raw, media); err != nil {
+			return "", err
 		}
 	}
 	return "data:" + media + ";base64," + base64.StdEncoding.EncodeToString(raw), nil
 }
 
+func validateBitmap(raw []byte, media string) error {
+	if media == "image/webp" && (len(raw) < 12 || uint64(binary.LittleEndian.Uint32(raw[4:8]))+8 != uint64(len(raw))) {
+		return fmt.Errorf("invalid %s: inconsistent RIFF size", media)
+	}
+	config, _, err := image.DecodeConfig(bytes.NewReader(raw))
+	if err != nil {
+		return fmt.Errorf("invalid %s: %w", media, err)
+	}
+	if config.Width <= 0 || config.Height <= 0 || config.Width > maxImagePixels/config.Height {
+		return fmt.Errorf("invalid %s: dimensions %dx%d exceed the %d-pixel limit", media, config.Width, config.Height, maxImagePixels)
+	}
+	if _, _, err := image.Decode(bytes.NewReader(raw)); err != nil {
+		return fmt.Errorf("invalid %s: %w", media, err)
+	}
+	return nil
+}
 func inputRoots(root *os.Root, project string, layout model.EffectiveLayout) ([]string, error) {
 	inputs := []string{"data", layout.Assets, layout.Articles, layout.Sources}
 	for i, input := range inputs {

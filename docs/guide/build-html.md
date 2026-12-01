@@ -137,6 +137,7 @@ Use `mf-html` for static HTML or SVG and `mf-css` for page-scoped styles.
 Relative image paths resolve from the source file containing the reference.
 Decks support local PNG, JPEG, WebP, and a static SVG subset. External
 resources, embedded fonts, executable markup, and unsafe CSS are rejected.
+Local bitmap files must decode successfully and fit within 16,777,216 pixels.
 
 An `mf-render` fence calls a named renderer registered in the project
 `mind.yaml`. To use the built-in bar chart, register a name such as

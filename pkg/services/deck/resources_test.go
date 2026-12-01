@@ -1,7 +1,13 @@
 package deck
 
 import (
+	"bytes"
 	"encoding/base64"
+	"encoding/binary"
+	"hash/crc32"
+	"image"
+	"image/jpeg"
+	"image/png"
 	"os"
 	"path/filepath"
 	"testing"
@@ -39,4 +45,43 @@ func TestDeckLocalImageConfinement(t *testing.T) {
 	require.NoError(t, os.MkdirAll(filepath.Join(project, deckDirectory), 0o755))
 	require.NoError(t, os.Symlink(deckDirectory, filepath.Join(project, "alias")))
 	require.ErrorContains(t, checkInputRoot(project, "alias"), "overlaps")
+}
+
+func TestDeckBitmapRequiresDecodablePixels(t *testing.T) {
+	var pngData, jpegData bytes.Buffer
+	pixel := image.NewRGBA(image.Rect(0, 0, 2, 2))
+	require.NoError(t, png.Encode(&pngData, pixel))
+	require.NoError(t, jpeg.Encode(&jpegData, pixel, nil))
+	webpData, err := base64.StdEncoding.DecodeString("UklGRjwAAABXRUJQVlA4IDAAAADQAQCdASoCAAIAAgA0JaACdLoB+AADsAD+8MQL/yC5YXXI1/8gP+QH/ID/+PIAAAA=")
+	require.NoError(t, err)
+
+	for _, test := range []struct {
+		name          string
+		valid, broken []byte
+	}{
+		{"png", pngData.Bytes(), pngData.Bytes()[:40]},
+		{"jpeg", jpegData.Bytes(), jpegData.Bytes()[:jpegData.Len()-8]},
+		{"webp", webpData, webpData[:32]},
+	} {
+		t.Run(test.name, func(t *testing.T) {
+			encoded, err := encodeImage(test.valid, "pixel."+test.name)
+			require.NoError(t, err)
+			require.Contains(t, encoded, "data:image/"+test.name+";base64,")
+			_, _, err = image.DecodeConfig(bytes.NewReader(test.broken))
+			require.NoError(t, err, "the broken file must retain a readable header")
+			_, err = encodeImage(test.broken, "pixel."+test.name)
+			require.ErrorContains(t, err, "invalid image/"+test.name)
+		})
+	}
+}
+
+func TestDeckBitmapPixelLimit(t *testing.T) {
+	var raw bytes.Buffer
+	require.NoError(t, png.Encode(&raw, image.NewRGBA(image.Rect(0, 0, 1, 1))))
+	data := raw.Bytes()
+	binary.BigEndian.PutUint32(data[16:20], 4097)
+	binary.BigEndian.PutUint32(data[20:24], 4097)
+	binary.BigEndian.PutUint32(data[29:33], crc32.ChecksumIEEE(data[12:29]))
+	_, err := encodeImage(data, "large.png")
+	require.ErrorContains(t, err, "pixel limit")
 }

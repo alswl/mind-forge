@@ -6,6 +6,23 @@ import { renderDeckDocument, validateDeckDocument } from "./deck-document";
 const page = { id: "trend", title: "Two < One & More", blocks: [] };
 
 describe("deck document", () => {
+  it("keeps inline print constraints on screen and preserves other inline declarations", () => {
+    const constrained = { ...page, blocks: [{ kind: "mf-html", location: "slides.md:4",
+      payload: '<div style="height:30px!important;overflow:hidden!important;color:red!important">Tail</div>' }] };
+    const [fragment] = renderDeck([constrained]);
+    expect(fragment.html).toContain('style="color:red!important" data-mf-screen-style="0"');
+    expect(fragment.screenCSS).toBe('[data-mf-page="trend"] [data-mf-screen-style="0"]{height:30px!important;overflow:hidden!important}');
+    expect(renderDeckDocument([constrained], "Deck")).toContain(`@layer mf-inline {@media screen {${fragment.screenCSS}}}`);
+  });
+
+  it("resolves percent-encoded subsection links to the generated ID", () => {
+    const linked = { ...page, blocks: [{ kind: "mf-html", location: "slides.md:4",
+      payload: '<a href="#caf%C3%A9">Jump</a><h3 id="café">Café</h3>' }] };
+    const [fragment] = renderDeck([linked]);
+    expect(fragment.html).toContain('href="#mf_deck_5-trend-636166c3a9"');
+    expect(fragment.html).toContain('id="mf_deck_5-trend-636166c3a9"');
+  });
+
   it("validates an exact static shell and keeps the page fragment identical", () => {
     const [trend] = renderDeck([page]);
     const single = renderDeckDocument([page], "Deck");

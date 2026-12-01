@@ -1,4 +1,4 @@
-@layer mf-shell, mf-content;
+@layer mf-shell, mf-inline, mf-content;
 
 @layer mf-shell {
   :root {
@@ -51,6 +51,9 @@
       height: auto !important;
       min-height: 0 !important;
       max-height: none !important;
+      block-size: auto !important;
+      min-block-size: 0 !important;
+      max-block-size: none !important;
       overflow: visible !important;
       contain: none !important;
       content-visibility: visible !important;

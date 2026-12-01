@@ -59,7 +59,8 @@ export function validateDeckDocument(document: string, title: string, css: strin
 export function renderDeckDocument(pages: DeckPage[], title: string) {
   const fragments = renderDeck(pages);
   const authorCSS = fragments.map(page => page.css).filter(Boolean).join("\n");
-  const css = `${chrome}\n@layer mf-content {${authorCSS}}`;
+  const screenCSS = fragments.map(page => page.screenCSS).filter(Boolean).join("\n");
+  const css = `${chrome}\n@layer mf-content {${authorCSS}}\n@layer mf-inline {@media screen {${screenCSS}}}`;
   const links = pages.map(page => `<li><a href="#${page.id}">${escapeText(page.title ?? page.id)}</a></li>`).join("");
   const nav = `<nav aria-label="Slide contents"><ol>${links}</ol><div data-controls hidden>` +
     `<button type="button" data-previous>Previous</button><span data-position aria-live="polite"></span>` +

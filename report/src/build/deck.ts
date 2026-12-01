@@ -205,12 +205,24 @@ function scopedCSS(source: string, pageID: string, ids: Map<string, string>, res
   return css;
 }
 
-function inlineCSS(source: string, ids: Map<string, string>, context: "declarationList" | "value") {
+const screenOnlyImportant = /^(?:all|position|(?:min-|max-)?(?:height|block-size)|overflow(?:-[xy]|-block|-inline)?|contain|content-visibility|clip-path)$/i;
+
+// Inline important declarations otherwise outrank the shell's print rules.
+function inlineCSS(source: string, ids: Map<string, string>, context: "declarationList" | "value",
+  screen?: (style: string) => void) {
   const tree = parse(source, { context, onParseError(error) { throw error; } });
-  if (tree.type === "DeclarationList" && tree.children.some(node => node.type !== "Declaration")) {
-    throw new Error("expected inline CSS declarations");
-  }
   rewriteCSSValues(tree, ids);
+  if (tree.type === "DeclarationList") {
+    const moved: string[] = [];
+    tree.children.forEach((node, item) => {
+      if (node.type !== "Declaration") throw new Error("expected inline CSS declarations");
+      if (screen && node.important && screenOnlyImportant.test(ident.decode(node.property))) {
+        moved.push(generate(node));
+        tree.children.remove(item);
+      }
+    });
+    if (screen && moved.length) screen(moved.join(";"));
+  }
   return generate(tree);
 }
 
@@ -223,6 +235,7 @@ function parseBlock(block: DeckBlock) {
 function renderPage(page: DeckPage, images: ReadonlySet<string>) {
   if (!/^[a-z][a-z0-9-]*$/.test(page.id)) throw new Error("invalid deck page ID");
   const ids = new Map<string, string>();
+  const screenStyles: string[] = [];
   const fragments = page.blocks.filter(block => block.kind !== "mf-css").map(block => {
     return { block, fragment: at(block.location, () => parseBlock(block)) };
   });
@@ -231,7 +244,8 @@ function renderPage(page: DeckPage, images: ReadonlySet<string>) {
       const tag = node.tagName.toLowerCase();
       if (blocked.has(tag)) throw new Error(`unsupported <${tag}> element`);
       for (const attr of node.attrs) {
-        if (attr.name === "data-mf-page" || (attr.prefix === "xml" && attr.name === "base")) {
+        if (attr.name === "data-mf-page" || attr.name === "data-mf-screen-style" ||
+          (attr.prefix === "xml" && attr.name === "base")) {
           throw new Error(`reserved attribute ${attr.name}`);
         }
         if (attr.name !== "id") continue;
@@ -251,10 +265,18 @@ function renderPage(page: DeckPage, images: ReadonlySet<string>) {
         if (idRefs.has(attr.name)) {
           attr.value = attr.value.trim().split(/\s+/).map(id => reference(ids, id)).join(" ");
         } else if (attr.name === "href" && attr.value.startsWith("#") && attr.value.length > 1) {
-          const id = attr.value.slice(1);
+          let id = attr.value.slice(1);
+          try { id = decodeURIComponent(id); } catch { /* Retain the original fragment. */ }
           if (ids.has(id) || node.namespaceURI.endsWith("/svg")) attr.value = "#" + reference(ids, id);
         } else if (attr.name === "style") {
-          attr.value = inlineCSS(attr.value, ids, "declarationList");
+          const parent = node.parentNode;
+          const insideSVG = parent && "namespaceURI" in parent && parent.namespaceURI.endsWith("/svg");
+          attr.value = inlineCSS(attr.value, ids, "declarationList", insideSVG ? undefined : style => {
+            if (/<\s*\/\s*style/i.test(style)) throw new Error("unsupported CSS style closing tag");
+            const key = String(screenStyles.length);
+            node.attrs.push({ name: "data-mf-screen-style", value: key });
+            screenStyles.push(`[data-mf-page="${page.id}"] [data-mf-screen-style="${key}"]{${style}}`);
+          });
         } else if (paint.has(attr.name) && /url|\\/i.test(attr.value)) {
           attr.value = inlineCSS(attr.value, ids, "value");
           checkCSS(`${attr.name}:${attr.value}`, attr.name, true, images);
@@ -272,7 +294,8 @@ function renderPage(page: DeckPage, images: ReadonlySet<string>) {
     return stylesheet;
   })).join("\n");
   const title = `<h2 tabindex="-1">${escape(page.title ?? page.id).replaceAll("\r", "&#13;")}</h2>`;
-  return { id: page.id, html: `<section id="${page.id}" data-mf-page="${page.id}">${title}${html}</section>`, css };
+  return { id: page.id, html: `<section id="${page.id}" data-mf-page="${page.id}">${title}${html}</section>`, css,
+    screenCSS: screenStyles.join("\n") };
 }
 
 export function renderDeck(pages: DeckPage[]) {

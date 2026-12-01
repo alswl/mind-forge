@@ -35,9 +35,10 @@ type DeckPage struct {
 }
 
 type DeckFragment struct {
-	ID   string `json:"id"`
-	HTML string `json:"html"`
-	CSS  string `json:"css"`
+	ID        string `json:"id"`
+	HTML      string `json:"html"`
+	CSS       string `json:"css"`
+	ScreenCSS string `json:"screenCSS"`
 }
 
 // RenderDeck runs the embedded fragment worker contract using a private stage.
