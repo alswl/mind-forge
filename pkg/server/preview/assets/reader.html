@@ -1,0 +1,58 @@
+<header class="preview-header">
+  <p class="preview-name">Markdown preview</p>
+  <h1 class="preview-path">{{.Path}}</h1>
+  {{if .HasHistory}}
+    <form class="preview-form" method="get" action="{{.Home}}">
+      <div>
+        <label for="preview-base">Baseline commit</label>
+        <select id="preview-base" name="base" required>
+          {{range .Bases}}<option value="{{.ID}}" {{if .Selected}}selected{{end}} {{if .Unavailable}}disabled{{end}}>{{.Label}}</option>{{end}}
+        </select>
+      </div>
+      <div>
+        <label for="preview-target">Target version</label>
+        <select id="preview-target" name="target" required>
+          {{range .Targets}}<option value="{{.ID}}" {{if .Selected}}selected{{end}} {{if .Unavailable}}disabled{{end}}>{{.Label}}</option>{{end}}
+        </select>
+      </div>
+      <button type="submit">Compare</button>
+    </form>
+  {{end}}
+  {{if .Problem}}<p class="preview-problem" role="alert">{{.Problem}}</p>{{end}}
+  {{if .EmptyHistory}}<p class="preview-notice">No committed versions are available for this path. Commit the file, then reload this page to compare versions.</p>{{end}}
+  {{if .Requested}}<a class="preview-reset" href="{{.Home}}">Show working tree</a>{{end}}
+</header>
+<main class="mf-content preview-reader" aria-label="Markdown content">
+  {{if .Compared}}
+    <section aria-label="Compared versions" class="preview-result">
+      <dl class="preview-versions">
+        <div><dt>Baseline commit</dt><dd><code>{{.Base.ID}}</code></dd></div>
+        <div><dt>Target version</dt><dd>{{if .TargetIsWorktree}}Working tree{{else}}<code>{{.Target.ID}}</code>{{end}}</dd></div>
+      </dl>
+      {{if .Identical}}<p class="preview-notice">No differences in the rendered Markdown.</p>{{end}}
+    </section>
+    {{range .Blocks}}
+      {{if eq .Kind "retained"}}
+        <div class="preview-retained" data-change="retained">{{.Target}}</div>
+      {{else}}
+        <section class="preview-change preview-{{.Kind}}" data-change="{{.Kind}}" aria-labelledby="preview-change-{{.Number}}">
+          <h2 id="preview-change-{{.Number}}" class="preview-change-title">{{.Label}}</h2>
+          {{if eq .Kind "modified"}}
+            <div class="preview-pair">
+              <div class="preview-side"><p class="preview-side-label">Before</p>{{.Base}}</div>
+              <div class="preview-side"><p class="preview-side-label">After</p>{{.Target}}</div>
+            </div>
+          {{else if eq .Kind "deleted"}}
+            <div class="preview-side">{{.Base}}</div>
+          {{else}}
+            <div class="preview-side">{{.Target}}</div>
+          {{end}}
+        </section>
+      {{end}}
+    {{end}}
+    {{if not .Blocks}}<p class="preview-notice">The Markdown body is empty.</p>{{end}}
+  {{else if not .Requested}}
+    {{if .WorktreeAvailable}}<h2 class="preview-worktree-label">Working tree</h2>{{end}}
+    {{.Worktree}}
+  {{end}}
+</main>

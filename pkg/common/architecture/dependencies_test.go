@@ -30,8 +30,9 @@ func dependencyViolations(root string) ([]string, error) {
 	violations := []string{}
 	const module = "github.com/alswl/mind-forge/"
 	allowed := map[string][]string{
-		"cmd":                {"pkg/services/", "pkg/config", "pkg/common/", "internal/output", "internal/version", "internal/reportcli", "pkg/server/report"},
-		"server":             {"pkg/services/report"},
+		"cmd":                {"pkg/services/", "pkg/config", "pkg/common/", "internal/output", "internal/version", "internal/reportcli", "pkg/server/report", "pkg/server/preview"},
+		"server/report":      {"pkg/services/report"},
+		"server/preview":     {"pkg/services/preview"},
 		"internal/reportcli": {"pkg/server/report", "pkg/services/report", "internal/output"},
 		"services":           {"pkg/services/", "pkg/managers/", "pkg/dal/", "pkg/common/", "pkg/config"},
 		"managers":           {"pkg/managers/", "pkg/dal/", "pkg/common/"},
@@ -57,6 +58,9 @@ func dependencyViolations(root string) ([]string, error) {
 			layer := parts[0]
 			if layer == "pkg" {
 				layer = parts[1]
+				if layer == "server" && len(parts) > 3 {
+					layer = strings.Join(parts[1:3], "/")
+				}
 			} else if layer == "internal" {
 				layer = strings.Join(parts[:2], "/")
 			}
@@ -104,6 +108,7 @@ func dependencyViolations(root string) ([]string, error) {
 
 func TestDependencyGuardDetectsForbiddenImports(t *testing.T) {
 	tests := []struct{ name, path, dependency string }{
+		{"server boundary", "pkg/server/preview/forbidden.go", "pkg/services/report"},
 		{"internal reverse", "internal/output/forbidden.go", "pkg/services/content"},
 		{"config pseudo prefix", "cmd/mf/forbidden.go", "pkg/configuration"},
 		{"output pseudo prefix", "cmd/mf/forbidden.go", "internal/outputfoo"},

@@ -107,6 +107,7 @@ This document contains the help content for the `mf` command-line program.
 * [`mf term move`↴](#mf-term-move)
 * [`mf build`↴](#mf-build)
 * [`mf build-file`↴](#mf-build-file)
+* [`mf preview`↴](#mf-preview)
 * [`mf publish`↴](#mf-publish)
 * [`mf publish ready`↴](#mf-publish-ready)
 * [`mf publish status`↴](#mf-publish-status)
@@ -163,6 +164,7 @@ mind-forge: a local-first knowledge management CLI
 * `term` — Manage terminology
 * `build` — Build a selected mind output or legacy article
 * `build-file` — Render a standalone Markdown file to HTML
+* `preview` — Open a local Markdown preview for comparing Git versions
 * `publish` — Publish selected outputs or legacy articles to configured targets
 * `render` — Generate render prompts (emits prompts only, no output files)
 * `config` — Manage configuration
@@ -3059,6 +3061,33 @@ Examples (use a disposable directory for setup):
   Command:
     mf build-file notes.md --out preview/notes.html --watch
   Effect: Build the preview immediately and refresh it on each save.
+```
+
+
+## `mf preview`
+
+Open a local Markdown preview for comparing Git versions
+
+**Usage:** `mf preview [OPTIONS] <PATH>`
+
+###### **Arguments:**
+
+* `<PATH>` — Markdown path in the current Git working tree
+
+###### **Options:**
+
+* `--listen <ADDR>` — Loopback listen address
+
+  Default value: `127.0.0.1:0`
+
+
+```text
+Examples (use a disposable directory for setup):
+  Prerequisites:
+    # In a Git working tree containing notes.md.
+  Command:
+    mf preview notes.md --listen 127.0.0.1:0
+  Effect: Print the local URL. Open it in your browser to choose and compare versions.
 ```
 
 

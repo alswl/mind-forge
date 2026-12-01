@@ -5,6 +5,8 @@ import (
 	"encoding/base64"
 	"strings"
 	"testing"
+
+	"github.com/stretchr/testify/require"
 )
 
 func TestHTMLTemplateStandalonePlaceholder(t *testing.T) {
@@ -94,4 +96,15 @@ func TestHTMLTemplatePreservesContentSlotBesideTitle(t *testing.T) {
 	if err != nil || !strings.Contains(output, "PROJECT TEMPLATE Synthetic") || !strings.Contains(output, "<h1>Public</h1>") || strings.Contains(output, "window.templateExecuted") {
 		t.Fatalf("rendered title/content template: %s, %v", output, err)
 	}
+}
+
+func TestRenderHTMLBlocksResolvesReferencesFromFullSnapshot(t *testing.T) {
+	source := "---\ntitle: Hidden\n---\n# Heading\n\n[Link][shared]\n\n| A |\n| - |\n| B |\n\n<script>unsafe</script>\n\n[shared]: pic.png\n"
+	blocks, err := RenderHTMLBlocks(source, func(s string) string { return "/resources/" + s })
+	require.NoError(t, err)
+	require.Len(t, blocks, 4)
+	require.Contains(t, blocks[0], "<h1>Heading</h1>")
+	require.Contains(t, blocks[1], `href="/resources/pic.png"`)
+	require.Contains(t, blocks[2], "<td>B</td>")
+	require.Contains(t, blocks[3], "&lt;script&gt;unsafe&lt;/script&gt;")
 }
