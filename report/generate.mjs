@@ -15,7 +15,7 @@ const bundle = async (entry, name, external = []) => {
     jsx: "automatic", loader: { ".css": "text", ".txt": "text" },
   });
   const compressed = gzipSync(result.outputFiles[0].contents, { level: 9 });
-  // Keep the gzip header identical across the Linux and macOS build hosts.
+  // Match the existing gzip header on every build platform.
   compressed[9] = 3;
   output.set(`${service}/engine/${name}.gz`, compressed);
 };
