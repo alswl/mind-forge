@@ -1,4 +1,4 @@
-package deck
+package report
 
 import (
 	"context"
@@ -11,7 +11,6 @@ import (
 	"syscall"
 
 	output "github.com/alswl/mind-forge/pkg/common/outcome"
-	dal "github.com/alswl/mind-forge/pkg/dal/report"
 	"github.com/alswl/mind-forge/pkg/dal/store"
 )
 
@@ -19,8 +18,23 @@ type outputIdentity struct {
 	parent, target os.FileInfo
 }
 
+// RootedPublication captures the destination identity before work begins.
+type RootedPublication struct {
+	root     *os.Root
+	relative string
+	previous outputIdentity
+}
+
+func InspectPublication(root *os.Root, relative string) (*RootedPublication, error) {
+	identity, err := inspectTarget(root, relative)
+	if err != nil {
+		return nil, err
+	}
+	return &RootedPublication{root: root, relative: relative, previous: identity}, nil
+}
+
 func inspectTarget(root *os.Root, relative string) (outputIdentity, error) {
-	if err := dal.Check(root, relative, true); err != nil {
+	if err := Check(root, relative, true); err != nil {
 		return outputIdentity{}, err
 	}
 	parent, err := root.Lstat(filepath.Dir(relative))
@@ -31,7 +45,7 @@ func inspectTarget(root *os.Root, relative string) (outputIdentity, error) {
 		return outputIdentity{}, err
 	}
 	if !parent.IsDir() {
-		return outputIdentity{}, fmt.Errorf("%s: expected an output directory", relative)
+		return outputIdentity{}, unsafePath("%s: expected an output directory", relative)
 	}
 	target, err := regularTarget(root, relative)
 	return outputIdentity{parent: parent, target: target}, err
@@ -46,8 +60,14 @@ func regularTarget(root *os.Root, relative string) (os.FileInfo, error) {
 		return nil, err
 	}
 	stat, ok := info.Sys().(*syscall.Stat_t)
-	if !info.Mode().IsRegular() || !ok || stat.Nlink != 1 {
-		return nil, fmt.Errorf("%s: expected a regular output file with one hard link", relative)
+	if !info.Mode().IsRegular() {
+		return nil, unsafePath("%s: expected a regular output file with one hard link", relative)
+	}
+	if !ok {
+		return nil, fmt.Errorf("%s: could not determine output link count", relative)
+	}
+	if stat.Nlink != 1 {
+		return nil, unsafePath("%s: expected a regular output file with one hard link", relative)
 	}
 	return info, nil
 }
@@ -56,56 +76,70 @@ func createOutputParents(root *os.Root, relative string) error {
 	current := "."
 	for part := range strings.SplitSeq(filepath.Dir(relative), string(filepath.Separator)) {
 		current = filepath.Join(current, part)
-		if err := dal.Check(root, current, true); err != nil {
+		if err := Check(root, current, true); err != nil {
 			return err
 		}
 		if err := root.Mkdir(current, 0755); err != nil && !errors.Is(err, os.ErrExist) {
 			return err
 		}
 	}
-	return dal.Check(root, relative, true)
+	return Check(root, relative, true)
 }
 
-func publishDeck(ctx context.Context, root *os.Root, relative string, previous outputIdentity, raw []byte) (string, error) {
+// PublicationResult records a durability or cleanup error after successful replacement.
+type PublicationResult struct {
+	PostCommitError error
+}
+
+func (target *RootedPublication) Publish(ctx context.Context, raw []byte) (PublicationResult, error) {
+	root, relative := target.root, target.relative
 	if err := ctx.Err(); err != nil {
-		return "", err
+		return PublicationResult{}, err
 	}
 	if err := createOutputParents(root, relative); err != nil {
-		return "", err
+		return PublicationResult{}, err
 	}
 	path := filepath.Dir(relative)
 	dir, err := root.OpenRoot(path)
 	if err != nil {
-		return "", err
+		return PublicationResult{}, err
 	}
 	defer dir.Close()
 	lock, err := store.AcquireWriteLock(dir.Name())
 	if err != nil {
 		var conflict *output.Error
 		if errors.As(err, &conflict) && conflict.Kind == "write_locked" {
-			return "", &output.Error{Kind: "write_locked", Message: "deck output directory is busy; retry the build", Cause: err}
+			if errors.Is(err, syscall.EWOULDBLOCK) {
+				return PublicationResult{}, &output.Error{Kind: "write_locked", Message: "output directory is busy; retry the build", Cause: err}
+			}
+			return PublicationResult{}, fmt.Errorf("lock output directory %s: %w", path, conflict.Cause)
 		}
-		return "", err
+		if conflict != nil && conflict.Lifecycle {
+			result := *conflict
+			result.Lifecycle = false
+			return PublicationResult{}, &result
+		}
+		return PublicationResult{}, err
 	}
 	defer lock.Close()
-	p := &publication{ctx: ctx, root: root, dir: dir, relative: relative, previous: previous}
+	p := &publication{ctx: ctx, root: root, dir: dir, relative: relative, previous: target.previous}
 	if err := p.validate(); err != nil {
-		return "", err
+		return PublicationResult{}, err
 	}
-	return writeDeck(p, relative, raw)
+	return writeRootedFile(p, relative, raw)
 }
 
-type deckWriter interface {
+type publicationWriter interface {
 	store.AtomicFilesystem
 	didPublish() bool
 }
 
-func writeDeck(filesystem deckWriter, relative string, raw []byte) (string, error) {
+func writeRootedFile(filesystem publicationWriter, relative string, raw []byte) (PublicationResult, error) {
 	err := (store.AtomicWriter{Filesystem: filesystem}).Write(filepath.Base(relative), raw, 0644)
 	if err != nil && filesystem.didPublish() {
-		return fmt.Sprintf("published %s but could not finish syncing or cleaning up: %v", relative, err), nil
+		return PublicationResult{PostCommitError: err}, nil
 	}
-	return "", err
+	return PublicationResult{}, err
 }
 
 type publication struct {
@@ -124,11 +158,17 @@ func (p *publication) validate() error {
 		return err
 	}
 	project, err := os.Lstat(p.root.Name())
-	if err != nil || !project.IsDir() {
+	if err != nil {
+		return fmt.Errorf("recheck project directory: %w", err)
+	}
+	if !project.IsDir() {
 		return fmt.Errorf("project directory changed")
 	}
 	openedRoot, err := p.root.Stat(".")
-	if err != nil || !os.SameFile(project, openedRoot) {
+	if err != nil {
+		return fmt.Errorf("read opened project directory: %w", err)
+	}
+	if !os.SameFile(project, openedRoot) {
 		return fmt.Errorf("project directory changed")
 	}
 	current, err := inspectTarget(p.root, p.relative)
@@ -136,7 +176,10 @@ func (p *publication) validate() error {
 		return err
 	}
 	opened, err := p.dir.Stat(".")
-	if err != nil || !sameIdentity(current.parent, opened) ||
+	if err != nil {
+		return fmt.Errorf("read opened output directory: %w", err)
+	}
+	if !sameIdentity(current.parent, opened) ||
 		(p.previous.parent != nil && !sameIdentity(current.parent, p.previous.parent)) {
 		return fmt.Errorf("output directory changed during build")
 	}

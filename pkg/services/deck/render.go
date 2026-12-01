@@ -45,6 +45,10 @@ func PrepareRender(ctx context.Context, repo, project string, selection Selectio
 		return nil, err
 	}
 	defer root.Close()
+	return prepareRender(ctx, repo, project, selection, root, config, layout)
+}
+
+func prepareRender(ctx context.Context, repo, project string, selection Selection, root *os.Root, config *model.MindConfig, layout model.EffectiveLayout) ([]report.DeckPage, error) {
 	bindings := deckBindings{root: root, repo: repo, project: project, assets: layout.Assets}
 	if config.Deck != nil {
 		bindings.registry = config.Deck.Renderers

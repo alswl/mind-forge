@@ -48,8 +48,9 @@ func LoadProjectConfig(cwd, repoRoot string) (*model.MindConfig, error) {
 	}
 	for {
 		path := filepath.Join(current, "mind.yaml")
-		if exists(path) {
-			return readProjectConfig(path)
+		config, err := readProjectConfig(path)
+		if !errors.Is(err, os.ErrNotExist) {
+			return config, err
 		}
 		parent := filepath.Dir(current)
 		if boundary == "" || current == boundary || parent == current {
@@ -70,11 +71,15 @@ func readProjectConfig(path string) (*model.MindConfig, error) {
 	}
 	document, err := store.ParseYAML(raw)
 	if err != nil {
-		return nil, output.ParseError(path, err.Error())
+		failure := output.ParseError(path, err.Error())
+		failure.Cause = err
+		return nil, failure
 	}
 	var config model.MindConfig
 	if err := document.DecodeMapping(&config); err != nil {
-		return nil, output.ParseError(path, err.Error())
+		failure := output.ParseError(path, err.Error())
+		failure.Cause = err
+		return nil, failure
 	}
 	if config.SchemaVersion == "" {
 		config.SchemaVersion = model.SchemaVersion
@@ -220,7 +225,7 @@ func ValidateLayout(projectRoot string, layout model.EffectiveLayout) error {
 	}
 	for _, entry := range entries {
 		normalized, valid := normalizeLayoutPath(entry.value)
-		escape := func() error {
+		escape := func() *output.Error {
 			return output.Usage(fmt.Sprintf("%s escapes the project root: '%s'", entry.name, entry.value), "use a directory name that stays inside the project")
 		}
 		if !valid {
@@ -230,7 +235,12 @@ func ValidateLayout(projectRoot string, layout model.EffectiveLayout) error {
 		fullPath := filepath.Join(root, normalized)
 		resolved, err := resolveLayoutPath(fullPath)
 		if err != nil {
-			return escape()
+			if errors.Is(err, os.ErrNotExist) {
+				failure := escape()
+				failure.Cause = err
+				return failure
+			}
+			return fmt.Errorf("resolve %s %q: %w", entry.name, fullPath, err)
 		}
 		relative, err := filepath.Rel(root, resolved)
 		if err != nil || relative == ".." || strings.HasPrefix(relative, ".."+string(filepath.Separator)) {
@@ -238,6 +248,8 @@ func ValidateLayout(projectRoot string, layout model.EffectiveLayout) error {
 		}
 		if info, err := os.Stat(fullPath); err == nil && info.Mode().IsRegular() {
 			return output.Usage(fmt.Sprintf("%s points to an existing file: '%s'", entry.name, entry.value), "remove the file or choose a different directory name")
+		} else if err != nil && !errors.Is(err, os.ErrNotExist) {
+			return fmt.Errorf("inspect %s %q: %w", entry.name, fullPath, err)
 		}
 	}
 	seen := map[string]string{}

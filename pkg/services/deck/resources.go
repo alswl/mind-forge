@@ -4,6 +4,7 @@ import (
 	"bytes"
 	"context"
 	"encoding/base64"
+	"errors"
 	"fmt"
 	"image"
 	_ "image/jpeg"
@@ -14,9 +15,8 @@ import (
 	"path/filepath"
 	"strings"
 
-	app "github.com/alswl/mind-forge/pkg/config"
+	"github.com/alswl/mind-forge/pkg/common/model"
 	dal "github.com/alswl/mind-forge/pkg/dal/report"
-	"github.com/alswl/mind-forge/pkg/services/content"
 	"github.com/alswl/mind-forge/pkg/services/report"
 )
 
@@ -44,15 +44,7 @@ func encodeImage(raw []byte, path string) (string, error) {
 	return "data:" + media + ";base64," + base64.StdEncoding.EncodeToString(raw), nil
 }
 
-func inputRoots(root *os.Root, project string) ([]string, error) {
-	config, err := content.ConfigFor(project)
-	if err != nil {
-		return nil, err
-	}
-	layout, err := app.ResolveAndValidateLayout(project, config)
-	if err != nil {
-		return nil, err
-	}
+func inputRoots(root *os.Root, project string, layout model.EffectiveLayout) ([]string, error) {
 	inputs := []string{"data", layout.Assets, layout.Articles, layout.Sources}
 	for i, input := range inputs {
 		if err := dal.Local(input); err != nil {
@@ -72,10 +64,20 @@ func inputRoots(root *os.Root, project string) ([]string, error) {
 func checkInputRoot(project, input string) error {
 	path := filepath.Join(project, input)
 	output := filepath.Join(project, deckDirectory)
-	for _, candidate := range []string{path, canonicalRoot(path)} {
-		if overlap(candidate, output) || overlap(candidate, canonicalRoot(output)) {
-			return fmt.Errorf("input root %q overlaps the deck output directory", input)
-		}
+	invalid := &dal.UnsafePathError{Message: fmt.Sprintf("input root %q overlaps the deck output directory", input)}
+	if overlap(path, output) {
+		return invalid
+	}
+	resolved, err := canonicalRoot(path)
+	if err != nil {
+		return fmt.Errorf("resolve input root %q: %w", path, err)
+	}
+	resolvedOutput, err := canonicalRoot(output)
+	if err != nil {
+		return fmt.Errorf("resolve deck output root %q: %w", output, err)
+	}
+	if overlap(path, resolvedOutput) || overlap(resolved, output) || overlap(resolved, resolvedOutput) {
+		return invalid
 	}
 	return nil
 }
@@ -87,17 +89,18 @@ func overlap(first, second string) bool {
 }
 
 // Resolve existing prefixes too, since an input or output root may be missing.
-func canonicalRoot(path string) string {
+func canonicalRoot(path string) (string, error) {
 	var suffix []string
 	for current := path; ; current = filepath.Dir(current) {
-		if real, err := filepath.EvalSymlinks(current); err == nil {
+		real, err := filepath.EvalSymlinks(current)
+		if err == nil {
 			for i := len(suffix) - 1; i >= 0; i-- {
 				real = filepath.Join(real, suffix[i])
 			}
-			return real
+			return real, nil
 		}
-		if filepath.Dir(current) == current {
-			return path
+		if !errors.Is(err, os.ErrNotExist) || filepath.Dir(current) == current {
+			return "", err
 		}
 		suffix = append(suffix, filepath.Base(current))
 	}

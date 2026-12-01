@@ -10,6 +10,8 @@ import (
 	"strings"
 
 	output "github.com/alswl/mind-forge/pkg/common/outcome"
+	app "github.com/alswl/mind-forge/pkg/config"
+	dal "github.com/alswl/mind-forge/pkg/dal/report"
 	"github.com/alswl/mind-forge/pkg/services/content"
 	"github.com/alswl/mind-forge/pkg/services/report"
 )
@@ -37,7 +39,7 @@ func Build(ctx context.Context, request BuildRequest, worker report.Worker) (Art
 	}
 	project, err := content.ProjectFor(request.Repo, request.CWD, request.Project, &request.Selector)
 	if err != nil {
-		return Artifact{}, err
+		return Artifact{}, fmt.Errorf("resolve deck project: %w", err)
 	}
 	relative, err := deckTarget(project, request.CWD, request.Destination)
 	if err != nil {
@@ -45,16 +47,24 @@ func Build(ctx context.Context, request BuildRequest, worker report.Worker) (Art
 	}
 	root, err := os.OpenRoot(project)
 	if err != nil {
-		return Artifact{}, err
+		return Artifact{}, fmt.Errorf("open deck project %q: %w", project, err)
 	}
 	defer root.Close()
-	previous, err := inspectTarget(root, relative)
+	destination, err := dal.InspectPublication(root, relative)
 	if err != nil {
-		return Artifact{}, output.Usage(err.Error(), "")
+		return Artifact{}, publicationError(relative, err)
 	}
-	inputs, err := inputRoots(root, project)
+	config, err := content.ConfigFor(project)
 	if err != nil {
-		return Artifact{}, output.Usage(err.Error(), "")
+		return Artifact{}, fmt.Errorf("read deck project configuration: %w", err)
+	}
+	layout, err := app.ResolveAndValidateLayout(project, config)
+	if err != nil {
+		return Artifact{}, err
+	}
+	inputs, err := inputRoots(root, project, layout)
+	if err != nil {
+		return Artifact{}, deckPathError(err)
 	}
 	pageID := ""
 	if request.Page != nil {
@@ -69,10 +79,10 @@ func Build(ctx context.Context, request BuildRequest, worker report.Worker) (Art
 	}
 	sourceRoot := filepath.Dir(item.Path)
 	if err := checkInputRoot(project, sourceRoot); err != nil {
-		return Artifact{}, output.Usage(err.Error(), "")
+		return Artifact{}, deckPathError(err)
 	}
 	inputs = append(inputs, sourceRoot)
-	pages, err := PrepareRender(ctx, request.Repo, project, selection)
+	pages, err := prepareRender(ctx, request.Repo, project, selection, root, config, layout)
 	if err == nil {
 		err = embedResources(ctx, root, inputs, selection, pages, worker)
 	}
@@ -83,13 +93,9 @@ func Build(ctx context.Context, request BuildRequest, worker report.Worker) (Art
 	if err != nil {
 		return Artifact{}, renderError(err)
 	}
-	warning, err := publishDeck(ctx, root, relative, previous, raw)
+	publication, err := destination.Publish(ctx, raw)
 	if err != nil {
-		var failure *output.Error
-		if errors.As(err, &failure) {
-			return Artifact{}, err
-		}
-		return Artifact{}, &output.Error{Kind: "deck_publish_failed", Message: err.Error(), Cause: err}
+		return Artifact{}, publicationError(relative, err)
 	}
 	artifact := Artifact{
 		Target: item.Identity, Output: filepath.Join(project, relative), Size: len(raw),
@@ -98,10 +104,27 @@ func Build(ctx context.Context, request BuildRequest, worker report.Worker) (Art
 	for _, page := range pages {
 		artifact.PageIDs = append(artifact.PageIDs, page.ID)
 	}
-	if warning != "" {
-		artifact.Warnings = []string{warning}
+	if publication.PostCommitError != nil {
+		artifact.Warnings = []string{fmt.Sprintf("published %s but could not finish syncing or cleaning up: %v", relative, publication.PostCommitError)}
 	}
 	return artifact, nil
+}
+
+func deckPathError(err error) error {
+	var unsafe *dal.UnsafePathError
+	if errors.As(err, &unsafe) {
+		return &output.Error{Kind: "usage", Message: err.Error(), Cause: err}
+	}
+	return err
+}
+
+func publicationError(relative string, err error) error {
+	err = deckPathError(err)
+	var failure *output.Error
+	if errors.As(err, &failure) {
+		return err
+	}
+	return &output.Error{Kind: "deck_publish_failed", Message: fmt.Sprintf("deck output %q: %v", relative, err), Cause: err}
 }
 
 func deckTarget(project, cwd, destination string) (string, error) {

@@ -1,4 +1,4 @@
-package deck
+package report
 
 import (
 	"context"
@@ -13,7 +13,7 @@ import (
 	"github.com/alswl/mind-forge/pkg/dal/store"
 )
 
-func TestDeckPublicationRejectsAliasesAndChangedTarget(t *testing.T) {
+func TestRootedPublicationRejectsAliasesAndChangedTarget(t *testing.T) {
 	project := t.TempDir()
 	relative := "build/decks/target.html"
 	target := filepath.Join(project, relative)
@@ -32,10 +32,10 @@ func TestDeckPublicationRejectsAliasesAndChangedTarget(t *testing.T) {
 	require.ErrorContains(t, err, "one hard link")
 	require.NoError(t, os.Remove(target))
 
-	before, err := inspectTarget(root, relative)
+	before, err := InspectPublication(root, relative)
 	require.NoError(t, err)
 	require.NoError(t, os.WriteFile(target, []byte("racing build"), 0o600))
-	_, err = publishDeck(t.Context(), root, relative, before, []byte("new"))
+	_, err = before.Publish(t.Context(), []byte("new"))
 	var failure *output.Error
 	require.ErrorAs(t, err, &failure)
 	require.Equal(t, "write_locked", failure.Kind)
@@ -47,7 +47,7 @@ func TestDeckPublicationRejectsAliasesAndChangedTarget(t *testing.T) {
 	require.Equal(t, "asset", string(raw))
 }
 
-func TestDeckPublicationFailureAndDurabilityWarning(t *testing.T) {
+func TestRootedPublicationFailureAndDurabilityWarning(t *testing.T) {
 	disk := errors.New("synthetic disk error")
 	for _, test := range []struct {
 		name                 string
@@ -80,7 +80,7 @@ func TestDeckPublicationFailureAndDurabilityWarning(t *testing.T) {
 			if test.cancel {
 				fs.afterSync = cancel
 			}
-			warning, err := writeDeck(fs, relative, []byte("new"))
+			result, err := writeRootedFile(fs, relative, []byte("new"))
 			switch {
 			case test.cancel:
 				require.ErrorIs(t, err, context.Canceled)
@@ -88,8 +88,7 @@ func TestDeckPublicationFailureAndDurabilityWarning(t *testing.T) {
 				require.ErrorIs(t, err, test.writeErr)
 			case test.syncDirErr != nil:
 				require.NoError(t, err)
-				require.Contains(t, warning, "published "+relative)
-				require.Contains(t, warning, test.syncDirErr.Error())
+				require.ErrorIs(t, result.PostCommitError, test.syncDirErr)
 			}
 			raw, readErr := os.ReadFile(target)
 			require.NoError(t, readErr)
@@ -112,7 +111,7 @@ func (p testPublication) CreateTemp(dir, pattern string) (store.AtomicFile, erro
 	if err != nil {
 		return nil, err
 	}
-	return testDeckFile{AtomicFile: file, writeErr: p.writeErr, afterSync: p.afterSync}, nil
+	return testPublicationFile{AtomicFile: file, writeErr: p.writeErr, afterSync: p.afterSync}, nil
 }
 
 func (p testPublication) SyncDir(name string) error {
@@ -122,20 +121,20 @@ func (p testPublication) SyncDir(name string) error {
 	return p.publication.SyncDir(name)
 }
 
-type testDeckFile struct {
+type testPublicationFile struct {
 	store.AtomicFile
 	writeErr  error
 	afterSync func()
 }
 
-func (file testDeckFile) Write(data []byte) (int, error) {
+func (file testPublicationFile) Write(data []byte) (int, error) {
 	if file.writeErr != nil {
 		return 0, file.writeErr
 	}
 	return file.AtomicFile.Write(data)
 }
 
-func (file testDeckFile) Sync() error {
+func (file testPublicationFile) Sync() error {
 	err := file.AtomicFile.Sync()
 	if err == nil && file.afterSync != nil {
 		file.afterSync()
