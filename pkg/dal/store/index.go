@@ -7,6 +7,7 @@ import (
 	"os"
 	"path/filepath"
 	"reflect"
+	"slices"
 	"sort"
 	"strings"
 
@@ -190,8 +191,14 @@ func (index *IndexDocument) capture() error {
 }
 
 func (index *IndexDocument) Render(updated model.Index) ([]byte, error) {
+	raw, _, err := index.RenderWithSections(updated)
+	return raw, err
+}
+
+// RenderWithSections returns the serialized index and the sections whose YAML is replaced.
+func (index *IndexDocument) RenderWithSections(updated model.Index) ([]byte, []string, error) {
 	if err := ValidateSchema(updated.SchemaVersion, "mind-index.yaml"); err != nil {
-		return nil, err
+		return nil, nil, err
 	}
 	raw := index.document.Bytes()
 	sections := indexSections(updated)
@@ -209,31 +216,42 @@ func (index *IndexDocument) Render(updated model.Index) ([]byte, error) {
 	}
 	sort.Strings(removed)
 	order = append(order, removed...)
+	rewritten := []string{}
 	for _, name := range order {
 		value := sections[name]
 		fingerprint, err := yaml.Marshal(value)
 		if err != nil {
-			return nil, err
+			return nil, nil, err
 		}
 		if bytes.Equal(fingerprint, index.fingerprint[name]) && !(name == "schema" && len(raw) == 0) {
 			continue
 		}
 		block, err := renderIndexSection(name, value)
 		if err != nil {
-			return nil, err
+			return nil, nil, err
 		}
 		if bytes.Contains(index.document.raw, []byte("\r\n")) {
 			block = bytes.ReplaceAll(block, []byte("\n"), []byte("\r\n"))
 		}
-		raw, err = replaceProtectedSection(raw, name, block)
+		var changed []string
+		raw, changed, err = replaceIndexSectionTracked(raw, name, block)
 		if err != nil {
-			return nil, err
+			return nil, nil, err
 		}
 		if name == "sources" {
-			raw = replaceIndexSection(raw, "files", nil)
+			replaced := replaceIndexSection(raw, "files", nil)
+			if !bytes.Equal(raw, replaced) {
+				changed = append(changed, "files")
+			}
+			raw = replaced
+		}
+		for _, section := range changed {
+			if !slices.Contains(rewritten, section) {
+				rewritten = append(rewritten, section)
+			}
 		}
 	}
-	return raw, nil
+	return raw, rewritten, nil
 }
 
 func (index *IndexDocument) Write(path string, updated model.Index, dryRun bool) error {
@@ -307,7 +325,7 @@ func renderIndexSection(name string, value any) ([]byte, error) {
 			case "assets":
 				key = (*value.(*[]model.Asset))[index].Name
 			case "articles":
-				key = strings.TrimRight(strings.TrimSuffix((*value.(*[]model.Article))[index].Path, ".md"), "/")
+				key = model.ArticleIndexKey((*value.(*[]model.Article))[index].Path)
 			case "prompts":
 				key = projectionKey((*value.(*[]model.Prompt))[index].Path)
 			case "thinking":

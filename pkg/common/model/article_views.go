@@ -1,5 +1,18 @@
 package model
 
+import (
+	"path"
+	"strings"
+)
+
+// ArticleIndexKey is the registry key for a project-relative article path.
+func ArticleIndexKey(relative string) string {
+	if relative == "" {
+		return ""
+	}
+	return strings.TrimSuffix(path.Clean(relative), ".md")
+}
+
 type ScannedArticle struct {
 	Title       string  `json:"title"`
 	Filename    string  `json:"filename"`

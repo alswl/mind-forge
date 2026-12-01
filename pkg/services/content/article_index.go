@@ -152,7 +152,7 @@ func scanArticleDocs(ctx context.Context, project string, config *model.MindConf
 	seen := map[string]bool{}
 	unique := []model.ScannedArticle{}
 	for _, item := range scanned {
-		path := scannedArticlePath(item, layout.Articles)
+		path := model.ArticleIndexKey(scannedArticlePath(item, layout.Articles))
 		if !seen[path] {
 			seen[path] = true
 			unique = append(unique, item)
@@ -256,7 +256,10 @@ func discoverArticles(ctx context.Context, project string, config *model.MindCon
 	existing := map[string]model.Article{}
 	if document.Value.Articles != nil {
 		for _, article := range *document.Value.Articles {
-			existing[strings.TrimRight(article.Path, "/")] = article
+			key := model.ArticleIndexKey(article.Path)
+			if _, exists := existing[key]; !exists {
+				existing[key] = article
+			}
 		}
 	}
 	merged := map[string]model.Article{}
@@ -277,15 +280,19 @@ func discoverArticles(ctx context.Context, project string, config *model.MindCon
 		if _, err := os.Stat(filepath.Join(project, path)); err != nil {
 			warnings = append(warnings, "declared article identity '"+path+"' has no content on disk (configured as '"+id+"')")
 		}
+		key := model.ArticleIndexKey(path)
+		if _, ok := merged[key]; ok {
+			continue
+		}
 		article := freshArticle(project, path, strings.ReplaceAll(id, "-", " "), timestamp)
-		if old, ok := existing[path]; ok {
+		if old, ok := existing[key]; ok {
 			article = old
 			article.Path = path
 			article.TemplateOrigin = nil
 		}
-		merged[path] = article
+		merged[key] = article
 		if !strings.HasSuffix(path, ".md") {
-			prefixes = append(prefixes, strings.TrimRight(path, "/")+"/")
+			prefixes = append(prefixes, key+"/")
 		}
 	}
 	scanned, err := scanArticleDocs(ctx, project, config)
@@ -294,15 +301,16 @@ func discoverArticles(ctx context.Context, project string, config *model.MindCon
 	}
 	for _, item := range scanned {
 		path := scannedArticlePath(item, layout.Articles)
-		if _, ok := merged[path]; ok {
+		key := model.ArticleIndexKey(path)
+		if _, ok := merged[key]; ok {
 			continue
 		}
 		article := freshArticle(project, path, item.Title, timestamp)
-		if old, ok := existing[path]; ok {
+		if old, ok := existing[key]; ok {
 			article = old
 			article.Path = path
 		}
-		merged[path] = article
+		merged[key] = article
 	}
 	templates, err := scanTemplateArticles(ctx, project, config)
 	if err != nil {
@@ -310,7 +318,8 @@ func discoverArticles(ctx context.Context, project string, config *model.MindCon
 	}
 	for _, article := range templates {
 		path := article.Path
-		if _, ok := merged[path]; ok {
+		key := model.ArticleIndexKey(path)
+		if _, ok := merged[key]; ok {
 			continue
 		}
 		covered := false
@@ -323,12 +332,12 @@ func discoverArticles(ctx context.Context, project string, config *model.MindCon
 		if covered {
 			continue
 		}
-		if old, ok := existing[path]; ok {
+		if old, ok := existing[key]; ok {
 			origin := article.TemplateOrigin
 			article = old
 			article.TemplateOrigin = origin
 		}
-		merged[path] = article
+		merged[key] = article
 	}
 	for path, article := range existing {
 		if _, ok := merged[path]; !ok {

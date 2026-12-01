@@ -31,6 +31,26 @@ mf build first-note --project notes
 
 There is a longer offline walkthrough in [offline walkthrough](../../quickstart.md).
 
+## Preview and apply index changes
+
+`mf article index --dry-run --project notes` previews changes to
+`mind-index.yaml` without writing files. Add `--json` to read
+`data.rewritten_sections`, an array of top-level YAML keys that the command
+would write or remove. Apply reports the same field for the sections it wrote
+or removed. An empty array means the index bytes stay the same.
+
+When the article registry changes, the command can reserialize the entire
+`articles` section. A legacy list can become a mapping and timestamp quotes
+can change even for a retained article. Unrelated blocks such as a separate
+`sources` section keep their original bytes. Prompt and Thinking projections
+can also be rewritten as their Markdown changes.
+
+In apply JSON, both `identity` and `path` for an added article contain its
+registered project-relative path, for example `docs/first-note.md`. Preview
+keeps the existing scan-entry shape. Its `kept_count` counts retained
+registrations, while apply counts the resulting registry. `scanned_count`
+counts distinct scanned registrations in either mode.
+
 ## Article status
 
 Set the status of an indexed article with the command below. Add `--dry-run`

@@ -9,6 +9,8 @@ import (
 
 	"github.com/alswl/mind-forge/pkg/common/model"
 	"github.com/alswl/mind-forge/pkg/dal/store"
+	"github.com/stretchr/testify/assert"
+	"github.com/stretchr/testify/require"
 )
 
 func TestArticleDiscoveryPreservesMetadataAndDeclaredPrecedence(t *testing.T) {
@@ -130,5 +132,74 @@ func TestArticleDiffDoesNotReplaceTrailingSlashRegistration(t *testing.T) {
 	diff := ArticleDiff(model.Index{Articles: &articles}, scanned, "docs")
 	if len(diff.Added) != 0 || len(diff.Removed) != 0 {
 		t.Fatalf("same article misclassified %#v", diff)
+	}
+}
+
+func TestArticleIndexReportsLegacyRewriteAndAddedFile(t *testing.T) {
+	root := canonicalPath(t.TempDir())
+	putContent(t, root, "mind.yaml", "schema: '1'\n")
+	sources := "sources:\n  - name: reference\n    type: file\n    path: sources/reference.md\n    added_at: '2020-03-03T00:00:00Z'\n    updated_at: '2020-04-04T00:00:00Z'\n"
+	original := "schema_version: '1'\narticles:\n  - title: Retained\n    article_path: docs/old.md\n    created_at: '2020-01-01T00:00:00Z'\n" + sources
+	putContent(t, root, "mind-index.yaml", original)
+	putContent(t, root, "docs/old.md", "old")
+	putContent(t, root, "docs/new-note.md", "new")
+	putContent(t, root, "thinking/new-note.md", "thinking")
+	path := filepath.Join(root, "mind-index.yaml")
+
+	preview, _, err := IndexArticles(root, true, time.Time{})
+	require.NoError(t, err)
+	assert.Equal(t, []string{"articles", "thinking"}, preview.Details["rewritten_sections"])
+	thinking := preview.Details["thinking"].(map[string]any)["added"].(model.JSONArray[model.Thinking])
+	assert.Equal(t, "docs/new-note.md", thinking[0].Article)
+	raw, err := os.ReadFile(path)
+	require.NoError(t, err)
+	assert.Equal(t, original, string(raw))
+
+	applied, _, err := IndexArticles(root, false, time.Time{})
+	require.NoError(t, err)
+	assert.Equal(t, []map[string]any{{"identity": "docs/new-note.md", "path": "docs/new-note.md"}}, applied.Details["added"])
+	assert.Equal(t, preview.Details["rewritten_sections"], applied.Details["rewritten_sections"])
+	assert.Equal(t, preview.Details["thinking"], applied.Details["thinking"])
+	raw, err = os.ReadFile(path)
+	require.NoError(t, err)
+	assert.Contains(t, string(raw), "articles:\n  docs/new-note:")
+	assert.Contains(t, string(raw), "created_at: \"2020-01-01T00:00:00Z\"")
+	assert.Contains(t, string(raw), sources)
+
+	repeat, _, err := IndexArticles(root, true, time.Time{})
+	require.NoError(t, err)
+	assert.Equal(t, []string{}, repeat.Details["rewritten_sections"])
+}
+
+func TestArticleIndexDeduplicatesEquivalentPaths(t *testing.T) {
+	for _, variant := range []struct {
+		name, declaration, duplicates string
+	}{
+		{name: "trailing registration", declaration: "docs/monthly"},
+		{name: "equivalent scan and declaration", declaration: "./docs//monthly/"},
+		{name: "duplicate legacy registration", declaration: "docs/monthly",
+			duplicates: "  - title: Duplicate\n    article_path: ./docs//monthly\n"},
+	} {
+		t.Run(variant.name, func(t *testing.T) {
+			root := canonicalPath(t.TempDir())
+			putContent(t, root, "mind.yaml", "schema: '1'\nbuild:\n  articles:\n    monthly:\n      article_dir: "+variant.declaration+"\n")
+			putContent(t, root, "mind-index.yaml", "schema: '1'\narticles:\n  - title: Original\n    article_path: docs/monthly/\n    status: published\n    created_at: first\n    updated_at: last\n"+variant.duplicates)
+			putContent(t, root, "docs/monthly/01-opening.md", "opening")
+			putContent(t, root, "docs/new.md", "new")
+
+			preview, _, err := IndexArticles(root, true, time.Time{})
+			require.NoError(t, err)
+			assert.Equal(t, 1, preview.Details["kept_count"])
+			assert.Equal(t, 2, preview.Details["scanned_count"])
+			assert.Len(t, preview.Details["added"], 1)
+			applied, _, err := IndexArticles(root, false, time.Time{})
+			require.NoError(t, err)
+			assert.Equal(t, 2, applied.Details["kept_count"])
+			assert.Equal(t, 2, applied.Details["scanned_count"])
+			index, err := store.ReadIndex(filepath.Join(root, "mind-index.yaml"), false)
+			require.NoError(t, err)
+			require.Len(t, *index.Value.Articles, 2)
+			assert.Equal(t, model.Article{Title: "Original", Type: "blank", Path: "docs/monthly/", Status: "published", CreatedAt: "first", UpdatedAt: "last"}, (*index.Value.Articles)[0])
+		})
 	}
 }
