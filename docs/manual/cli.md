@@ -162,8 +162,8 @@ mind-forge: a local-first knowledge management CLI
 * `source` — Manage content sources
 * `asset` — Manage project assets
 * `term` — Manage terminology
-* `build` — Build a selected mind output or legacy article
-* `build-file` — Render a standalone Markdown file to HTML
+* `build` — Build a managed output, legacy article, or standalone Markdown file
+* `build-file` — Render standalone Markdown to HTML (compatibility command; see mf build --file)
 * `preview` — Open a local Markdown preview for comparing Git versions
 * `publish` — Publish selected outputs or legacy articles to configured targets
 * `render` — Generate render prompts (emits prompts only, no output files)
@@ -3002,9 +3002,9 @@ Examples (use a disposable directory for setup):
 
 ## `mf build`
 
-Build a selected mind output or legacy article
+Build a managed output, legacy article, or standalone Markdown file
 
-**Usage:** `mf build [OPTIONS] <ARTICLE>`
+**Usage:** `mf build [OPTIONS] <ARTICLE> | mf build [OPTIONS] --file <PATH>`
 
 ###### **Arguments:**
 
@@ -3012,15 +3012,17 @@ Build a selected mind output or legacy article
 
 ###### **Options:**
 
-* `--format <FORMAT>` — Artifact format (independent of the global --output envelope format)
+* `--format <FORMAT>` — Artifact format: managed builds default to markdown; --file uses html (also accepts --format html)
 
   Default value: `markdown`
 
 
   Possible values: `markdown`, `html`
 
-* `--out <OUTPUT>`
+* `--out <OUTPUT>` — Artifact destination (file mode defaults to adjacent .html)
 * `-n`, `--dry-run` — Preview changes without writing
+* `--file <PATH>` — Render a standalone Markdown file to HTML
+* `--watch` — Rebuild when the source is saved (requires --file)
 
 ```text
 Examples (use a disposable directory for setup):
@@ -3031,12 +3033,22 @@ Examples (use a disposable directory for setup):
   Command:
     mf build note -p lab --dry-run --root .
   Effect: Inspect merge order and output path without running a pipeline.
+  Prerequisites:
+    # Run from a directory containing notes.md.
+  Command:
+    mf build --file notes.md
+  Effect: Render an existing notes.md as notes.html in the same directory.
+  Prerequisites:
+    # Run from a directory containing notes.md.
+  Command:
+    mf build --file notes.md --out preview/notes.html --watch
+  Effect: Build the preview immediately and refresh it on each save.
 ```
 
 
 ## `mf build-file`
 
-Render a standalone Markdown file to HTML
+Render standalone Markdown to HTML (compatibility command; see mf build --file)
 
 **Usage:** `mf build-file [OPTIONS] <PATH>`
 
@@ -3055,12 +3067,7 @@ Examples (use a disposable directory for setup):
     # Run from a directory containing notes.md.
   Command:
     mf build-file notes.md
-  Effect: Render an existing notes.md as notes.html in the same directory.
-  Prerequisites:
-    # Run from a directory containing notes.md.
-  Command:
-    mf build-file notes.md --out preview/notes.html --watch
-  Effect: Build the preview immediately and refresh it on each save.
+  Effect: Render notes.html using the compatibility spelling of mf build --file notes.md.
 ```
 
 
