@@ -164,7 +164,7 @@ mind-forge: a local-first knowledge management CLI
 * `term` — Manage terminology
 * `build` — Build a selected mind output or legacy article
 * `build-file` — Render a standalone Markdown file to HTML
-* `preview` — Serve a local Markdown preview and its history comparison API
+* `preview` — Open a local Markdown preview for comparing Git versions
 * `publish` — Publish selected outputs or legacy articles to configured targets
 * `render` — Generate render prompts (emits prompts only, no output files)
 * `config` — Manage configuration
@@ -3066,7 +3066,7 @@ Examples (use a disposable directory for setup):
 
 ## `mf preview`
 
-Serve a local Markdown preview and its history comparison API
+Open a local Markdown preview for comparing Git versions
 
 **Usage:** `mf preview [OPTIONS] <PATH>`
 
@@ -3087,7 +3087,7 @@ Examples (use a disposable directory for setup):
     # In a Git working tree containing notes.md.
   Command:
     mf preview notes.md --listen 127.0.0.1:0
-  Effect: Print the local preview URL and serve requests until interrupted.
+  Effect: Print the local URL. Open it in your browser to choose and compare versions.
 ```
 
 

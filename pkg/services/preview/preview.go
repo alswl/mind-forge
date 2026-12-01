@@ -4,6 +4,7 @@ import (
 	"context"
 	"errors"
 	"fmt"
+	"html/template"
 	"io/fs"
 	"net/url"
 	"os"
@@ -154,6 +155,21 @@ func (s *Source) Render(ctx context.Context, resourcePrefix string) (string, err
 		return "", err
 	}
 	return build.RenderPreviewHTML(raw, path.Base(s.Path), s.rewrite(resourcePrefix))
+}
+
+func (s *Source) WorktreeHTML(ctx context.Context, resourcePrefix string) (template.HTML, error) {
+	raw, err := s.worktree()
+	if err != nil {
+		return "", err
+	}
+	if err := ctx.Err(); err != nil {
+		return "", err
+	}
+	return build.RenderPreviewBody(raw, s.rewrite(resourcePrefix))
+}
+
+func BrowserDocument(title string, body template.HTML, style template.CSS) string {
+	return build.RenderBrowserDocument(title, body, style)
 }
 
 func (s *Source) rewrite(prefix string) func(string) string {

@@ -24,6 +24,23 @@ Press Ctrl-C or send SIGTERM to stop the server and release the listener.
 Argument errors use exit status 2. Startup or serving failures use exit status
 1 and print a diagnostic on stderr.
 
+## Compare in a browser
+
+Open the printed URL in a browser. The first view shows the current working
+tree. Select a **Baseline commit** and a **Target version**, then choose
+**Compare**. The target can be another commit or **Working tree**. The menus
+show abbreviated commit IDs and the comparison shows full commit IDs.
+
+Added and deleted blocks carry text labels. Modified blocks show **Before**
+and **After**. Retained content appears once in reading order. On narrow
+screens the two sides of a modification stack in that order.
+
+The comparison URL retains both selections. Reload it or select **Compare**
+again after saving a file to read the latest worktree bytes. **Show working
+tree** clears the comparison. If the worktree file is removed, restore it and
+retry or select a committed target. With no committed versions, the browser
+shows the worktree and enables comparison after an eligible commit and reload.
+
 ## HTTP v1 contract
 
 Set `PREVIEW_URL` to the full printed URL including its trailing slash. The
@@ -32,10 +49,17 @@ port. All routes accept GET and send `Cache-Control: no-store`.
 
 | Path | Successful response |
 | --- | --- |
-| Empty path, i.e. the printed URL itself | 200, `text/html`. Rendered current worktree Markdown. Reload to read the current on-disk bytes. |
+| Empty path, i.e. the printed URL itself | 200, `text/html`. Rendered current worktree Markdown. Reload to read current on-disk bytes. |
 | `api/v1/versions` | 200, JSON with `path`, `commits` and `worktree`. |
 | `api/v1/compare?base=ID&target=ID` | 200, JSON with `path`, `base`, `target`, `identical` and `blocks`. |
 | `resources/<repository-relative-path>` | 200, current on-disk regular file. Byte ranges may return 206 or 416. |
+
+Browser navigation sends `Accept: text/html` and receives the interactive
+HTML reader at the printed URL. That view uses the optional `base` and
+`target` query parameters. Browser errors stay in the reader so the user
+can adjust their selection. Requests without explicit `text/html` support
+retain the plain HTML and JSON error responses at the printed URL. The
+`api/v1` routes continue to return JSON regardless of the Accept header.
 
 A version is `{"id":"…","kind":"…"}`. A commit has kind `commit` and its
 full Git object ID. The current working tree has ID and kind `worktree`.

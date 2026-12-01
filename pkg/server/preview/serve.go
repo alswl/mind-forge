@@ -35,8 +35,9 @@ func Serve(ctx context.Context, address string, source *core.Source, announce fu
 	host = listener.Addr().String()
 	prefix := "/" + rand.Text() + "/"
 	server := &http.Server{
-		Handler:           api{source: source, host: host, prefix: prefix},
-		ReadHeaderTimeout: 5 * time.Second,
+		Handler: api{source: source, host: host, prefix: prefix},
+		// Expire browser preconnections before the graceful shutdown deadline.
+		ReadHeaderTimeout: 2 * time.Second,
 		IdleTimeout:       30 * time.Second,
 		BaseContext:       func(net.Listener) context.Context { return ctx },
 	}
@@ -48,7 +49,10 @@ func Serve(ctx context.Context, address string, source *core.Source, announce fu
 		deadline, cancel := context.WithTimeout(context.Background(), 5*time.Second)
 		defer cancel()
 		err := server.Shutdown(deadline)
-		if err != nil {
+		if errors.Is(err, context.DeadlineExceeded) {
+			// Requests are read-only and their contexts are already cancelled.
+			err = server.Close()
+		} else if err != nil {
 			err = errors.Join(err, server.Close())
 		}
 		shutdown <- err

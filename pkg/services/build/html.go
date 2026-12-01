@@ -7,6 +7,7 @@ import (
 	"encoding/base64"
 	"fmt"
 	"html"
+	"html/template"
 	"strings"
 
 	"github.com/alswl/mind-forge/pkg/common/markdown"
@@ -69,10 +70,8 @@ func RenderHTML(source, title, template string) (string, error) {
 }
 
 func renderHTML(source, title, template string, options ...goldmark.Option) (string, error) {
-	source = markdownBody(source)
-	md := htmlMarkdown(options...)
-	var output bytes.Buffer
-	if err := md.Convert([]byte(source), &output); err != nil {
+	rendered, err := renderMarkdown(source, options...)
+	if err != nil {
 		return "", err
 	}
 	escapedTitle := html.EscapeString(title)
@@ -82,9 +81,27 @@ func renderHTML(source, title, template string, options ...goldmark.Option) (str
 	}
 	before = strings.ReplaceAll(before, "{{title}}", escapedTitle)
 	after = strings.ReplaceAll(after, "{{title}}", escapedTitle)
-	bodyHTML := cleanHTML(before + output.String() + after)
+	bodyHTML := cleanHTML(before + rendered + after)
+	return htmlDocument(title, bodyHTML, "", "'none'"), nil
+}
+
+func renderMarkdown(source string, options ...goldmark.Option) (string, error) {
+	md := htmlMarkdown(options...)
+	var output bytes.Buffer
+	if err := md.Convert([]byte(markdownBody(source)), &output); err != nil {
+		return "", err
+	}
+	return output.String(), nil
+}
+
+func htmlDocument(title, body, extraStyle, formAction string) string {
 	hash := sha256.Sum256([]byte(htmlRuntime))
-	return fmt.Sprintf("<!doctype html>\n<html lang=\"en\"><head><meta charset=\"utf-8\"><meta name=\"viewport\" content=\"width=device-width, initial-scale=1\"><meta http-equiv=\"Content-Security-Policy\" content=\"default-src 'none'; script-src 'sha256-%s' https://cdn.jsdelivr.net/npm/mermaid@11.12.0/; style-src 'unsafe-inline'; img-src 'self' https: http:; font-src 'self'; connect-src 'none'; object-src 'none'; base-uri 'none'; form-action 'none'\"><title>%s</title><style>%s</style></head><body>%s<script type=\"module\">%s</script></body></html>\n", base64.StdEncoding.EncodeToString(hash[:]), escapedTitle, htmlStyle, bodyHTML, htmlRuntime), nil
+	return fmt.Sprintf("<!doctype html>\n<html lang=\"en\"><head><meta charset=\"utf-8\"><meta name=\"viewport\" content=\"width=device-width, initial-scale=1\"><meta http-equiv=\"Content-Security-Policy\" content=\"default-src 'none'; script-src 'sha256-%s' https://cdn.jsdelivr.net/npm/mermaid@11.12.0/; style-src 'unsafe-inline'; img-src 'self' https: http:; font-src 'self'; connect-src 'none'; object-src 'none'; base-uri 'none'; form-action %s\"><title>%s</title><style>%s</style></head><body>%s<script type=\"module\">%s</script></body></html>\n", base64.StdEncoding.EncodeToString(hash[:]), formAction, html.EscapeString(title), htmlStyle+extraStyle, body, htmlRuntime)
+}
+
+// RenderBrowserDocument wraps a trusted UI template in the existing reader.
+func RenderBrowserDocument(title string, body template.HTML, style template.CSS) string {
+	return htmlDocument(title, string(body), string(style), "'self'")
 }
 
 func markdownBody(source string) string {
@@ -147,6 +164,17 @@ func RenderPreviewHTML(source, title string, rewrite func(string) string) (strin
 	return renderHTML(source, title, DefaultHTMLTemplate, goldmark.WithParserOptions(
 		parser.WithASTTransformers(util.Prioritized(htmlReferenceTransformer(rewrite), 100)),
 	))
+}
+
+// RenderPreviewBody returns Markdown filtered by the static renderer's policy.
+func RenderPreviewBody(source string, rewrite func(string) string) (template.HTML, error) {
+	raw, err := renderMarkdown(source, goldmark.WithParserOptions(
+		parser.WithASTTransformers(util.Prioritized(htmlReferenceTransformer(rewrite), 100)),
+	))
+	if err != nil {
+		return "", err
+	}
+	return template.HTML(cleanHTML(raw)), nil
 }
 
 type safeHTMLRenderer struct{}

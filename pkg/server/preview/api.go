@@ -37,6 +37,11 @@ func (api api) ServeHTTP(w http.ResponseWriter, r *http.Request) {
 	endpoint := strings.TrimPrefix(r.URL.Path, api.prefix)
 	switch endpoint {
 	case "":
+		w.Header().Set("Vary", "Accept")
+		if acceptsHTML(r.Header.Get("Accept")) {
+			api.browser(w, r, resourcePrefix)
+			return
+		}
 		body, err := api.source.Render(r.Context(), resourcePrefix)
 		if err != nil {
 			sourceFailure(w, err)
@@ -101,17 +106,22 @@ func (api api) resource(w http.ResponseWriter, r *http.Request, name string) {
 }
 
 func sourceFailure(w http.ResponseWriter, err error) {
+	status, code := sourceProblem(err)
+	fail(w, status, code, err.Error())
+}
+
+func sourceProblem(err error) (int, string) {
 	switch {
 	case errors.Is(err, core.ErrInvalidVersion):
-		fail(w, 400, "invalid_version", err.Error())
+		return 400, "invalid_version"
 	case errors.Is(err, core.ErrMissingSource):
-		fail(w, 404, "source_missing", err.Error())
+		return 404, "source_missing"
 	case errors.Is(err, core.ErrUnreadable):
-		fail(w, 422, "source_unreadable", err.Error())
+		return 422, "source_unreadable"
 	case errors.Is(err, core.ErrTooComplex):
-		fail(w, 422, "comparison_too_complex", err.Error())
+		return 422, "comparison_too_complex"
 	default:
-		fail(w, 500, "preview_failed", err.Error())
+		return 500, "preview_failed"
 	}
 }
 
