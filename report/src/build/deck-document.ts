@@ -1,8 +1,13 @@
+import { createHash } from "node:crypto";
+import chrome from "../browser/deck.css.txt?raw";
+import navigation from "../browser/deck.js.txt?raw";
 import { parse, parseFragment, serialize, type DefaultTreeAdapterMap } from "parse5";
 import { deckImages, renderDeck, type DeckPage } from "./deck";
 import { checkCSS, checkMarkup } from "./offline";
 
-const policy = "default-src 'none'; script-src 'none'; style-src 'unsafe-inline'; img-src data:; font-src 'none'; base-uri 'none'; form-action 'none'";
+const scriptHash = (script: string) => createHash("sha256").update(script).digest("base64");
+const navigationHash = scriptHash(navigation);
+const policy = `default-src 'none'; script-src 'sha256-${navigationHash}'; style-src 'unsafe-inline'; img-src data:; font-src 'none'; base-uri 'none'; form-action 'none'`;
 const viewport = "width=device-width, initial-scale=1";
 
 type Element = DefaultTreeAdapterMap["element"];
@@ -41,20 +46,33 @@ export function validateDeckDocument(document: string, title: string, css: strin
     text(match(head.childNodes[4], "style", {})) !== css) {
     throw new Error("invalid deck document title or stylesheet");
   }
-  const content = serialize(body);
+  const script = match(body.childNodes.at(-1), "script", {});
+  if (scriptHash(text(script)) !== navigationHash) throw new Error("invalid deck navigation script");
+  const actual = body.childNodes.slice(0, -1);
+  const expected = parseFragment(fragment);
+  const content = serialize({ ...expected, childNodes: actual });
   if (content !== serialize(parseFragment(fragment))) throw new Error("invalid deck document body or script policy");
   checkCSS(css, "deck document stylesheet", false, images);
-  checkMarkup(content, images);
+  checkMarkup(serialize(match(actual[1], "main", {})), images);
 }
 
 export function renderDeckDocument(pages: DeckPage[], title: string) {
   const fragments = renderDeck(pages);
-  const css = fragments.map(page => page.css).filter(Boolean).join("\n");
-  const body = fragments.map(page => page.html).join("");
-  const safeTitle = title.replaceAll("&", "&amp;").replaceAll("<", "&lt;").replaceAll("\r", "&#13;");
+  const authorCSS = fragments.map(page => page.css).filter(Boolean).join("\n");
+  const css = `${chrome}\n@layer mf-content {${authorCSS}}`;
+  const links = pages.map(page => `<li><a href="#${page.id}">${escapeText(page.title ?? page.id)}</a></li>`).join("");
+  const nav = `<nav aria-label="Slide contents"><ol>${links}</ol><div data-controls hidden>` +
+    `<button type="button" data-previous>Previous</button><span data-position aria-live="polite"></span>` +
+    `<button type="button" data-next>Next</button></div><p data-missing tabindex="-1" hidden>Page not found.</p></nav>`;
+  const body = `${nav}<main>${fragments.map(page => page.html).join("")}</main>`;
+  const safeTitle = escapeText(title);
   const html = `<!doctype html><html lang="en"><head><meta charset="utf-8"><meta name="viewport" content="${viewport}">` +
     `<meta http-equiv="Content-Security-Policy" content="${policy}"><title>${safeTitle}</title><style>${css}</style></head>` +
-    `<body>${body}</body></html>`;
+    `<body>${body}<script>${navigation}</script></body></html>`;
   validateDeckDocument(html, title, css, body, deckImages(pages));
   return html;
+}
+
+function escapeText(content: string) {
+  return content.replaceAll("&", "&amp;").replaceAll("<", "&lt;").replaceAll("\r", "&#13;");
 }

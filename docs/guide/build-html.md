@@ -156,3 +156,18 @@ destination must be an `.html` file under that project's `build/decks/`.
 Relative destinations are interpreted from the working directory. A single-page
 build still validates all page declarations. A failed build preserves any
 previous destination file.
+
+Open the exported file and choose a page from the contents list. Left and
+Right move between pages, and Home and End jump to the first or last page.
+Browser Back and Forward restore the page from the address bar. Share or
+bookmark a direct page link such as `annual.html#overview`. When a page ID
+cannot be found, the contents list lets you select an available page.
+
+The single-page file uses the same page content and styles. Its direct link
+uses the same ID. With JavaScript disabled, the pages remain readable in
+order and the contents links jump to their headings.
+
+Print from the browser with headers and footers disabled. The export requests
+landscape paper and starts each logical slide on a new sheet. A long slide
+continues on additional sheets. The contents and navigation controls are
+omitted from print, and a single-page export prints only its selected slide.

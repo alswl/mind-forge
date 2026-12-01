@@ -676,7 +676,7 @@
             "# In a project containing the managed Output annual::slides."
           ],
           "command": "mf deck build annual::slides --out build/decks/annual.html",
-          "effect": "Export the full slide deck."
+          "effect": "Open annual.html offline and use the contents list or arrow keys to change pages."
         }
       ]
     },
@@ -735,7 +735,7 @@
             "# In a project containing the managed Output annual::slides."
           ],
           "command": "mf deck build annual::slides --out build/decks/trend.html --page trend",
-          "effect": "Export the trend page to a complete offline HTML file."
+          "effect": "Open trend.html#trend offline or print the selected slide."
         }
       ]
     },

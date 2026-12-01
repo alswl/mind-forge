@@ -3090,7 +3090,7 @@ Examples (use a disposable directory for setup):
     # In a project containing the managed Output annual::slides.
   Command:
     mf deck build annual::slides --out build/decks/annual.html
-  Effect: Export the full slide deck.
+  Effect: Open annual.html offline and use the contents list or arrow keys to change pages.
 ```
 
 
@@ -3115,7 +3115,7 @@ Examples (use a disposable directory for setup):
     # In a project containing the managed Output annual::slides.
   Command:
     mf deck build annual::slides --out build/decks/trend.html --page trend
-  Effect: Export the trend page to a complete offline HTML file.
+  Effect: Open trend.html#trend offline or print the selected slide.
 ```
 
 

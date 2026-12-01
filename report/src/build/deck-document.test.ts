@@ -1,3 +1,4 @@
+import { createHash } from "node:crypto";
 import { describe, expect, it } from "vitest";
 import { deckResources, renderDeck } from "./deck";
 import { renderDeckDocument, validateDeckDocument } from "./deck-document";
@@ -13,15 +14,24 @@ describe("deck document", () => {
     expect(whole).toContain(trend.html);
     expect(trend.html).toContain('id="trend" data-mf-page="trend"');
     expect(trend.html).toContain("Two &lt; One &amp; More");
-    expect(single).toContain("script-src 'none'");
+    const script = single.match(/<script>([\s\S]*?)<\/script>/)![1];
+    const hash = createHash("sha256").update(script).digest("base64");
+    const css = single.match(/<style>([\s\S]*?)<\/style>/)![1];
+    const expectedBody = single.split("<body>")[1].split("<script>")[0];
+    expect(single).toContain(`script-src 'sha256-${hash}'`);
+    expect(single).toContain('<a href="#trend">Two &lt; One &amp; More</a>');
+    expect(single).toContain("break-before: page !important");
+    expect(() => validateDeckDocument(single, "Deck", css, expectedBody, new Set())).not.toThrow();
     for (const changed of [
       single.replace("</head>", "<script>0</script></head>"),
       single.replace("</head>", '<meta http-equiv="Content-Security-Policy" content="default-src *"></head>'),
-      single.replace("script-src 'none'", "script-src *"),
+      single.replace(`script-src 'sha256-${hash}'`, "script-src *"),
+      single.replace(script, script + "\n/* tampered */"),
+      single.replaceAll(hash, createHash("sha256").update(script + " ").digest("base64")).replace(script, script + " "),
       single.replace("</body>", "<script>0</script></body>"),
       single.replace("</body>", '<img src="https://example.invalid/x"></body>'),
     ]) {
-      expect(() => validateDeckDocument(changed, "Deck", "", trend.html, new Set())).toThrow("invalid deck document");
+      expect(() => validateDeckDocument(changed, "Deck", css, expectedBody, new Set())).toThrow(/invalid deck (document|navigation)/);
     }
   });
 

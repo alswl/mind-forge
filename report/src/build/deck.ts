@@ -271,7 +271,7 @@ function renderPage(page: DeckPage, images: ReadonlySet<string>) {
     checkCSS(stylesheet, "page stylesheet", false, images);
     return stylesheet;
   })).join("\n");
-  const title = page.title === undefined ? "" : `<h2>${escape(page.title).replaceAll("\r", "&#13;")}</h2>`;
+  const title = `<h2 tabindex="-1">${escape(page.title ?? page.id).replaceAll("\r", "&#13;")}</h2>`;
   return { id: page.id, html: `<section id="${page.id}" data-mf-page="${page.id}">${title}${html}</section>`, css };
 }
 
