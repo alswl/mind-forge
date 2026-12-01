@@ -152,7 +152,7 @@ func scanArticleDocs(ctx context.Context, project string, config *model.MindConf
 	seen := map[string]bool{}
 	unique := []model.ScannedArticle{}
 	for _, item := range scanned {
-		path := model.ArticleIndexKey(scannedArticlePath(item, layout.Articles))
+		path := model.NormalizeArticlePath(scannedArticlePath(item, layout.Articles))
 		if !seen[path] {
 			seen[path] = true
 			unique = append(unique, item)
@@ -256,7 +256,7 @@ func discoverArticles(ctx context.Context, project string, config *model.MindCon
 	existing := map[string]model.Article{}
 	if document.Value.Articles != nil {
 		for _, article := range *document.Value.Articles {
-			key := model.ArticleIndexKey(article.Path)
+			key := model.NormalizeArticlePath(article.Path)
 			if _, exists := existing[key]; !exists {
 				existing[key] = article
 			}
@@ -280,7 +280,7 @@ func discoverArticles(ctx context.Context, project string, config *model.MindCon
 		if _, err := os.Stat(filepath.Join(project, path)); err != nil {
 			warnings = append(warnings, "declared article identity '"+path+"' has no content on disk (configured as '"+id+"')")
 		}
-		key := model.ArticleIndexKey(path)
+		key := model.NormalizeArticlePath(path)
 		if _, ok := merged[key]; ok {
 			continue
 		}
@@ -301,7 +301,7 @@ func discoverArticles(ctx context.Context, project string, config *model.MindCon
 	}
 	for _, item := range scanned {
 		path := scannedArticlePath(item, layout.Articles)
-		key := model.ArticleIndexKey(path)
+		key := model.NormalizeArticlePath(path)
 		if _, ok := merged[key]; ok {
 			continue
 		}
@@ -318,7 +318,7 @@ func discoverArticles(ctx context.Context, project string, config *model.MindCon
 	}
 	for _, article := range templates {
 		path := article.Path
-		key := model.ArticleIndexKey(path)
+		key := model.NormalizeArticlePath(path)
 		if _, ok := merged[key]; ok {
 			continue
 		}

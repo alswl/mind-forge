@@ -41,15 +41,23 @@ or removed. An empty array means the index bytes stay the same.
 
 When the article registry changes, the command can reserialize the entire
 `articles` section. A legacy list can become a mapping and timestamp quotes
-can change even for a retained article. Unrelated blocks such as a separate
-`sources` section keep their original bytes. Prompt and Thinking projections
-can also be rewritten as their Markdown changes.
+can change even for a retained article. Independent YAML blocks such as
+`sources` keep their original bytes during a section update. If the writer
+must re-emit a flow-style mapping or expand an alias that depends on an
+updated section, `rewritten_sections` also lists the affected keys. Prompt
+and Thinking projections can be rewritten as their Markdown changes.
 
 In apply JSON, both `identity` and `path` for an added article contain its
 registered project-relative path, for example `docs/first-note.md`. Preview
-keeps the existing scan-entry shape. Its `kept_count` counts retained
-registrations, while apply counts the resulting registry. `scanned_count`
-counts distinct scanned registrations in either mode.
+keeps the existing scan-entry shape and includes `article_path` for additions
+found only through declarations or generated templates. Its `kept_count`
+counts retained registrations, while apply counts the resulting registry.
+`scanned_count` counts distinct paths found by the article scanner in either mode.
+
+The file `docs/report.md` and directory `docs/report/` are distinct articles
+that share a YAML mapping key. Both can appear in read-only listing and
+showing. Indexing reports a conflict before writing when the proposed registry
+contains both paths.
 
 ## Article status
 

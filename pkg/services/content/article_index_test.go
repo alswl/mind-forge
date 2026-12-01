@@ -203,3 +203,115 @@ func TestArticleIndexDeduplicatesEquivalentPaths(t *testing.T) {
 		})
 	}
 }
+
+func TestArticleIndexKeepsPhysicalShapesDistinct(t *testing.T) {
+	root := canonicalPath(t.TempDir())
+	putContent(t, root, "mind.yaml", "schema: '1'\nbuild:\n  articles:\n    report:\n      article_dir: ./docs//report/\n")
+	original := "schema: '1'\narticles:\n  docs/report:\n    title: Retained File\n    article_path: docs/report.md\n"
+	putContent(t, root, "mind-index.yaml", original)
+	putContent(t, root, "docs/report.md", "file")
+	putContent(t, root, "docs/report/01-opening.md", "directory")
+	putContent(t, root, "prompts/report.md", "---\narticle: docs/report.md\n---\n")
+
+	config, err := ConfigFor(root)
+	require.NoError(t, err)
+	scanned, err := ScanArticleDocs(root, config)
+	require.NoError(t, err)
+	assert.Len(t, scanned, 2)
+	items, _, err := ListArticleItems(root)
+	require.NoError(t, err)
+	assert.Len(t, items, 2)
+	shown, _, err := ShowArticle(root, "docs/report.md")
+	assert.NoError(t, err)
+	assert.Equal(t, "Retained File", shown.Article.Title)
+	shown, _, err = ShowArticle(root, "docs/report")
+	assert.NoError(t, err)
+	assert.Equal(t, "blocked", ArticleContentKind(root, shown.Article.Path))
+
+	for _, dryRun := range []bool{true, false} {
+		_, _, err := IndexArticles(root, dryRun, time.Time{})
+		assert.ErrorContains(t, err, "article index key")
+		assert.ErrorContains(t, err, "docs/report.md")
+		assert.ErrorContains(t, err, "docs/report")
+		raw, err := os.ReadFile(filepath.Join(root, "mind-index.yaml"))
+		require.NoError(t, err)
+		assert.Equal(t, original, string(raw))
+	}
+}
+
+func TestArticleIndexReplacesStalePhysicalShape(t *testing.T) {
+	for _, variant := range []struct{ old, new, content string }{
+		{old: "docs/report.md", new: "docs/report", content: "docs/report/01-opening.md"},
+		{old: "docs/report/", new: "docs/report.md", content: "docs/report.md"},
+	} {
+		t.Run(variant.new, func(t *testing.T) {
+			root := canonicalPath(t.TempDir())
+			putContent(t, root, "mind.yaml", "schema: '1'\n")
+			original := "schema: '1'\narticles:\n  docs/report:\n    title: Stale Title\n    article_path: " + variant.old + "\n    status: published\n"
+			putContent(t, root, "mind-index.yaml", original)
+			putContent(t, root, variant.content, "new shape")
+			indexPath := filepath.Join(root, "mind-index.yaml")
+
+			preview, _, err := IndexArticles(root, true, time.Time{})
+			require.NoError(t, err)
+			assert.Len(t, preview.Details["added"], 1)
+			assert.Len(t, preview.Details["removed"], 1)
+			assert.Equal(t, 0, preview.Details["kept_count"])
+			raw, err := os.ReadFile(indexPath)
+			require.NoError(t, err)
+			assert.Equal(t, original, string(raw))
+
+			applied, _, err := IndexArticles(root, false, time.Time{})
+			require.NoError(t, err)
+			assert.Equal(t, []map[string]any{{"identity": variant.new, "path": variant.new}}, applied.Details["added"])
+			assert.Equal(t, []map[string]any{{"identity": variant.old, "path": variant.old}}, applied.Details["removed"])
+			index, err := store.ReadIndex(indexPath, false)
+			require.NoError(t, err)
+			require.Len(t, *index.Value.Articles, 1)
+			article := (*index.Value.Articles)[0]
+			assert.Equal(t, variant.new, article.Path)
+			assert.Equal(t, "report", article.Title)
+			assert.Equal(t, model.ArticleStatusDraft, article.Status)
+		})
+	}
+}
+
+func TestArticleIndexReportsSupplementalAdditions(t *testing.T) {
+	root := canonicalPath(t.TempDir())
+	putContent(t, root, "mind.yaml", "schema: '1'\nbuild:\n  articles:\n    ghost: {}\ntemplates:\n  daily:\n    pattern: reports/{date:YYYY-MM-DD}.md\n    mode: generated\n")
+	original := "schema: '1'\n"
+	putContent(t, root, "mind-index.yaml", original)
+	putContent(t, root, "docs/first-note.md", "scanned")
+	putContent(t, root, "reports/2026-02-03.md", "generated")
+
+	preview, warnings, err := IndexArticles(root, true, time.Time{})
+	require.NoError(t, err)
+	assert.Len(t, warnings, 1)
+	assert.Equal(t, 1, preview.Details["scanned_count"])
+	added := preview.Details["added"].([]model.ScannedArticle)
+	if assert.Len(t, added, 3) {
+		assert.Equal(t, "first-note", added[0].Filename)
+		assert.Nil(t, added[0].ArticlePath)
+		require.NotNil(t, added[1].ArticlePath)
+		require.NotNil(t, added[2].ArticlePath)
+		assert.Equal(t, "docs/ghost.md", *added[1].ArticlePath)
+		assert.Equal(t, "reports/2026-02-03.md", *added[2].ArticlePath)
+	}
+	raw, err := os.ReadFile(filepath.Join(root, "mind-index.yaml"))
+	require.NoError(t, err)
+	assert.Equal(t, original, string(raw))
+
+	applied, _, err := IndexArticles(root, false, time.Time{})
+	require.NoError(t, err)
+	assert.Equal(t, 3, applied.Details["kept_count"])
+	assert.Equal(t, 1, applied.Details["scanned_count"])
+	assert.Equal(t, []map[string]any{
+		{"identity": "docs/first-note.md", "path": "docs/first-note.md"},
+		{"identity": "docs/ghost.md", "path": "docs/ghost.md"},
+		{"identity": "reports/2026-02-03.md", "path": "reports/2026-02-03.md"},
+	}, applied.Details["added"])
+	repeat, _, err := IndexArticles(root, true, time.Time{})
+	require.NoError(t, err)
+	assert.Empty(t, repeat.Details["added"])
+	assert.Empty(t, repeat.Details["rewritten_sections"])
+}

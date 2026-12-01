@@ -306,6 +306,11 @@ func renderIndexSection(name string, value any) ([]byte, error) {
 			return nil, nil
 		}
 	}
+	if name == "articles" {
+		if err := ValidateArticleIndexPaths(*value.(*[]model.Article)); err != nil {
+			return nil, err
+		}
+	}
 	var node yaml.Node
 	if err := node.Encode(value); err != nil {
 		return nil, err
@@ -355,6 +360,22 @@ func renderIndexSection(name string, value any) ([]byte, error) {
 		return nil, err
 	}
 	return buffer.Bytes(), nil
+}
+
+// ValidateArticleIndexPaths checks that the mapping can represent each distinct article path.
+func ValidateArticleIndexPaths(articles []model.Article) error {
+	paths := make(map[string]string, len(articles))
+	for _, article := range articles {
+		key := model.ArticleIndexKey(article.Path)
+		if previous, exists := paths[key]; exists && model.NormalizeArticlePath(previous) != model.NormalizeArticlePath(article.Path) {
+			return &output.Error{
+				Kind:    "content_conflict",
+				Message: fmt.Sprintf("article index key %q is shared by %q and %q", key, previous, article.Path),
+			}
+		}
+		paths[key] = article.Path
+	}
+	return nil
 }
 
 func projectionKey(path string) string {

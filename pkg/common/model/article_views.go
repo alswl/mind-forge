@@ -5,12 +5,17 @@ import (
 	"strings"
 )
 
-// ArticleIndexKey is the registry key for a project-relative article path.
-func ArticleIndexKey(relative string) string {
+// NormalizeArticlePath compares project-relative paths without changing their shape.
+func NormalizeArticlePath(relative string) string {
 	if relative == "" {
 		return ""
 	}
-	return strings.TrimSuffix(path.Clean(relative), ".md")
+	return path.Clean(relative)
+}
+
+// ArticleIndexKey is the YAML mapping key for a project-relative article path.
+func ArticleIndexKey(relative string) string {
+	return strings.TrimSuffix(NormalizeArticlePath(relative), ".md")
 }
 
 type ScannedArticle struct {

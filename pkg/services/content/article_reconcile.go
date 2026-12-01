@@ -20,26 +20,23 @@ func ArticleDiff(index model.Index, scanned []model.ScannedArticle, docs string)
 
 func reconcileArticleEntries(index model.Index, scanned []model.ScannedArticle, docs string, supplemental []model.Article) ([]model.Article, model.ArticleDiff) {
 	diff := model.ArticleDiff{Added: model.JSONArray[model.ScannedArticle]{}, Removed: model.JSONArray[model.Article]{}}
-	paths, names := map[string]bool{}, map[string]bool{}
+	paths := map[string]bool{}
 	for _, entry := range scanned {
-		paths[model.ArticleIndexKey(scannedArticlePath(entry, docs))] = true
-		names[entry.Filename] = true
+		paths[model.NormalizeArticlePath(scannedArticlePath(entry, docs))] = true
 	}
 	for _, article := range supplemental {
-		paths[model.ArticleIndexKey(article.Path)] = true
+		paths[model.NormalizeArticlePath(article.Path)] = true
 	}
 	retained := []model.Article{}
 	indexed := map[string]bool{}
 	if index.Articles != nil {
 		for _, article := range *index.Articles {
-			key := model.ArticleIndexKey(article.Path)
+			key := model.NormalizeArticlePath(article.Path)
 			if indexed[key] {
 				continue
 			}
 			indexed[key] = true
-			rest, inDocs := strings.CutPrefix(article.Path, docs+"/")
-			stem, md := strings.CutSuffix(rest, ".md")
-			if paths[key] || inDocs && md && names[stem] {
+			if paths[key] {
 				retained = append(retained, article)
 			} else {
 				diff.Removed = append(diff.Removed, article)
@@ -47,7 +44,7 @@ func reconcileArticleEntries(index model.Index, scanned []model.ScannedArticle, 
 		}
 	}
 	for _, entry := range scanned {
-		key := model.ArticleIndexKey(scannedArticlePath(entry, docs))
+		key := model.NormalizeArticlePath(scannedArticlePath(entry, docs))
 		if !indexed[key] {
 			diff.Added = append(diff.Added, entry)
 			indexed[key] = true
@@ -132,21 +129,26 @@ func IndexArticles(project string, dryRun bool, now time.Time) (output.VerbResul
 	kept := len(articles)
 	covered := make(map[string]bool, kept+len(diff.Added))
 	for _, article := range articles {
-		covered[model.ArticleIndexKey(article.Path)] = true
+		covered[model.NormalizeArticlePath(article.Path)] = true
 	}
 	addedJSON := make([]map[string]any, 0, len(diff.Added))
 	for _, item := range diff.Added {
 		target := scannedArticlePath(item, layout.Articles)
 		articles = append(articles, freshArticle(project, target, item.Title, timestamp))
-		covered[model.ArticleIndexKey(target)] = true
+		covered[model.NormalizeArticlePath(target)] = true
 		addedJSON = append(addedJSON, articleIndexEntry(target))
 	}
 	for _, article := range supplemental {
-		key := model.ArticleIndexKey(article.Path)
+		key := model.NormalizeArticlePath(article.Path)
 		if !covered[key] {
 			articles = append(articles, article)
 			covered[key] = true
+			addedJSON = append(addedJSON, articleIndexEntry(article.Path))
+			diff.Added = append(diff.Added, supplementalArticleView(article))
 		}
+	}
+	if err := store.ValidateArticleIndexPaths(articles); err != nil {
+		return result, warnings, err
 	}
 	updated := document.Value
 	if updated.Articles == nil || len(*updated.Articles) != kept || len(articles) != kept {
@@ -200,6 +202,13 @@ func IndexArticles(project string, dryRun bool, now time.Time) (output.VerbResul
 	}
 	result.Details = details
 	return result, warnings, nil
+}
+
+func supplementalArticleView(article model.Article) model.ScannedArticle {
+	target := article.Path
+	return model.ScannedArticle{
+		Title: article.Title, Filename: strings.TrimSuffix(path.Base(target), ".md"), ArticlePath: &target,
+	}
 }
 
 func articleIndexEntry(path string) map[string]any {
