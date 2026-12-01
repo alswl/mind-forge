@@ -6,8 +6,10 @@ retain their own APIs, embedded assets and colocated component tests.
 
 | Directory | Responsibility | Allowed project dependencies |
 | --- | --- | --- |
-| `cmd/mf`, `cmd/mf-report` | Command construction, flags/arguments, confirmation and presentation | services, config, common, report server, private output/version and report CLI adapter |
+| `cmd/mf`, `cmd/mf-report` | Command construction, flags/arguments, confirmation and presentation | services, config, common, report and preview servers, private output/version and report CLI adapter |
 | `pkg/server/report` | Huma operations, HTTP validation, listener and shutdown | report service |
+| `pkg/server/preview` | Local preview HTTP routes, listener and shutdown | preview service |
+| `pkg/dal/preview` | Read-only Git object queries and confined local file access | common |
 | `internal/reportcli` | Shared report command selection and presentation helpers | report service and server, private output |
 | `pkg/services` | Use cases, selection, business orchestration and transaction boundaries | other services, managers, dal, common, config |
 | `pkg/managers/lifecycle` | Entity inventory, conversion plans, journal state and recoverable transaction algorithms | managers, dal, common |

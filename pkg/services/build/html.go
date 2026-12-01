@@ -14,7 +14,9 @@ import (
 	"github.com/yuin/goldmark"
 	"github.com/yuin/goldmark/ast"
 	"github.com/yuin/goldmark/extension"
+	"github.com/yuin/goldmark/parser"
 	"github.com/yuin/goldmark/renderer"
+	"github.com/yuin/goldmark/text"
 	"github.com/yuin/goldmark/util"
 	nethtml "golang.org/x/net/html"
 )
@@ -67,15 +69,8 @@ func RenderHTML(source, title, template string) (string, error) {
 }
 
 func renderHTML(source, title, template string, options ...goldmark.Option) (string, error) {
-	_, body, eol, ok := markdown.InitialFrontMatter(source)
-	if ok {
-		source = strings.TrimPrefix(body, eol)
-	}
-	defaults := []goldmark.Option{
-		goldmark.WithExtensions(extension.Table, extension.Strikethrough),
-		goldmark.WithRendererOptions(renderer.WithNodeRenderers(util.Prioritized(safeHTMLRenderer{}, 100))),
-	}
-	md := goldmark.New(append(defaults, options...)...)
+	source = markdownBody(source)
+	md := htmlMarkdown(options...)
 	var output bytes.Buffer
 	if err := md.Convert([]byte(source), &output); err != nil {
 		return "", err
@@ -90,6 +85,68 @@ func renderHTML(source, title, template string, options ...goldmark.Option) (str
 	bodyHTML := cleanHTML(before + output.String() + after)
 	hash := sha256.Sum256([]byte(htmlRuntime))
 	return fmt.Sprintf("<!doctype html>\n<html lang=\"en\"><head><meta charset=\"utf-8\"><meta name=\"viewport\" content=\"width=device-width, initial-scale=1\"><meta http-equiv=\"Content-Security-Policy\" content=\"default-src 'none'; script-src 'sha256-%s' https://cdn.jsdelivr.net/npm/mermaid@11.12.0/; style-src 'unsafe-inline'; img-src 'self' https: http:; font-src 'self'; connect-src 'none'; object-src 'none'; base-uri 'none'; form-action 'none'\"><title>%s</title><style>%s</style></head><body>%s<script type=\"module\">%s</script></body></html>\n", base64.StdEncoding.EncodeToString(hash[:]), escapedTitle, htmlStyle, bodyHTML, htmlRuntime), nil
+}
+
+func markdownBody(source string) string {
+	_, body, eol, ok := markdown.InitialFrontMatter(source)
+	if ok {
+		return strings.TrimPrefix(body, eol)
+	}
+	return source
+}
+
+func htmlMarkdown(options ...goldmark.Option) goldmark.Markdown {
+	defaults := []goldmark.Option{
+		goldmark.WithExtensions(extension.Table, extension.Strikethrough),
+		goldmark.WithRendererOptions(renderer.WithNodeRenderers(util.Prioritized(safeHTMLRenderer{}, 100))),
+	}
+	return goldmark.New(append(defaults, options...)...)
+}
+
+// RenderHTMLBlocks parses the full snapshot so reference definitions and block
+// nesting have the same meaning as in the static build.
+func RenderHTMLBlocks(source string, rewrite func(string) string) ([]string, error) {
+	raw := []byte(markdownBody(source))
+	md := htmlMarkdown()
+	doc := md.Parser().Parse(text.NewReader(raw))
+	rewriteHTMLReferences(doc, rewrite)
+	blocks := make([]string, 0, doc.ChildCount())
+	for node := doc.FirstChild(); node != nil; node = node.NextSibling() {
+		var output bytes.Buffer
+		if err := md.Renderer().Render(&output, raw, node); err != nil {
+			return nil, err
+		}
+		if rendered := cleanHTML(output.String()); strings.TrimSpace(rendered) != "" {
+			blocks = append(blocks, rendered)
+		}
+	}
+	return blocks, nil
+}
+
+type htmlReferenceTransformer func(string) string
+
+func (rewrite htmlReferenceTransformer) Transform(doc *ast.Document, _ text.Reader, _ parser.Context) {
+	rewriteHTMLReferences(doc, rewrite)
+}
+
+func rewriteHTMLReferences(doc ast.Node, rewrite func(string) string) {
+	_ = ast.Walk(doc, func(node ast.Node, entering bool) (ast.WalkStatus, error) {
+		if entering {
+			switch node := node.(type) {
+			case *ast.Link:
+				node.Destination = []byte(rewrite(string(node.Destination)))
+			case *ast.Image:
+				node.Destination = []byte(rewrite(string(node.Destination)))
+			}
+		}
+		return ast.WalkContinue, nil
+	})
+}
+
+func RenderPreviewHTML(source, title string, rewrite func(string) string) (string, error) {
+	return renderHTML(source, title, DefaultHTMLTemplate, goldmark.WithParserOptions(
+		parser.WithASTTransformers(util.Prioritized(htmlReferenceTransformer(rewrite), 100)),
+	))
 }
 
 type safeHTMLRenderer struct{}
