@@ -1,5 +1,88 @@
 $schema: http://json-schema.org/draft-07/schema#
 definitions:
+  ArticleImageOwner:
+    type: object
+    additionalProperties: false
+    properties:
+      metadata:
+        "$ref": "#/definitions/ArticleImageMetadata"
+      renders:
+        type: array
+        minItems: 1
+        items:
+          "$ref": "#/definitions/ArticleImageRule"
+    required:
+    - renders
+  ArticleImageMetadata:
+    type: object
+    additionalProperties: false
+    properties:
+      copyright:
+        type: string
+        minLength: 1
+      tags:
+        type: array
+        items:
+          type: string
+          minLength: 1
+        uniqueItems: true
+      watermark:
+        type: string
+        minLength: 1
+  ArticleImageRenderer:
+    type: object
+    additionalProperties: false
+    properties:
+      executable:
+        type: string
+        pattern: "^(\\./|/).+"
+      args:
+        type: array
+        items:
+          type: string
+    required:
+    - executable
+  ArticleImageRule:
+    type: object
+    additionalProperties: false
+    properties:
+      id:
+        type: string
+        pattern: "^[a-z][a-z0-9_-]*$"
+      select:
+        type: array
+        minItems: 1
+        uniqueItems: true
+        items:
+          enum:
+          - banner.text
+          - banner.level
+          - copyright
+          - tags
+          - watermark
+          type: string
+      sources:
+        type: array
+        items:
+          type: string
+        uniqueItems: true
+      target:
+        type: string
+        pattern: "\\.png$"
+      renderer:
+        "$ref": "#/definitions/ArticleImageRenderer"
+      failure:
+        type: string
+        enum:
+        - required
+        - optional
+        default: required
+    required:
+    - id
+    - select
+    - sources
+    - target
+    - renderer
   ArticleBuildConfig:
     description: Per-article build settings.
     properties:
@@ -62,6 +145,12 @@ definitions:
   BuildConfig:
     description: Build configuration for the project.
     properties:
+      article_images:
+        type: object
+        propertyNames:
+          pattern: "^(article|output):.+"
+        additionalProperties:
+          "$ref": "#/definitions/ArticleImageOwner"
       articles:
         additionalProperties:
           $ref: '#/definitions/ArticleBuildConfig'

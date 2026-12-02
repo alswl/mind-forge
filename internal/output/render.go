@@ -40,11 +40,18 @@ func RenderError(writer io.Writer, format string, failure *Error) error {
 
 func RenderNamedError(writer io.Writer, format, command string, failure *Error) error {
 	if format == "json" {
-		_, err := writer.Write(failure.NamedJSON(command))
+		rendered := *failure
+		rendered.ImageRenders = ImageResultsForOutput(failure.ImageRenders)
+		_, err := writer.Write(rendered.NamedJSON(command))
 		return err
 	}
 	var text strings.Builder
 	fmt.Fprintf(&text, "error: %s\n", failure.Message)
+	for _, result := range failure.ImageRenders {
+		for _, line := range ImageResultLines(result) {
+			fmt.Fprintln(&text, line)
+		}
+	}
 	if failure.Hint != nil {
 		fmt.Fprintf(&text, "\nHint: %s\n", *failure.Hint)
 	}
