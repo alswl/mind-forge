@@ -1,6 +1,7 @@
 package build
 
 import (
+	"maps"
 	"os"
 	"path/filepath"
 	"strings"
@@ -16,9 +17,10 @@ import (
 )
 
 type Artifact struct {
-	Size     int64
-	Revision string
-	Digest   string
+	Size         int64
+	Revision     string
+	Digest       string
+	ImageRenders []ImageResult
 }
 
 func (p *Prepared) Execute(repo string, runner PipelineRunner) (int64, []string, error) {
@@ -27,13 +29,34 @@ func (p *Prepared) Execute(repo string, runner PipelineRunner) (int64, []string,
 }
 
 func (p *Prepared) ExecuteArtifact(repo string, runner PipelineRunner) (Artifact, []string, error) {
-	if err := task.Context(p.Context).Err(); err != nil {
+	ctx := task.Context(p.Context)
+	if err := ctx.Err(); err != nil {
 		return Artifact{}, nil, err
 	}
 	if p.Plan.DryRun {
 		return Artifact{}, nil, output.Usage("cannot publish a dry-run build plan", "")
 	}
+	var dirs map[string]string
+	if len(p.imageLocks) != 0 {
+		locked, unlock, err := p.lockImages(ctx)
+		if err != nil {
+			return Artifact{}, nil, err
+		}
+		defer unlock()
+		fresh, err := p.refreshImages()
+		if err != nil {
+			return Artifact{}, nil, err
+		}
+		if !maps.Equal(p.imageLocks, fresh.imageLocks) {
+			return Artifact{}, nil, output.Usage("article image targets changed while acquiring locks", "retry the build")
+		}
+		dirs, p = locked, fresh
+	}
 	body, revision, warnings, err := p.RenderWithRevision()
+	if err != nil {
+		return Artifact{}, warnings, err
+	}
+	imageResults, err := p.executeImageJobs(ctx, dirs)
 	if err != nil {
 		return Artifact{}, warnings, err
 	}
@@ -50,7 +73,7 @@ func (p *Prepared) ExecuteArtifact(repo string, runner PipelineRunner) (Artifact
 	if runner == nil {
 		runner = NewPipelineRunner(task.Context(p.Context), p.processIO)
 	}
-	_, notes, err := RunPipelineContext(task.Context(p.Context), p.project, p.assets, p.config.Pipeline, false, runner)
+	_, notes, err := runPipelineContext(ctx, p.project, p.assets, p.config.Pipeline, false, runner, p.imageStateExclusion())
 	warnings = append(warnings, notes...)
 	if err != nil {
 		return Artifact{}, warnings, err
@@ -59,10 +82,12 @@ func (p *Prepared) ExecuteArtifact(repo string, runner PipelineRunner) (Artifact
 		if err := content.IndexOutputProjection(repo, p.project); err != nil {
 			return Artifact{}, warnings, err
 		}
-	} else if err := p.autoIndex(time.Now()); err != nil {
-		warnings = append(warnings, "auto-index failed: "+err.Error())
+	} else if len(p.imageJobs) == 0 {
+		if err := p.autoIndex(time.Now()); err != nil {
+			warnings = append(warnings, "auto-index failed: "+err.Error())
+		}
 	}
-	return Artifact{Size: int64(len(body)), Revision: revision, Digest: markdown.Digest(body)}, warnings, nil
+	return Artifact{Size: int64(len(body)), Revision: revision, Digest: markdown.Digest(body), ImageRenders: imageResults}, warnings, nil
 }
 
 func (p *Prepared) autoIndex(now time.Time) error {

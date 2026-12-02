@@ -45,6 +45,9 @@ func RenderNamedError(writer io.Writer, format, command string, failure *Error) 
 	}
 	var text strings.Builder
 	fmt.Fprintf(&text, "error: %s\n", failure.Message)
+	for _, line := range failure.DiagnosticLines {
+		fmt.Fprintln(&text, line)
+	}
 	if failure.Hint != nil {
 		fmt.Fprintf(&text, "\nHint: %s\n", *failure.Hint)
 	}

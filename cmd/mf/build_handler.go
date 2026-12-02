@@ -44,6 +44,9 @@ func buildCommand(c *cobra.Command, a *app.Context, args []string, stdout, stder
 		for _, stage := range p.Plan.Pipeline {
 			lines = append(lines, fmt.Sprintf("  Pipeline: %s %s -> %s [%s]", stage.Rule, stage.Input, stage.Output, stage.Action))
 		}
+		for _, render := range p.Plan.ImageRenders {
+			lines = append(lines, render.TextLines()...)
+		}
 		return renderTerm(a, stdout, stderr, data, strings.Join(lines, "\n"), nil)
 	}
 	artifact, warnings, err := p.ExecuteArtifact(a.RepoRoot, nil)
@@ -55,7 +58,14 @@ func buildCommand(c *cobra.Command, a *app.Context, args []string, stdout, stder
 		data["revision"] = artifact.Revision
 		data["artifact_sha256"] = artifact.Digest
 	}
-	return renderTerm(a, stdout, stderr, data, fmt.Sprintf("Article built: %s\n  Output: %s\n  Size: %.1f KB", selector, p.Plan.OutputPath, float64(artifact.Size)/1024), warnings)
+	text := fmt.Sprintf("Article built: %s\n  Output: %s\n  Size: %.1f KB", selector, p.Plan.OutputPath, float64(artifact.Size)/1024)
+	if len(artifact.ImageRenders) > 0 {
+		data["image_renders"] = artifact.ImageRenders
+		for _, render := range artifact.ImageRenders {
+			text += "\n" + strings.Join(render.TextLines(), "\n")
+		}
+	}
+	return renderTerm(a, stdout, stderr, data, text, warnings)
 }
 
 func buildOptions(command *cobra.Command, application *app.Context, streams build.ProcessIO, stderr io.Writer) build.Options {

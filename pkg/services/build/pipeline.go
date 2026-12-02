@@ -124,6 +124,10 @@ func RunPipeline(project, assets string, rules []model.BuildPipelineRule, dry bo
 }
 
 func RunPipelineContext(ctx context.Context, project, assets string, rules []model.BuildPipelineRule, dry bool, runner PipelineRunner) ([]PipelineStage, []string, error) {
+	return runPipelineContext(ctx, project, assets, rules, dry, runner, "")
+}
+
+func runPipelineContext(ctx context.Context, project, assets string, rules []model.BuildPipelineRule, dry bool, runner PipelineRunner, excluded string) ([]PipelineStage, []string, error) {
 	stages, warnings := []PipelineStage{}, []string{}
 	if err := ctx.Err(); err != nil {
 		return stages, warnings, err
@@ -155,6 +159,9 @@ func RunPipelineContext(ctx context.Context, project, assets string, rules []mod
 		}
 		if walkError != nil {
 			return walkError
+		}
+		if entry.IsDir() && path == excluded {
+			return filepath.SkipDir
 		}
 		if entry.Type().IsRegular() {
 			checked, err := pipelinePath(root, path)

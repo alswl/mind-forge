@@ -51,21 +51,25 @@ type Plan struct {
 	Banner        *BannerInfo     `json:"banner"`
 	StripFirstH1  bool            `json:"strip_first_h1"`
 	Pipeline      []PipelineStage `json:"pipeline"`
+	ImageRenders  []ImagePlan     `json:"image_renders,omitempty"`
 }
 
 type Prepared struct {
-	processIO ProcessIO
-	Context   context.Context
-	Selector  string
-	Plan      Plan
-	Location  *model.Output
-	project   string
-	files     []string
-	sourceDir string
-	assets    string
-	config    model.BuildConfig
-	banner    string
-	template  string
+	processIO     ProcessIO
+	Context       context.Context
+	Selector      string
+	Plan          Plan
+	Location      *model.Output
+	project       string
+	files         []string
+	sourceDir     string
+	assets        string
+	config        model.BuildConfig
+	banner        string
+	template      string
+	imageJobs     []imageJob
+	imageLocks    map[string]bool
+	refreshImages func() (*Prepared, error)
 }
 
 func joined(root, path string) string {
@@ -86,6 +90,26 @@ func Prepare(repo, project, selector string, opts Options) (*Prepared, error) {
 	}
 	if config == nil {
 		return nil, output.Usage("project missing mind.yaml", "run `mf config init` to create one")
+	}
+	if len(config.Build.ArticleImages) > 0 {
+		project, err = filepath.EvalSymlinks(project)
+		if err != nil {
+			return nil, err
+		}
+		project, err = filepath.Abs(project)
+		if err != nil {
+			return nil, err
+		}
+		if repo != "" {
+			repo, err = filepath.EvalSymlinks(repo)
+			if err != nil {
+				return nil, err
+			}
+			repo, err = filepath.Abs(repo)
+			if err != nil {
+				return nil, err
+			}
+		}
 	}
 	layout, err := app.ResolveAndValidateLayout(project, config)
 	if err != nil {
@@ -171,7 +195,11 @@ func Prepare(repo, project, selector string, opts Options) (*Prepared, error) {
 				return nil, output.Usage(fmt.Sprintf("configured article_dir '%s' for article '%s' does not exist or is not a directory", *configured.ArticleDir, selector), "check the path or create the directory")
 			}
 		case fromIndex:
-			article, err := content.ResolveIndexedEntries(legacyArticles, selector)
+			var needsOwner func(model.Article) bool
+			if len(p.config.ArticleImages) > 0 {
+				needsOwner = p.articleNeedsImageOwner
+			}
+			article, err := content.ResolveIndexedEntriesWithUniqueOwner(legacyArticles, selector, needsOwner)
 			if err != nil {
 				return nil, err
 			}
@@ -269,8 +297,14 @@ func Prepare(repo, project, selector string, opts Options) (*Prepared, error) {
 		}
 	}
 	p.Plan.EstimatedSize = p.Plan.SizeBytes + int64(len(p.banner))
+	if err := p.prepareArticleImages(repo, source, joined(project, layout.Assets), config.ContentLayout, legacyArticles); err != nil {
+		return nil, err
+	}
+	if len(p.imageLocks) > 0 {
+		p.refreshImages = func() (*Prepared, error) { return Prepare(repo, project, selector, opts) }
+	}
 	if opts.DryRun {
-		p.Plan.Pipeline, _, err = RunPipelineContext(task.Context(opts.Context), project, p.assets, config.Build.Pipeline, true, nil)
+		p.Plan.Pipeline, _, err = runPipelineContext(task.Context(opts.Context), project, p.assets, config.Build.Pipeline, true, nil, p.imageStateExclusion())
 		if err != nil {
 			return nil, err
 		}

@@ -29,6 +29,61 @@ rebuilds the stages after it. If an optional tool is missing or fails, `mf`
 prints a warning and leaves existing outputs in place. `mf build <article>
 --dry-run` prints the plan without running anything.
 
+## Render images from article metadata
+
+Declare image renders for a managed Article or Mind Output in the project's
+`mind.yaml`. Legacy Article owners use `article:` followed by the indexed
+project-relative file or directory path. Mind Outputs use `output:` followed by
+the full Output identity, such as `output:projects/research::brief::summary`.
+
+```yaml
+build:
+  banner:
+    text: "Sample notice"
+    level: note
+  article_images:
+    "article:docs/sample.md":
+      metadata:
+        copyright: "© 2030 Sample Studio"
+        tags: [example, graphics]
+        watermark: SAMPLE
+      renders:
+        - id: cover
+          select: [banner.text, copyright, tags, watermark]
+          sources: [cover.svg]
+          target: generated/cover.png
+          renderer:
+            executable: ./tools/render-cover
+            args: [cover]
+```
+
+Write the Markdown reference relative to the Article or Output source. The
+render target and source assets are relative to the project's configured asset
+directory for legacy Articles, `assets/<mind>` for category Outputs, or
+`<mind>/assets` for bundle Outputs. Each PNG target has one owner. Conflicts with
+authored files, article output destinations, or other producers stop planning.
+
+The renderer runs directly from the project directory with the declared
+arguments and an empty environment. Use an absolute executable or a
+project-relative `./` path. It reads one JSON document from stdin with
+`version: 1`, the selected typed `metadata`, absolute `sources`, and the
+temporary `output` path. It must write a valid PNG there and exit successfully.
+Child stdout and stderr are discarded. Only selected values are sent.
+`banner.text` and `banner.level` come from `build.banner`. The remaining fields
+come from the owner record. Tags are an ordered string list.
+
+`mf build <selector> --dry-run --json` includes `data.image_renders` with the
+executable identifier, selected-field provenance and action. Preview makes no
+renderer calls or filesystem writes. Successful images are reused when the
+selected metadata, source bytes, renderer and target bytes still match.
+
+A render defaults to `failure: required`. A failed required render returns an
+error and preserves the previous article. Set `failure: optional` to emit the
+article with an explicit degraded outcome. An old image may remain at the
+stable path, or the target may be missing. The next build retries either case,
+even if the previous inputs are restored. Cancellation stops both modes.
+Existing extension-based pipeline declarations keep their best-effort behavior.
+
 ## Private content
 
 Private content stays in the authored files and is stripped during assembly,

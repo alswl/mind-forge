@@ -144,14 +144,15 @@ func (rule *BuildPipelineRule) UnmarshalYAML(node *yaml.Node) error {
 }
 
 type BuildConfig struct {
-	OutputDir    string                         `json:"output_dir" yaml:"output_dir"`
-	MergeOrder   JSONArray[string]              `json:"merge_order" yaml:"merge_order"`
-	Format       string                         `json:"format" yaml:"format"`
-	HTMLTemplate *string                        `json:"html_template,omitempty" yaml:"html_template,omitempty"`
-	Banner       *BannerConfig                  `json:"banner,omitempty" yaml:"banner,omitempty"`
-	StripFirstH1 bool                           `json:"strip_first_h1" yaml:"strip_first_h1"`
-	Pipeline     JSONArray[BuildPipelineRule]   `json:"pipeline,omitempty" yaml:"pipeline,omitempty"`
-	Articles     JSONObject[ArticleBuildConfig] `json:"articles" yaml:"articles"`
+	OutputDir     string                         `json:"output_dir" yaml:"output_dir"`
+	MergeOrder    JSONArray[string]              `json:"merge_order" yaml:"merge_order"`
+	Format        string                         `json:"format" yaml:"format"`
+	HTMLTemplate  *string                        `json:"html_template,omitempty" yaml:"html_template,omitempty"`
+	Banner        *BannerConfig                  `json:"banner,omitempty" yaml:"banner,omitempty"`
+	StripFirstH1  bool                           `json:"strip_first_h1" yaml:"strip_first_h1"`
+	ArticleImages ArticleImages                  `json:"article_images,omitempty" yaml:"article_images,omitempty"`
+	Pipeline      JSONArray[BuildPipelineRule]   `json:"pipeline,omitempty" yaml:"pipeline,omitempty"`
+	Articles      JSONObject[ArticleBuildConfig] `json:"articles" yaml:"articles"`
 }
 
 func DefaultBuildConfig() BuildConfig {
@@ -161,7 +162,10 @@ func DefaultBuildConfig() BuildConfig {
 func (build *BuildConfig) UnmarshalYAML(node *yaml.Node) error {
 	type wire BuildConfig
 	result := wire(DefaultBuildConfig())
-	fields, err := decodeRecord(node, &result, nil, "merge_order", "format", "strip_first_h1", "pipeline", "articles")
+	if err := validateArticleImageBanner(node); err != nil {
+		return err
+	}
+	fields, err := decodeRecord(node, &result, nil, "merge_order", "format", "strip_first_h1", "pipeline", "articles", "article_images")
 	if err != nil {
 		return err
 	}

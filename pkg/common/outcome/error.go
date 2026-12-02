@@ -1,6 +1,7 @@
 package outcome
 
 import (
+	"encoding/json"
 	"errors"
 	"fmt"
 	"os"
@@ -9,12 +10,14 @@ import (
 )
 
 type Error struct {
-	Kind       string
-	Message    string
-	Hint       *string
-	Candidates *[]string
-	Lifecycle  bool
-	Cause      error
+	Kind            string
+	Message         string
+	Hint            *string
+	Candidates      *[]string
+	Lifecycle       bool
+	Cause           error
+	ImageRenders    json.RawMessage
+	DiagnosticLines []string
 }
 
 func (err *Error) Error() string {
@@ -43,11 +46,12 @@ func (err *Error) JSON() []byte { return err.NamedJSON("mf") }
 
 func (err *Error) NamedJSON(command string) []byte {
 	body := struct {
-		Kind       string    `json:"kind"`
-		Message    string    `json:"message"`
-		Hint       *string   `json:"hint"`
-		Candidates *[]string `json:"candidates,omitempty"`
-	}{err.Kind, err.Message, err.Hint, err.Candidates}
+		Kind         string          `json:"kind"`
+		Message      string          `json:"message"`
+		Hint         *string         `json:"hint"`
+		Candidates   *[]string       `json:"candidates,omitempty"`
+		ImageRenders json.RawMessage `json:"image_renders,omitempty"`
+	}{err.Kind, err.Message, err.Hint, err.Candidates, err.ImageRenders}
 	raw, _ := MarshalLine(struct {
 		Status  string `json:"status"`
 		Command string `json:"command"`
