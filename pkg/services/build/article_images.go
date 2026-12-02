@@ -430,9 +430,20 @@ func (p *Prepared) checkImageLegacyPipeline(jobs []imageJob, records []store.Ima
 	}
 	sort.Strings(rootPaths)
 	for _, root := range rootPaths {
-		stages, _, err := runPipelineContext(ctx, p.project, root, p.config.Pipeline, true, nil, filepath.Join(p.project, store.ImageStateDirectory), p.Plan.OutputPath)
+		stages, _, err := runPipelineContext(ctx, p.project, root, p.config.Pipeline, true, nil, pipelineInventory{
+			excluded: p.imageStateExclusion(), plannedInput: p.Plan.OutputPath,
+		})
 		if err != nil {
 			return err
+		}
+		if root == p.assets {
+			p.legacyProducers = make(map[pipelineProducer]bool, len(stages))
+			for _, stage := range stages {
+				p.legacyProducers[stage.producer()] = true
+			}
+			if p.Plan.DryRun {
+				p.Plan.Pipeline = stages
+			}
 		}
 		for _, stage := range stages {
 			if store.FileClaimsOverlap(p.Plan.OutputPath, joined(p.project, stage.Output)) {

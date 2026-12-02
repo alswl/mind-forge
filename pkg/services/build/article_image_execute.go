@@ -12,6 +12,7 @@ import (
 	"os"
 	"os/exec"
 	"path/filepath"
+	"slices"
 	"sort"
 
 	output "github.com/alswl/mind-forge/pkg/common/outcome"
@@ -187,16 +188,31 @@ func (p *Prepared) renderImage(ctx context.Context, dir string, job imageJob) (s
 	return "", nil, data
 }
 
-func (p *Prepared) refreshImageJob(job imageJob) (imageJob, error) {
+// A fresh image plan can validate the current filesystem only for the
+// destination and pipeline that this invocation will actually execute.
+func (p *Prepared) refreshExecutionImages() (*Prepared, error) {
 	fresh, err := p.refreshImages()
+	if err != nil {
+		return nil, err
+	}
+	if p.project != fresh.project || p.assets != fresh.assets || p.Plan.OutputPath != fresh.Plan.OutputPath ||
+		!slices.Equal(p.config.Pipeline, fresh.config.Pipeline) {
+		return nil, output.Usage("article output or legacy pipeline changed during article image build", "retry the build")
+	}
+	if !maps.Equal(fresh.imageLocks, p.imageLocks) || len(fresh.imageJobs) != len(p.imageJobs) {
+		return nil, output.Usage("article image declarations changed during build", "retry the build")
+	}
+	return fresh, nil
+}
+
+func (p *Prepared) refreshImageJob(job imageJob) (imageJob, error) {
+	fresh, err := p.refreshExecutionImages()
 	if err != nil {
 		return imageJob{}, err
 	}
-	if maps.Equal(fresh.imageLocks, p.imageLocks) && len(fresh.imageJobs) == len(p.imageJobs) {
-		for _, candidate := range fresh.imageJobs {
-			if candidate.plan.Owner == job.plan.Owner && candidate.plan.ID == job.plan.ID && candidate.target == job.target {
-				return candidate, nil
-			}
+	for _, candidate := range fresh.imageJobs {
+		if candidate.plan.Owner == job.plan.Owner && candidate.plan.ID == job.plan.ID && candidate.target == job.target {
+			return candidate, nil
 		}
 	}
 	return imageJob{}, output.Usage("article image declarations changed during build", "retry the build")

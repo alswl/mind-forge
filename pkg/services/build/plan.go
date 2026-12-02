@@ -55,21 +55,22 @@ type Plan struct {
 }
 
 type Prepared struct {
-	processIO     ProcessIO
-	Context       context.Context
-	Selector      string
-	Plan          Plan
-	Location      *model.Output
-	project       string
-	files         []string
-	sourceDir     string
-	assets        string
-	config        model.BuildConfig
-	banner        string
-	template      string
-	imageJobs     []imageJob
-	imageLocks    map[string]bool
-	refreshImages func() (*Prepared, error)
+	processIO       ProcessIO
+	Context         context.Context
+	Selector        string
+	Plan            Plan
+	Location        *model.Output
+	project         string
+	files           []string
+	sourceDir       string
+	assets          string
+	config          model.BuildConfig
+	banner          string
+	template        string
+	imageJobs       []imageJob
+	imageLocks      map[string]bool
+	refreshImages   func() (*Prepared, error)
+	legacyProducers map[pipelineProducer]bool
 }
 
 func joined(root, path string) string {
@@ -300,11 +301,11 @@ func Prepare(repo, project, selector string, opts Options) (*Prepared, error) {
 	if err := p.prepareArticleImages(repo, source, joined(project, layout.Assets), config.ContentLayout, legacyArticles); err != nil {
 		return nil, err
 	}
-	if len(p.imageLocks) > 0 {
+	if len(p.imageLocks) > 0 || p.legacyProducers != nil {
 		p.refreshImages = func() (*Prepared, error) { return Prepare(repo, project, selector, opts) }
 	}
-	if opts.DryRun {
-		p.Plan.Pipeline, _, err = runPipelineContext(task.Context(opts.Context), project, p.assets, config.Build.Pipeline, true, nil, p.imageStateExclusion(), "")
+	if opts.DryRun && p.legacyProducers == nil {
+		p.Plan.Pipeline, _, err = runPipelineContext(task.Context(opts.Context), project, p.assets, config.Build.Pipeline, true, nil, pipelineInventory{excluded: p.imageStateExclusion()})
 		if err != nil {
 			return nil, err
 		}

@@ -26,6 +26,20 @@ type PipelineStage struct {
 	Action string `json:"action"`
 }
 
+type pipelineProducer struct {
+	rule, input, output string
+}
+
+func (stage PipelineStage) producer() pipelineProducer {
+	return pipelineProducer{stage.Rule, stage.Input, stage.Output}
+}
+
+type pipelineInventory struct {
+	excluded     string
+	plannedInput string
+	approved     map[pipelineProducer]bool
+}
+
 type PipelineRunner func(command, input, output string) error
 
 func ValidatePipeline(rules []model.BuildPipelineRule) error {
@@ -124,10 +138,10 @@ func RunPipeline(project, assets string, rules []model.BuildPipelineRule, dry bo
 }
 
 func RunPipelineContext(ctx context.Context, project, assets string, rules []model.BuildPipelineRule, dry bool, runner PipelineRunner) ([]PipelineStage, []string, error) {
-	return runPipelineContext(ctx, project, assets, rules, dry, runner, "", "")
+	return runPipelineContext(ctx, project, assets, rules, dry, runner, pipelineInventory{})
 }
 
-func runPipelineContext(ctx context.Context, project, assets string, rules []model.BuildPipelineRule, dry bool, runner PipelineRunner, excluded, plannedInput string) ([]PipelineStage, []string, error) {
+func runPipelineContext(ctx context.Context, project, assets string, rules []model.BuildPipelineRule, dry bool, runner PipelineRunner, inventory pipelineInventory) ([]PipelineStage, []string, error) {
 	stages, warnings := []PipelineStage{}, []string{}
 	if err := ctx.Err(); err != nil {
 		return stages, warnings, err
@@ -140,7 +154,7 @@ func runPipelineContext(ctx context.Context, project, assets string, rules []mod
 	}
 	_, statErr := os.Stat(assets)
 	missing := os.IsNotExist(statErr)
-	if missing && plannedInput == "" {
+	if missing && inventory.plannedInput == "" {
 		return stages, warnings, nil
 	}
 	if statErr != nil && !missing {
@@ -160,7 +174,7 @@ func runPipelineContext(ctx context.Context, project, assets string, rules []mod
 			if walkError != nil {
 				return walkError
 			}
-			if entry.IsDir() && path == excluded {
+			if entry.IsDir() && path == inventory.excluded {
 				return filepath.SkipDir
 			}
 			if entry.Type().IsRegular() {
@@ -176,8 +190,8 @@ func runPipelineContext(ctx context.Context, project, assets string, rules []mod
 			return stages, warnings, err
 		}
 	}
-	if plannedInput != "" {
-		if path, ok := pathBelow(root, plannedInput); ok {
+	if inventory.plannedInput != "" {
+		if path, ok := pathBelow(root, inventory.plannedInput); ok {
 			for existing := range virtual {
 				if strings.EqualFold(existing, path) && store.PathsAlias(existing, path) {
 					path = existing
@@ -245,7 +259,11 @@ func runPipelineContext(ctx context.Context, project, assets string, rules []mod
 			} else if stale {
 				action = "run"
 			}
-			stages = append(stages, PipelineStage{Rule: r.Name, Input: pipelineRelative(project, input), Output: pipelineRelative(project, outputPath), Stale: stale, Action: action})
+			stage := PipelineStage{Rule: r.Name, Input: pipelineRelative(project, input), Output: pipelineRelative(project, outputPath), Stale: stale, Action: action}
+			if inventory.approved != nil && !inventory.approved[stage.producer()] {
+				return stages, warnings, output.Usage("legacy pipeline producers changed during article image build", "retry the build")
+			}
+			stages = append(stages, stage)
 			virtual[outputPath] = true
 			if failed[input] || !stale {
 				continue

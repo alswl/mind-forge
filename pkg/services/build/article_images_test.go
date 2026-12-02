@@ -9,7 +9,9 @@ import (
 	"path/filepath"
 	"strings"
 	"testing"
+	"time"
 
+	"github.com/alswl/mind-forge/pkg/common/model"
 	"github.com/alswl/mind-forge/pkg/common/outcome"
 	"github.com/alswl/mind-forge/pkg/dal/store"
 	"github.com/stretchr/testify/require"
@@ -395,4 +397,110 @@ func TestArticleImageRevalidatesLaterReuseAfterFirstRenderer(t *testing.T) {
 	require.Equal(t, []string{"fixed", "second", "fixed", "second"}, calls)
 	require.Equal(t, "changed_inputs", artifact.ImageRenders[1].Reason)
 	require.Equal(t, "rendered", artifact.ImageRenders[1].Outcome)
+}
+
+func TestArticleImageRejectsLegacyPipelineDriftDuringRender(t *testing.T) {
+	const legacy = `  pipeline:
+    - name: svg-to-png
+      input_extension: svg
+      output_extension: png
+      command: "convert {input} {output}"
+`
+	root := imageFixture(t, testImageConfig+legacy)
+	png, err := base64.StdEncoding.DecodeString(testPNG)
+	require.NoError(t, err)
+	drift := false
+	options := Options{ProcessIO: ProcessIO{Run: func(cmd *exec.Cmd) error {
+		var request imageRequest
+		require.NoError(t, json.NewDecoder(cmd.Stdin).Decode(&request))
+		if drift {
+			source := putBuildFile(t, root, "assets/generated/cover.svg", "late legacy producer")
+			future := time.Now().Add(time.Hour)
+			require.NoError(t, os.Chtimes(source, future, future))
+			putBuildFile(t, root, "mind.yaml", testImageConfig)
+		}
+		return os.WriteFile(request.Output, png, 0600)
+	}}}
+	legacyRunner := func(_, input, output string) error {
+		data, err := os.ReadFile(input)
+		require.NoError(t, err)
+		return os.WriteFile(output, data, 0644)
+	}
+	build, err := Prepare(root, root, "sample", options)
+	require.NoError(t, err)
+	_, _, err = build.ExecuteArtifact(root, legacyRunner)
+	require.NoError(t, err)
+	target := filepath.Join(root, "assets/generated/cover.png")
+	before, err := os.Stat(target)
+	require.NoError(t, err)
+	article, err := os.ReadFile(build.Plan.OutputPath)
+	require.NoError(t, err)
+	putBuildFile(t, root, "docs/sample.md", "# Changed article\n")
+	putBuildFile(t, root, "assets/sample.svg", "changed explicit input")
+	drift = true
+	build, err = Prepare(root, root, "sample", options)
+	require.NoError(t, err)
+	_, _, err = build.ExecuteArtifact(root, legacyRunner)
+	after, readErr := os.ReadFile(target)
+	require.NoError(t, readErr)
+	require.Equal(t, png, after, "the stale legacy pipeline must not overwrite the image")
+	var failure *outcome.Error
+	require.ErrorAs(t, err, &failure)
+	require.Equal(t, 1, failure.ExitCode())
+	require.Equal(t, "image_render_failed", failure.Kind)
+	require.Equal(t, "inputs_changed", *failure.ImageRenders[0].FailureKind)
+	require.Equal(t, "retained", failure.ImageRenders[0].TargetState)
+	afterInfo, err := os.Stat(target)
+	require.NoError(t, err)
+	require.Equal(t, before.ModTime(), afterInfo.ModTime())
+	afterArticle, err := os.ReadFile(build.Plan.OutputPath)
+	require.NoError(t, err)
+	require.Equal(t, article, afterArticle)
+	preview, err := Prepare(root, root, "sample", Options{DryRun: true})
+	require.NoError(t, err)
+	require.Equal(t, "failed_attempt", preview.Plan.ImageRenders[0].Reason)
+}
+
+func TestArticleImageRejectsOutputDestinationDriftDuringRender(t *testing.T) {
+	root := imageFixture(t, testImageConfig)
+	png, err := base64.StdEncoding.DecodeString(testPNG)
+	require.NoError(t, err)
+	options := Options{ProcessIO: ProcessIO{Run: func(cmd *exec.Cmd) error {
+		var request imageRequest
+		require.NoError(t, json.NewDecoder(cmd.Stdin).Decode(&request))
+		changed := strings.Replace(testImageConfig, "build:\n", "build:\n  output_dir: moved\n", 1)
+		putBuildFile(t, root, "mind.yaml", changed)
+		return os.WriteFile(request.Output, png, 0600)
+	}}}
+	build, err := Prepare(root, root, "sample", options)
+	require.NoError(t, err)
+	_, _, err = build.ExecuteArtifact(root, nil)
+	var failure *outcome.Error
+	require.ErrorAs(t, err, &failure)
+	require.Equal(t, 1, failure.ExitCode())
+	require.Equal(t, "inputs_changed", *failure.ImageRenders[0].FailureKind)
+	require.NoFileExists(t, build.Plan.OutputPath)
+	require.NoDirExists(t, filepath.Join(root, "moved"))
+	require.NoFileExists(t, filepath.Join(root, "assets/generated/cover.png"))
+}
+
+func TestLegacyPipelineRefusesProducerOutsideApprovedInventory(t *testing.T) {
+	root := buildTestRoot(t)
+	target := putBuildFile(t, root, "assets/cover.png", "protected")
+	source := putBuildFile(t, root, "assets/cover.svg", "late input")
+	future := time.Now().Add(time.Hour)
+	require.NoError(t, os.Chtimes(source, future, future))
+	calls := 0
+	runner := func(_, _, _ string) error {
+		calls++
+		return nil
+	}
+	rules := []model.BuildPipelineRule{{Name: "svg", InputExtension: "svg", OutputExtension: "png", Command: "convert {input} {output}"}}
+	_, _, err := runPipelineContext(t.Context(), root, filepath.Join(root, "assets"), rules, false, runner,
+		pipelineInventory{approved: map[pipelineProducer]bool{}})
+	require.ErrorContains(t, err, "legacy pipeline producers changed")
+	require.Zero(t, calls)
+	data, err := os.ReadFile(target)
+	require.NoError(t, err)
+	require.Equal(t, "protected", string(data))
 }

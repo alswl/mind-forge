@@ -64,6 +64,14 @@ func (p *Prepared) ExecuteArtifact(repo string, runner PipelineRunner) (Artifact
 	if err := task.Context(p.Context).Err(); err != nil {
 		return Artifact{}, warnings, err
 	}
+	inventory := pipelineInventory{excluded: p.imageStateExclusion()}
+	if p.refreshImages != nil {
+		fresh, err := p.refreshExecutionImages()
+		if err != nil {
+			return Artifact{}, warnings, err
+		}
+		inventory.approved = fresh.legacyProducers
+	}
 	if err := os.MkdirAll(filepath.Dir(p.Plan.OutputPath), 0755); err != nil {
 		return Artifact{}, warnings, err
 	}
@@ -73,7 +81,7 @@ func (p *Prepared) ExecuteArtifact(repo string, runner PipelineRunner) (Artifact
 	if runner == nil {
 		runner = NewPipelineRunner(task.Context(p.Context), p.processIO)
 	}
-	_, notes, err := runPipelineContext(ctx, p.project, p.assets, p.config.Pipeline, false, runner, p.imageStateExclusion(), "")
+	_, notes, err := runPipelineContext(ctx, p.project, p.assets, p.config.Pipeline, false, runner, inventory)
 	warnings = append(warnings, notes...)
 	if err != nil {
 		return Artifact{}, warnings, err
