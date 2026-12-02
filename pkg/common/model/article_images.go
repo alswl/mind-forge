@@ -50,6 +50,9 @@ func imageObject(node *yaml.Node, field string, allowed ...string) (map[string]*
 	fields := make(map[string]*yaml.Node)
 	for i := 0; i < len(node.Content); i += 2 {
 		key := node.Content[i]
+		if key.Tag == "!!str" && fields[key.Value] != nil && containsImageValue(allowed, key.Value) {
+			return nil, imageConfigError(key, field+"."+key.Value+" (duplicate)")
+		}
 		if key.Tag != "!!str" || fields[key.Value] != nil || (len(allowed) > 0 && !containsImageValue(allowed, key.Value)) {
 			return nil, imageConfigError(key, field+" key (unknown or duplicate)")
 		}

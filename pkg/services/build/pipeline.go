@@ -124,10 +124,10 @@ func RunPipeline(project, assets string, rules []model.BuildPipelineRule, dry bo
 }
 
 func RunPipelineContext(ctx context.Context, project, assets string, rules []model.BuildPipelineRule, dry bool, runner PipelineRunner) ([]PipelineStage, []string, error) {
-	return runPipelineContext(ctx, project, assets, rules, dry, runner, "")
+	return runPipelineContext(ctx, project, assets, rules, dry, runner, "", "")
 }
 
-func runPipelineContext(ctx context.Context, project, assets string, rules []model.BuildPipelineRule, dry bool, runner PipelineRunner, excluded string) ([]PipelineStage, []string, error) {
+func runPipelineContext(ctx context.Context, project, assets string, rules []model.BuildPipelineRule, dry bool, runner PipelineRunner, excluded, plannedInput string) ([]PipelineStage, []string, error) {
 	stages, warnings := []PipelineStage{}, []string{}
 	if err := ctx.Err(); err != nil {
 		return stages, warnings, err
@@ -138,42 +138,62 @@ func runPipelineContext(ctx context.Context, project, assets string, rules []mod
 	if len(rules) == 0 {
 		return stages, warnings, nil
 	}
-	if _, err := os.Stat(assets); os.IsNotExist(err) {
+	_, statErr := os.Stat(assets)
+	missing := os.IsNotExist(statErr)
+	if missing && plannedInput == "" {
 		return stages, warnings, nil
-	} else if err != nil {
-		return stages, warnings, err
 	}
-	root, err := filepath.EvalSymlinks(assets)
-	if err != nil {
-		return stages, warnings, err
+	if statErr != nil && !missing {
+		return stages, warnings, statErr
 	}
-	root, err = filepath.Abs(root)
+	root, err := store.CanonicalWithin(string(filepath.Separator), assets)
 	if err != nil {
 		return stages, warnings, err
 	}
 	order, _ := pipelineOrder(rules)
 	virtual, regenerated, failed := map[string]bool{}, map[string]bool{}, map[string]bool{}
-	err = filepath.WalkDir(root, func(path string, entry fs.DirEntry, walkError error) error {
-		if err := ctx.Err(); err != nil {
-			return err
-		}
-		if walkError != nil {
-			return walkError
-		}
-		if entry.IsDir() && path == excluded {
-			return filepath.SkipDir
-		}
-		if entry.Type().IsRegular() {
-			checked, err := pipelinePath(root, path)
-			if err != nil {
+	if !missing {
+		err = filepath.WalkDir(root, func(path string, entry fs.DirEntry, walkError error) error {
+			if err := ctx.Err(); err != nil {
 				return err
 			}
-			virtual[checked] = true
+			if walkError != nil {
+				return walkError
+			}
+			if entry.IsDir() && path == excluded {
+				return filepath.SkipDir
+			}
+			if entry.Type().IsRegular() {
+				checked, err := pipelinePath(root, path)
+				if err != nil {
+					return err
+				}
+				virtual[checked] = true
+			}
+			return nil
+		})
+		if err != nil {
+			return stages, warnings, err
 		}
-		return nil
-	})
-	if err != nil {
-		return stages, warnings, err
+	}
+	if plannedInput != "" {
+		if path, ok := pathBelow(root, plannedInput); ok {
+			for existing := range virtual {
+				if strings.EqualFold(existing, path) && store.PathsAlias(existing, path) {
+					path = existing
+					break
+				}
+			}
+			virtual[path], regenerated[path] = true, true
+		}
+	}
+	checkPath := func(path string) (string, error) {
+		if missing {
+			// The virtual article is the only seed, and each stage changes
+			// only its extension under this not-yet-existing root.
+			return path, nil
+		}
+		return pipelinePath(root, path)
 	}
 	if runner == nil {
 		runner = NewPipelineRunner(ctx, defaultPipelineIO())
@@ -193,12 +213,12 @@ func runPipelineContext(ctx context.Context, project, assets string, rules []mod
 			if err := ctx.Err(); err != nil {
 				return stages, warnings, err
 			}
-			input, err := pipelinePath(root, input)
+			input, err := checkPath(input)
 			if err != nil {
 				return stages, warnings, err
 			}
 			outputPath := strings.TrimSuffix(input, filepath.Ext(input)) + "." + r.OutputExtension
-			outputPath, err = pipelinePath(root, outputPath)
+			outputPath, err = checkPath(outputPath)
 			if err != nil {
 				return stages, warnings, err
 			}

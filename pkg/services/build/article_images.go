@@ -1,6 +1,7 @@
 package build
 
 import (
+	"context"
 	"crypto/sha256"
 	"encoding/json"
 	"errors"
@@ -17,32 +18,9 @@ import (
 	"github.com/alswl/mind-forge/pkg/services/content"
 )
 
-type ImageProvenance struct {
-	Selector string `json:"selector"`
-	Type     string `json:"type"`
-	Path     string `json:"path"`
-	Key      string `json:"key"`
-}
-
-type ImagePlan struct {
-	Owner      string            `json:"owner"`
-	ID         string            `json:"id"`
-	Renderer   string            `json:"renderer"`
-	Target     string            `json:"target"`
-	Sources    []string          `json:"sources"`
-	Provenance []ImageProvenance `json:"provenance"`
-	Failure    string            `json:"failure"`
-	Action     string            `json:"action"`
-	Reason     string            `json:"reason"`
-}
-
-type ImageResult struct {
-	ImagePlan
-	Outcome          string  `json:"outcome"`
-	TargetState      string  `json:"target_state"`
-	FailureKind      *string `json:"failure_kind"`
-	RendererExitCode *int    `json:"renderer_exit_code"`
-}
+type ImagePlan = output.ImagePlan
+type ImageResult = output.ImageResult
+type ImageProvenance = output.ImageProvenance
 
 type imageJob struct {
 	plan        ImagePlan
@@ -106,8 +84,7 @@ func (p *Prepared) imageOwnerAssets(repo, owner, legacyAssets string, layout *st
 }
 
 func imageBindings(owner string, declaration model.ArticleImageOwner, rule model.ArticleImageRule, banner *model.BannerConfig) (map[string]any, []ImageProvenance, error) {
-	selectors := append([]string(nil), rule.Select...)
-	sort.Strings(selectors)
+	selectors := rule.Select
 	values := make(map[string]any, len(selectors))
 	provenance := make([]ImageProvenance, 0, len(selectors))
 	pointerOwner := strings.NewReplacer("~", "~0", "/", "~1").Replace(owner)
@@ -146,7 +123,7 @@ func imageBindings(owner string, declaration model.ArticleImageOwner, rule model
 	return values, provenance, nil
 }
 
-func imageExecutable(project, spelling string) (string, string, error) {
+func imageExecutable(ctx context.Context, project, spelling string) (string, string, error) {
 	local := strings.HasPrefix(spelling, "./")
 	path := joined(project, spelling)
 	real, err := store.CanonicalWithin(string(filepath.Separator), path)
@@ -162,21 +139,30 @@ func imageExecutable(project, spelling string) (string, string, error) {
 	if err != nil || !info.Mode().IsRegular() || info.Mode().Perm()&0111 == 0 {
 		return "", "", nil
 	}
-	digest, err := store.FileSHA256(real)
+	digest, err := store.FileSHA256(ctx, real)
+	if ctx.Err() != nil {
+		return "", "", ctx.Err()
+	}
 	if err != nil {
 		return "", "", nil
 	}
 	return real, digest, nil
 }
 
-func imageFingerprint(job imageJob, executableDigest string) (string, error) {
+func imageFingerprint(ctx context.Context, job imageJob, executableDigest string) (string, error) {
 	inputs := make([]string, 0, len(job.sources))
 	for _, path := range job.sources {
+		if err := ctx.Err(); err != nil {
+			return "", err
+		}
 		info, err := os.Stat(path)
 		if err != nil || !info.Mode().IsRegular() {
 			return "", imageRuleError(job.plan.Owner, job.plan.ID, "missing or non-regular source "+filepath.Base(path))
 		}
-		digest, err := store.FileSHA256(path)
+		digest, err := store.FileSHA256(ctx, path)
+		if ctx.Err() != nil {
+			return "", ctx.Err()
+		}
 		if err != nil {
 			return "", imageRuleError(job.plan.Owner, job.plan.ID, "cannot read source "+filepath.Base(path))
 		}
@@ -190,7 +176,7 @@ func imageFingerprint(job imageJob, executableDigest string) (string, error) {
 	return fmt.Sprintf("%x", sha256.Sum256(data)), nil
 }
 
-func imageDecision(job imageJob, exists bool) (string, error) {
+func imageDecision(ctx context.Context, job imageJob, exists bool) (string, error) {
 	record := job.record
 	switch {
 	case record.Version == 1 && record.Attempt == "failed":
@@ -206,7 +192,7 @@ func imageDecision(job imageJob, exists bool) (string, error) {
 	case record.Fingerprint != job.fingerprint:
 		return "changed_inputs", nil
 	}
-	digest, err := store.FileSHA256(job.target)
+	digest, err := store.FileSHA256(ctx, job.target)
 	if err != nil {
 		return "", err
 	}
@@ -247,6 +233,9 @@ func (p *Prepared) prepareArticleImages(repo, source, legacyAssets string, layou
 		}
 		if owner == "" {
 			indexed, err := content.ResolveIndexedEntriesWithUniqueOwner(articles, p.Plan.Article, p.articleNeedsImageOwner)
+			if errors.Is(err, content.ErrAmbiguousImageOwner) {
+				return err
+			}
 			if err == nil && p.articleNeedsImageOwner(indexed) {
 				return output.Usage("article image owner does not match the selected source", "use its canonical indexed path")
 			}
@@ -329,12 +318,16 @@ func (p *Prepared) selectImageJob(job imageJob, records []store.ImageRecord) (im
 			break
 		}
 	}
-	executable, digest, err := imageExecutable(p.project, job.plan.Renderer)
+	ctx := task.Context(p.Context)
+	executable, digest, err := imageExecutable(ctx, p.project, job.plan.Renderer)
 	if err != nil {
+		if ctx.Err() != nil {
+			return job, ctx.Err()
+		}
 		return job, imageRuleError(job.plan.Owner, job.plan.ID, err.Error())
 	}
 	job.executable = executable
-	job.fingerprint, err = imageFingerprint(job, digest)
+	job.fingerprint, err = imageFingerprint(ctx, job, digest)
 	if err != nil {
 		return job, err
 	}
@@ -342,7 +335,7 @@ func (p *Prepared) selectImageJob(job imageJob, records []store.ImageRecord) (im
 	if err != nil && !errors.Is(err, os.ErrNotExist) {
 		return job, err
 	}
-	job.plan.Reason, err = imageDecision(job, info != nil)
+	job.plan.Reason, err = imageDecision(ctx, job, info != nil)
 	job.plan.Action = "render"
 	if job.plan.Reason == "matching_success" {
 		job.plan.Action = "reuse"
@@ -373,27 +366,27 @@ func (p *Prepared) checkImageStateOverlap() error {
 func (p *Prepared) checkImageInventory(jobs []imageJob, records []store.ImageRecord) error {
 	for i, job := range jobs {
 		conflict := func(detail string) error { return imageRuleError(job.plan.Owner, job.plan.ID, detail) }
-		if store.PathsAlias(p.Plan.OutputPath, job.target) {
+		if store.FileClaimsOverlap(p.Plan.OutputPath, job.target) {
 			return conflict("article output conflicts with target " + job.plan.Target)
 		}
 		for _, source := range job.sources {
-			if store.PathsAlias(p.Plan.OutputPath, source) {
+			if store.FileClaimsOverlap(p.Plan.OutputPath, source) {
 				return conflict("article output conflicts with source " + pipelineRelative(p.project, source))
 			}
 		}
 		for j, other := range jobs {
-			if i < j && store.PathsAlias(job.target, other.target) {
+			if i < j && store.FileClaimsOverlap(job.target, other.target) {
 				return conflict("another producer claims target " + job.plan.Target)
 			}
 			for _, source := range other.sources {
-				if store.PathsAlias(job.target, source) {
+				if store.FileClaimsOverlap(job.target, source) {
 					return conflict("target conflicts with a declared source " + job.plan.Target)
 				}
 			}
 		}
 		claimed := false
 		for _, record := range records {
-			if !store.PathsAlias(job.target, joined(p.project, record.Target)) {
+			if !store.FileClaimsOverlap(job.target, joined(p.project, record.Target)) {
 				continue
 			}
 			if claimed || job.plan.Owner != record.Owner || job.plan.ID != record.Rule ||
@@ -415,7 +408,7 @@ func (p *Prepared) checkImageInventory(jobs []imageJob, records []store.ImageRec
 		if err != nil || filepath.Ext(target) != ".png" {
 			return output.Usage("invalid article image ownership target", "")
 		}
-		if store.PathsAlias(p.Plan.OutputPath, target) {
+		if store.FileClaimsOverlap(p.Plan.OutputPath, target) {
 			return imageRuleError(record.Owner, record.Rule, "article output conflicts with owned target "+record.Target)
 		}
 	}
@@ -437,9 +430,14 @@ func (p *Prepared) checkImageLegacyPipeline(jobs []imageJob, records []store.Ima
 	}
 	sort.Strings(rootPaths)
 	for _, root := range rootPaths {
-		stages, _, err := runPipelineContext(ctx, p.project, root, p.config.Pipeline, true, nil, filepath.Join(p.project, store.ImageStateDirectory))
+		stages, _, err := runPipelineContext(ctx, p.project, root, p.config.Pipeline, true, nil, filepath.Join(p.project, store.ImageStateDirectory), p.Plan.OutputPath)
 		if err != nil {
 			return err
+		}
+		for _, stage := range stages {
+			if store.FileClaimsOverlap(p.Plan.OutputPath, joined(p.project, stage.Output)) {
+				return output.Usage("article output conflicts with legacy pipeline output "+stage.Output, "")
+			}
 		}
 		for _, job := range jobs {
 			if pathUnder(root, job.target) {
@@ -450,11 +448,11 @@ func (p *Prepared) checkImageLegacyPipeline(jobs []imageJob, records []store.Ima
 				}
 			}
 			for _, stage := range stages {
-				if store.PathsAlias(job.target, joined(p.project, stage.Output)) || store.PathsAlias(job.target, joined(p.project, stage.Input)) {
+				if store.FileClaimsOverlap(job.target, joined(p.project, stage.Output)) || store.PathsAlias(job.target, joined(p.project, stage.Input)) {
 					return imageRuleError(job.plan.Owner, job.plan.ID, "target conflicts with legacy pipeline "+job.plan.Target)
 				}
 				for _, source := range job.sources {
-					if store.PathsAlias(source, joined(p.project, stage.Output)) {
+					if store.FileClaimsOverlap(source, joined(p.project, stage.Output)) {
 						return imageRuleError(job.plan.Owner, job.plan.ID, "source conflicts with legacy pipeline "+stage.Output)
 					}
 				}
@@ -466,7 +464,7 @@ func (p *Prepared) checkImageLegacyPipeline(jobs []imageJob, records []store.Ima
 		for _, record := range records {
 			target := joined(p.project, record.Target)
 			for _, stage := range stages {
-				if store.PathsAlias(target, joined(p.project, stage.Output)) || store.PathsAlias(target, joined(p.project, stage.Input)) {
+				if store.FileClaimsOverlap(target, joined(p.project, stage.Output)) || store.PathsAlias(target, joined(p.project, stage.Input)) {
 					return imageRuleError(record.Owner, record.Rule, "owned target conflicts with legacy pipeline "+record.Target)
 				}
 			}
@@ -479,6 +477,22 @@ func (p *Prepared) checkImageLegacyPipeline(jobs []imageJob, records []store.Ima
 }
 
 func pathUnder(root, path string) bool {
-	rel, err := filepath.Rel(root, path)
-	return err == nil && model.ImageRelativePath(filepath.ToSlash(rel))
+	_, ok := pathBelow(root, path)
+	return ok
+}
+
+func pathBelow(root, path string) (string, bool) {
+	relative, err := filepath.Rel(root, path)
+	if err == nil && model.ImageRelativePath(filepath.ToSlash(relative)) {
+		return filepath.Join(root, relative), true
+	}
+	for ancestor := filepath.Dir(path); ancestor != filepath.Dir(ancestor); ancestor = filepath.Dir(ancestor) {
+		if store.PathsAlias(root, ancestor) {
+			relative, err := filepath.Rel(ancestor, path)
+			if err == nil && model.ImageRelativePath(filepath.ToSlash(relative)) {
+				return filepath.Join(root, relative), true
+			}
+		}
+	}
+	return "", false
 }

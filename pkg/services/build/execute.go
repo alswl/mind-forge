@@ -73,7 +73,7 @@ func (p *Prepared) ExecuteArtifact(repo string, runner PipelineRunner) (Artifact
 	if runner == nil {
 		runner = NewPipelineRunner(task.Context(p.Context), p.processIO)
 	}
-	_, notes, err := runPipelineContext(ctx, p.project, p.assets, p.config.Pipeline, false, runner, p.imageStateExclusion())
+	_, notes, err := runPipelineContext(ctx, p.project, p.assets, p.config.Pipeline, false, runner, p.imageStateExclusion(), "")
 	warnings = append(warnings, notes...)
 	if err != nil {
 		return Artifact{}, warnings, err

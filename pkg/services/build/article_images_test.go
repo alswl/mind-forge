@@ -92,7 +92,9 @@ func TestArticleImageRetryAfterRestoringSuccessfulInputs(t *testing.T) {
 				require.NoError(t, err)
 				require.Equal(t, reason, p.Plan.ImageRenders[0].Reason)
 				require.Equal(t, "./tools/sample-render", p.Plan.ImageRenders[0].Renderer)
-				require.NotContains(t, strings.Join(p.Plan.ImageRenders[0].TextLines(), "\n"), "sentinel")
+				encoded, err := json.Marshal(p.Plan.ImageRenders[0])
+				require.NoError(t, err)
+				require.NotContains(t, string(encoded), "sentinel")
 				return p
 			}
 			build := func(options Options) (Artifact, error) {
@@ -232,7 +234,8 @@ func TestArticleImageInvalidStagedOutputAndIncompleteAttempt(t *testing.T) {
 	var failure *outcome.Error
 	require.ErrorAs(t, err, &failure)
 	require.Equal(t, "image_render_failed", failure.Kind)
-	require.Contains(t, string(failure.ImageRenders), `"failure_kind":"invalid_output"`)
+	require.Len(t, failure.ImageRenders, 1)
+	require.Equal(t, "invalid_output", *failure.ImageRenders[0].FailureKind)
 	require.NoFileExists(t, p.Plan.OutputPath)
 	require.NoFileExists(t, p.imageJobs[0].target)
 	records, err := store.ReadImageRecords(root)
@@ -290,4 +293,106 @@ func TestArticleImageConcurrentBuildReplansUnderTargetLock(t *testing.T) {
 	}
 	require.ElementsMatch(t, []string{"rendered", "reused"}, outcomes)
 	require.Empty(t, rendering)
+}
+
+func TestArticleImagePreflightIncludesVirtualArticleArtifact(t *testing.T) {
+	for _, existingAssets := range []bool{true, false} {
+		config := strings.Replace(testImageConfig, "sources: [sample.svg]", "sources: []", 1)
+		config += `  pipeline:
+    - name: article-to-svg
+      input_extension: md
+      output_extension: svg
+      command: "convert {input} {output}"
+    - name: svg-to-png
+      input_extension: svg
+      output_extension: png
+      command: "convert {input} {output}"
+`
+		root := imageFixture(t, config)
+		if !existingAssets {
+			require.NoError(t, os.RemoveAll(filepath.Join(root, "assets")))
+		}
+		out := filepath.Join(root, "assets/generated/cover.md")
+		for _, dry := range []bool{true, false} {
+			_, err := Prepare(root, root, "sample", Options{Out: &out, DryRun: dry})
+			require.ErrorContains(t, err, "target conflicts with legacy pipeline")
+			require.NoFileExists(t, out)
+			require.NoDirExists(t, filepath.Join(root, "assets/generated"))
+			require.NoDirExists(t, filepath.Join(root, store.ImageStateDirectory))
+		}
+	}
+}
+
+func TestArticleImageRejectsAncestorFileClaims(t *testing.T) {
+	root := imageFixture(t, testImageConfig)
+	for _, out := range []string{"assets/generated", "assets/generated/cover.png/output.md"} {
+		path := filepath.Join(root, out)
+		for _, dry := range []bool{true, false} {
+			_, err := Prepare(root, root, "sample", Options{Out: &path, DryRun: dry})
+			require.ErrorContains(t, err, "article output conflicts with target")
+		}
+	}
+	allowed := filepath.Join(root, "assets/generated/article.md")
+	_, err := Prepare(root, root, "sample", Options{Out: &allowed})
+	require.NoError(t, err)
+	require.NoDirExists(t, filepath.Join(root, "assets/generated"))
+}
+
+func TestArticleImageRejectsAmbiguousUnindexedAliasOnlyWhenApplicable(t *testing.T) {
+	config := strings.Replace(testImageConfig, "article:docs/sample.md", "article:first/series/sample.md", 1)
+	config = strings.Replace(config, "build:", "build:\n  articles: {series/sample: {article_dir: scratch}}", 1)
+	root := imageFixture(t, config)
+	index := "schema: '1'\narticles:\n- title: First\n  article_path: first/series/sample.md\n- title: Second\n  article_path: second/series/sample.md\n"
+	putBuildFile(t, root, "mind-index.yaml", index)
+	source := putBuildFile(t, root, "scratch/01-title.md", "# Unindexed\n")
+	for _, explicit := range []*string{nil, &source} {
+		_, err := Prepare(root, root, "series/sample", Options{Source: explicit, DryRun: true})
+		require.ErrorContains(t, err, "ambiguous indexed owner for article images")
+	}
+	config = strings.Replace(config, "article:first/series/sample.md", "article:docs/sample.md", 1)
+	putBuildFile(t, root, "mind.yaml", config)
+	putBuildFile(t, root, "mind-index.yaml", index+"- title: Sample\n  article_path: docs/sample.md\n")
+	for _, explicit := range []*string{nil, &source} {
+		p, err := Prepare(root, root, "series/sample", Options{Source: explicit, DryRun: true})
+		require.NoError(t, err)
+		require.Empty(t, p.Plan.ImageRenders)
+	}
+}
+
+func TestArticleImageRevalidatesLaterReuseAfterFirstRenderer(t *testing.T) {
+	config := testImageConfig + `        - id: second
+          select: [copyright]
+          sources: [second.svg]
+          target: generated/second.png
+          renderer: {executable: ./tools/sample-render, args: [second]}
+`
+	root := imageFixture(t, config)
+	source := putBuildFile(t, root, "assets/second.svg", "before")
+	png, err := base64.StdEncoding.DecodeString(testPNG)
+	require.NoError(t, err)
+	var calls []string
+	changeSecond := false
+	options := Options{ProcessIO: ProcessIO{Run: func(cmd *exec.Cmd) error {
+		calls = append(calls, cmd.Args[1])
+		if changeSecond && cmd.Args[1] == "fixed" {
+			require.NoError(t, os.WriteFile(source, []byte("after"), 0644))
+		}
+		var request imageRequest
+		require.NoError(t, json.NewDecoder(cmd.Stdin).Decode(&request))
+		return os.WriteFile(request.Output, png, 0600)
+	}}}
+	first, err := Prepare(root, root, "sample", options)
+	require.NoError(t, err)
+	_, _, err = first.ExecuteArtifact(root, nil)
+	require.NoError(t, err)
+	putBuildFile(t, root, "assets/sample.svg", "changed")
+	second, err := Prepare(root, root, "sample", options)
+	require.NoError(t, err)
+	require.Equal(t, "reuse", second.Plan.ImageRenders[1].Action)
+	changeSecond = true
+	artifact, _, err := second.ExecuteArtifact(root, nil)
+	require.NoError(t, err)
+	require.Equal(t, []string{"fixed", "second", "fixed", "second"}, calls)
+	require.Equal(t, "changed_inputs", artifact.ImageRenders[1].Reason)
+	require.Equal(t, "rendered", artifact.ImageRenders[1].Outcome)
 }

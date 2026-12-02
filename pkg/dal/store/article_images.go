@@ -28,7 +28,10 @@ type ImageRecord struct {
 	Digest      string `json:"digest,omitempty"`
 }
 
-func FileSHA256(path string) (string, error) {
+func FileSHA256(ctx context.Context, path string) (string, error) {
+	if err := ctx.Err(); err != nil {
+		return "", err
+	}
 	if !filepath.IsAbs(path) {
 		return "", errors.New("digest requires an absolute path")
 	}
@@ -37,11 +40,27 @@ func FileSHA256(path string) (string, error) {
 		return "", err
 	}
 	defer file.Close()
+	return digestImageReader(ctx, file)
+}
+
+func digestImageReader(ctx context.Context, input io.Reader) (string, error) {
 	hash := sha256.New()
-	if _, err := io.Copy(hash, file); err != nil {
+	if _, err := io.Copy(hash, contextReader{ctx, input}); err != nil {
 		return "", err
 	}
-	return hex.EncodeToString(hash.Sum(nil)), nil
+	return hex.EncodeToString(hash.Sum(nil)), ctx.Err()
+}
+
+type contextReader struct {
+	ctx   context.Context
+	input io.Reader
+}
+
+func (reader contextReader) Read(buffer []byte) (int, error) {
+	if err := reader.ctx.Err(); err != nil {
+		return 0, err
+	}
+	return reader.input.Read(buffer)
 }
 
 func ImageStateKey(target string) string {
@@ -183,4 +202,70 @@ func StageImage(dir string) (string, func(), error) {
 		return "", nil, err
 	}
 	return filepath.Join(staging, "image.png"), func() { _ = os.RemoveAll(staging) }, nil
+}
+
+// ErrImageRecovery indicates that a storage failure also prevented rollback.
+var ErrImageRecovery = errors.New("article image storage rollback failed")
+
+// CommitImage publishes a validated image and its success record. If either
+// replacement reports a post-rename failure, restore the previous image and
+// retain the last successful fingerprint and digest in the failed record.
+func (writer AtomicWriter) CommitImage(dir, target string, data []byte, prior, success ImageRecord) error {
+	info, err := os.Lstat(target)
+	if err != nil && !errors.Is(err, os.ErrNotExist) {
+		return err
+	}
+	var previous []byte
+	if info != nil {
+		if !info.Mode().IsRegular() {
+			return errors.New("article image target is not a regular file")
+		}
+		previous, err = os.ReadFile(target)
+		if err != nil {
+			return err
+		}
+	}
+	committed, err := writer.WriteCommitted(target, data, 0644)
+	if err == nil {
+		record, encodeErr := json.Marshal(success)
+		if encodeErr != nil {
+			err = encodeErr
+		} else {
+			_, err = writer.WriteCommitted(filepath.Join(dir, "record.json"), record, 0600)
+		}
+	}
+	if err == nil || !committed {
+		return err
+	}
+
+	// Install retry state before restoring the target, including when the
+	// successful record was renamed but its directory could not be synced.
+	prior.Attempt = "failed"
+	recordErr := WriteImageRecord(dir, prior)
+	restoreErr := restoreImage(target, info, previous)
+	if recordErr != nil || restoreErr != nil {
+		return errors.Join(ErrImageRecovery, err, recordErr, restoreErr)
+	}
+	return err
+}
+
+func restoreImage(target string, info os.FileInfo, previous []byte) error {
+	if info == nil {
+		if err := os.Remove(target); err != nil {
+			return err
+		}
+		return (OSFilesystem{}).SyncDir(filepath.Dir(target))
+	}
+	if err := (AtomicWriter{}).Write(target, previous, info.Mode().Perm()); err != nil {
+		return err
+	}
+	if err := os.Chtimes(target, info.ModTime(), info.ModTime()); err != nil {
+		return err
+	}
+	file, err := os.Open(target)
+	if err != nil {
+		return err
+	}
+	defer file.Close()
+	return file.Sync()
 }

@@ -45,3 +45,18 @@ func PathsAlias(first, second string) bool {
 	return (errors.Is(firstErr, os.ErrNotExist) || errors.Is(secondErr, os.ErrNotExist)) &&
 		strings.EqualFold(first, second) && CaseInsensitivePath(filepath.Dir(first))
 }
+
+// FileClaimsOverlap checks destinations that each require a regular file.
+func FileClaimsOverlap(first, second string) bool {
+	return PathsAlias(first, second) || hasAncestor(first, second) || hasAncestor(second, first)
+}
+
+func hasAncestor(path, ancestor string) bool {
+	for parent := filepath.Dir(path); parent != path; parent = filepath.Dir(parent) {
+		if PathsAlias(parent, ancestor) {
+			return true
+		}
+		path = parent
+	}
+	return false
+}

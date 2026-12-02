@@ -49,24 +49,31 @@ type AtomicWriter struct {
 
 // Write reports a post-rename sync error without pretending that publication
 // was undone. The lifecycle component owns recovery across multiple writes.
-func (writer AtomicWriter) Write(path string, content []byte, mode os.FileMode) (writeError error) {
+func (writer AtomicWriter) Write(path string, content []byte, mode os.FileMode) error {
+	_, err := writer.WriteCommitted(path, content, mode)
+	return err
+}
+
+// WriteCommitted distinguishes failures before replacement from failures syncing
+// the directory after replacement.
+func (writer AtomicWriter) WriteCommitted(path string, content []byte, mode os.FileMode) (committed bool, writeError error) {
 	filesystem := writer.Filesystem
 	if filesystem == nil {
 		filesystem = OSFilesystem{}
 	}
 	info, err := filesystem.Lstat(path)
 	if err != nil && !errors.Is(err, os.ErrNotExist) {
-		return err
+		return false, err
 	}
 	if info != nil {
 		if !info.Mode().IsRegular() {
-			return fmt.Errorf("refusing to replace non-regular file: %s", path)
+			return false, fmt.Errorf("refusing to replace non-regular file: %s", path)
 		}
 		mode = info.Mode() & (os.ModePerm | os.ModeSetuid | os.ModeSetgid | os.ModeSticky)
 	}
 	file, err := filesystem.CreateTemp(filepath.Dir(path), "."+filepath.Base(path)+".tmp-*")
 	if err != nil {
-		return err
+		return false, err
 	}
 	closed := false
 	defer func() {
@@ -81,34 +88,34 @@ func (writer AtomicWriter) Write(path string, content []byte, mode os.FileMode) 
 	}()
 	count, err := file.Write(content)
 	if err != nil {
-		return err
+		return false, err
 	}
 	if count != len(content) {
-		return io.ErrShortWrite
+		return false, io.ErrShortWrite
 	}
 	if info != nil {
 		uid, gid, err := fileOwner(info)
 		if err != nil {
-			return err
+			return false, err
 		}
 		if err := file.Chown(uid, gid); err != nil {
-			return err
+			return false, err
 		}
 	}
 	// Writing and chown can clear special mode bits. Apply the final mode only
 	// after both, keeping the staging file private while its payload is written.
 	if err := file.Chmod(mode); err != nil {
-		return err
+		return false, err
 	}
 	if err := file.Sync(); err != nil {
-		return err
+		return false, err
 	}
 	closed = true
 	if err := file.Close(); err != nil {
-		return err
+		return false, err
 	}
 	if err := filesystem.Rename(file.Name(), path); err != nil {
-		return err
+		return false, err
 	}
-	return filesystem.SyncDir(filepath.Dir(path))
+	return true, filesystem.SyncDir(filepath.Dir(path))
 }

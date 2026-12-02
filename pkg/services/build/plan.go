@@ -304,7 +304,7 @@ func Prepare(repo, project, selector string, opts Options) (*Prepared, error) {
 		p.refreshImages = func() (*Prepared, error) { return Prepare(repo, project, selector, opts) }
 	}
 	if opts.DryRun {
-		p.Plan.Pipeline, _, err = runPipelineContext(task.Context(opts.Context), project, p.assets, config.Build.Pipeline, true, nil, p.imageStateExclusion())
+		p.Plan.Pipeline, _, err = runPipelineContext(task.Context(opts.Context), project, p.assets, config.Build.Pipeline, true, nil, p.imageStateExclusion(), "")
 		if err != nil {
 			return nil, err
 		}

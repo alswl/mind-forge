@@ -1,6 +1,7 @@
 package content
 
 import (
+	"errors"
 	"fmt"
 	"path/filepath"
 	"strings"
@@ -27,6 +28,14 @@ func ResolveIndexedArticle(project, selector string) (model.Article, error) {
 // ResolveIndexedEntries also serves read-only previews of a refreshed projection.
 func ResolveIndexedEntries(articles []model.Article, selector string) (model.Article, error) {
 	return ResolveIndexedEntriesWithUniqueOwner(articles, selector, nil)
+}
+
+var ErrAmbiguousImageOwner = errors.New("ambiguous indexed owner for article images")
+
+func ambiguousImageOwner() error {
+	failure := output.Usage(ErrAmbiguousImageOwner.Error(), "use the canonical indexed path")
+	failure.Cause = ErrAmbiguousImageOwner
+	return failure
 }
 
 // ResolveIndexedEntriesWithUniqueOwner preserves legacy precedence but refuses
@@ -63,7 +72,7 @@ func ResolveIndexedEntriesWithUniqueOwner(articles []model.Article, selector str
 			if len(matches) > 1 {
 				for _, article := range matches {
 					if needsOwner(article) {
-						return model.Article{}, output.Usage("ambiguous indexed owner for article images", "use the canonical indexed path")
+						return model.Article{}, ambiguousImageOwner()
 					}
 				}
 			}
@@ -81,6 +90,13 @@ func ResolveIndexedEntriesWithUniqueOwner(articles []model.Article, selector str
 		return matches[0], nil
 	}
 	if len(matches) > 1 {
+		if needsOwner != nil {
+			for _, article := range matches {
+				if needsOwner(article) {
+					return model.Article{}, ambiguousImageOwner()
+				}
+			}
+		}
 		return model.Article{}, output.Usage(fmt.Sprintf("ambiguous article '%s'; found %d matches", selector, len(matches)), "use the canonical article key from `mf article list`")
 	}
 	return notFound(fmt.Sprintf("article '%s' not found", selector), "run `mf article list` to see available articles")

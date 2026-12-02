@@ -60,37 +60,36 @@ func (p *Prepared) lockImages(ctx context.Context) (map[string]string, func(), e
 
 func (p *Prepared) executeImageJobs(ctx context.Context, dirs map[string]string) ([]ImageResult, error) {
 	results := make([]ImageResult, 0, len(p.imageJobs))
-	for _, job := range p.imageJobs {
+	for _, planned := range p.imageJobs {
+		job, err := p.refreshImageJob(planned)
+		if err != nil {
+			return nil, err
+		}
 		if err := ctx.Err(); err != nil {
 			return nil, err
 		}
 		result := ImageResult{ImagePlan: job.plan, Outcome: "reused", TargetState: "current"}
 		if job.plan.Action == "render" {
-			result = p.executeImageJob(ctx, dirs[p.imageLockPath(job.target)], job)
+			result, err = p.executeImageJob(ctx, dirs[p.imageLockPath(job.target)], job)
+			if err != nil {
+				return nil, err
+			}
 		}
 		if err := ctx.Err(); err != nil {
 			return nil, err
 		}
 		results = append(results, result)
 		if result.Outcome == "failed" {
-			data, err := json.Marshal(results)
-			if err != nil {
-				return nil, err
-			}
-			var lines []string
-			for _, item := range results {
-				lines = append(lines, item.TextLines()...)
-			}
 			return nil, &output.Error{
 				Kind: "image_render_failed", Message: "Required article image render failed.",
-				ImageRenders: data, DiagnosticLines: lines,
+				ImageRenders: results,
 			}
 		}
 	}
 	return results, nil
 }
 
-func (p *Prepared) executeImageJob(ctx context.Context, dir string, job imageJob) ImageResult {
+func (p *Prepared) executeImageJob(ctx context.Context, dir string, job imageJob) (ImageResult, error) {
 	result := ImageResult{ImagePlan: job.plan, Outcome: "failed", TargetState: "missing"}
 	if job.plan.Failure == "optional" {
 		result.Outcome = "degraded"
@@ -104,20 +103,22 @@ func (p *Prepared) executeImageJob(ctx context.Context, dir string, job imageJob
 	if err := store.WriteImageRecord(dir, record); err != nil {
 		kind := "io_error"
 		result.FailureKind = &kind
-		return result
+		return result, nil
 	}
 	kind, exitCode, data := p.renderImage(ctx, dir, job)
 	if kind == "" {
 		if err := os.MkdirAll(filepath.Dir(job.target), 0755); err != nil {
 			kind = "io_error"
-		} else if err := (store.AtomicWriter{}).Write(job.target, data, 0644); err != nil {
-			kind = "io_error"
 		} else {
 			success := record
 			success.Attempt, success.Fingerprint, success.Digest = "success", job.fingerprint, fmt.Sprintf("%x", sha256.Sum256(data))
-			if err := store.WriteImageRecord(dir, success); err == nil {
+			err := (store.AtomicWriter{}).CommitImage(dir, job.target, data, record, success)
+			if err == nil {
 				result.Outcome, result.TargetState = "rendered", "current"
-				return result
+				return result, nil
+			}
+			if errors.Is(err, store.ErrImageRecovery) {
+				return result, output.Internal(store.ErrImageRecovery)
 			}
 			kind = "io_error"
 		}
@@ -128,7 +129,7 @@ func (p *Prepared) executeImageJob(ctx context.Context, dir string, job imageJob
 		kind = "io_error"
 	}
 	result.FailureKind, result.RendererExitCode = &kind, exitCode
-	return result
+	return result, nil
 }
 
 func (p *Prepared) renderImage(ctx context.Context, dir string, job imageJob) (string, *int, []byte) {
@@ -177,7 +178,7 @@ func (p *Prepared) renderImage(ctx context.Context, dir string, job imageJob) (s
 	if _, err := png.Decode(bytes.NewReader(data)); err != nil {
 		return "invalid_output", nil, nil
 	}
-	if !p.imageInputsStillMatch(job) {
+	if current, err := p.refreshImageJob(job); err != nil || current.fingerprint != job.fingerprint {
 		return "inputs_changed", nil, nil
 	}
 	if ctx.Err() != nil {
@@ -186,49 +187,17 @@ func (p *Prepared) renderImage(ctx context.Context, dir string, job imageJob) (s
 	return "", nil, data
 }
 
-func (p *Prepared) imageInputsStillMatch(job imageJob) bool {
+func (p *Prepared) refreshImageJob(job imageJob) (imageJob, error) {
 	fresh, err := p.refreshImages()
-	if err != nil || !maps.Equal(fresh.imageLocks, p.imageLocks) {
-		return false
+	if err != nil {
+		return imageJob{}, err
 	}
-	for _, candidate := range fresh.imageJobs {
-		if candidate.plan.Owner == job.plan.Owner && candidate.plan.ID == job.plan.ID {
-			return candidate.fingerprint == job.fingerprint
+	if maps.Equal(fresh.imageLocks, p.imageLocks) && len(fresh.imageJobs) == len(p.imageJobs) {
+		for _, candidate := range fresh.imageJobs {
+			if candidate.plan.Owner == job.plan.Owner && candidate.plan.ID == job.plan.ID && candidate.target == job.target {
+				return candidate, nil
+			}
 		}
 	}
-	return false
-}
-
-func imageQuote(value string) string {
-	raw, _ := json.Marshal(value)
-	return string(bytes.ReplaceAll(raw, []byte{0x7f}, []byte(`\u007f`)))
-}
-
-func (plan ImagePlan) textLine() string {
-	sources, _ := json.Marshal(plan.Sources)
-	return fmt.Sprintf("Image render owner=%s id=%s renderer=%s target=%s sources=%s failure=%s action=%s reason=%s",
-		imageQuote(plan.Owner), imageQuote(plan.ID), imageQuote(plan.Renderer), imageQuote(plan.Target), sources, plan.Failure, plan.Action, plan.Reason)
-}
-
-func (plan ImagePlan) TextLines() []string {
-	lines := []string{plan.textLine()}
-	for _, field := range plan.Provenance {
-		lines = append(lines, fmt.Sprintf("  Metadata selector=%s type=%s path=%s key=%s",
-			imageQuote(field.Selector), field.Type, imageQuote(field.Path), imageQuote(field.Key)))
-	}
-	return lines
-}
-
-func (result ImageResult) TextLines() []string {
-	lines := result.ImagePlan.TextLines()
-	kind, exit := "null", "null"
-	if result.FailureKind != nil {
-		kind = *result.FailureKind
-	}
-	if result.RendererExitCode != nil {
-		exit = fmt.Sprint(*result.RendererExitCode)
-	}
-	lines[0] += fmt.Sprintf(" outcome=%s target_state=%s failure_kind=%s renderer_exit_code=%s",
-		result.Outcome, result.TargetState, kind, exit)
-	return lines
+	return imageJob{}, output.Usage("article image declarations changed during build", "retry the build")
 }
