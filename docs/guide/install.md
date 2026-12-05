@@ -28,6 +28,8 @@ interactive editor configuration.
 
 ## Check for updates
 
+The official v0.7.0 release supports this check.
+
 Run `mf version --check` to compare the running executable with the latest
 stable release from the [GitHub Latest Release API](https://api.github.com/repos/alswl/mind-forge/releases/latest).
 The check requires internet access and accepts only a valid stable SemVer tag

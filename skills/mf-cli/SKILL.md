@@ -591,7 +591,7 @@ Accepts a repeatable `--term <NAME>` (canonical name, case-sensitive exact match
 
 ### `mf build` — Build managed content or render a standalone file
 
-For an explicitly selected standalone Markdown file, use `--file <PATH>`.
+Standalone Markdown builds and watch require a source build. For an explicitly selected standalone Markdown file, use `--file <PATH>`.
 This works outside a Mind Repo and defaults to adjacent HTML. Use `--out` for a
 specific destination and `--watch` to rebuild on saves.
 
@@ -731,6 +731,22 @@ rustc, target_triple, compiler, go_version }`. In Go builds, `compiler` is `gc`,
 `go_version` identifies the actual compiler, and legacy `rustc` remains the string
 `"not applicable"`. Targets retain `x86_64|aarch64` and `linux|macos` spelling.
 Do not interpret the retained `rustc` key as a Rust runtime dependency.
+
+### Recent task entry points
+
+- `mf version --check --json` compares the executable with the latest stable
+  release. Available in official v0.7.0.
+- `mf preview PATH --listen 127.0.0.1:0 --json` starts a browser preview for
+  Git history comparison. Requires a source build. See [preview](../../docs/guide/markdown-preview.md).
+- `mf report build SLUG -p PROJECT --view chart --json` exports a report
+  available in v0.7.0. Use the [report guide](../../docs/guide/reports.md) for
+  prerequisites, WOFF2, and the source-only `mf report fragment build REPORT FRAGMENT`.
+- `mf deck build ID --out build/decks/name.html --json` exports an offline deck
+  from the project directory. Requires a source build and Node 24.
+- `mf build ID --dry-run --json` previews `data.image_renders` when managed images
+  are configured on a source build. See [image rendering](../../docs/guide/build-and-publish.md#render-images-from-article-metadata).
+- Handoff, revision and feedback projections, `publish ready`, and
+  `publish status` require a source build.
 
 ## Common Workflows
 

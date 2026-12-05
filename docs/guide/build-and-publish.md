@@ -31,6 +31,8 @@ prints a warning and leaves existing outputs in place. `mf build <article>
 
 ## Render images from article metadata
 
+Managed image rendering requires a source build.
+
 Declare image renders for a managed Article or Mind Output in the project's
 `mind.yaml`. Legacy Article owners use `article:` followed by the indexed
 project-relative file or directory path. Mind Outputs use `output:` followed by
@@ -143,7 +145,7 @@ file. It is meant to be handed to an agent.
 In category/bundle projects, build products use `build/<mind>/<output>.md|html`.
 Local publication preserves the Mind/Output path to avoid same-name collisions.
 A destination inside the project must remain under `build/`.
-Confirm a current author-approved version before a target is chosen:
+The version confirmation and target approval workflow requires a source build. Confirm a current author-approved version before choosing a target.
 
 ```bash
 output_id=projects/notes::brief::summary
