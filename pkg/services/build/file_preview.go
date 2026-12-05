@@ -17,9 +17,10 @@ import (
 
 // FilePreview keeps the document and its resource allowlist together.
 type FilePreview struct {
-	HTML       string
-	source     os.FileInfo
-	references map[string]string
+	HTML          string
+	sourcePath    string
+	sourceAtBuild os.FileInfo
+	references    map[string]string
 }
 
 func (build FileBuild) Preview(ctx context.Context, includePrivate bool) (*FilePreview, error) {
@@ -38,7 +39,7 @@ func (build FileBuild) Preview(ctx context.Context, includePrivate bool) (*FileP
 		return nil, err
 	}
 	sourcePath := filepath.Join(sourceDir, filepath.Base(build.Source))
-	preview := &FilePreview{source: info, references: make(map[string]string)}
+	preview := &FilePreview{sourcePath: build.Source, sourceAtBuild: info, references: make(map[string]string)}
 	preview.HTML, err = build.renderFile(includePrivate, htmlReferenceTransformer(func(target string) string {
 		ref, err := url.Parse(string(util.URLEscape([]byte(target), true)))
 		if err != nil || ref.IsAbs() || ref.Host != "" || ref.Path == "" || strings.HasPrefix(target, "//") || strings.HasPrefix(ref.Path, "/") {
@@ -101,7 +102,14 @@ func (preview *FilePreview) OpenResource(id string) (*os.File, error) {
 		return nil, err
 	}
 	info, err := file.Stat()
-	if err != nil || os.SameFile(info, preview.source) {
+	if err != nil || os.SameFile(info, preview.sourceAtBuild) {
+		file.Close()
+		return nil, fs.ErrPermission
+	}
+	// A failed rebuild can leave this page serving after the source was replaced.
+	// Compare against the live source using the identity of the open resource.
+	current, err := os.Stat(preview.sourcePath)
+	if (err != nil && !errors.Is(err, fs.ErrNotExist)) || (current != nil && os.SameFile(info, current)) {
 		file.Close()
 		return nil, fs.ErrPermission
 	}
