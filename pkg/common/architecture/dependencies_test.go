@@ -32,7 +32,7 @@ func dependencyViolations(root string) ([]string, error) {
 	allowed := map[string][]string{
 		"cmd":                {"pkg/services/", "pkg/config", "pkg/common/", "internal/output", "internal/version", "internal/reportcli", "pkg/server/report", "pkg/server/preview"},
 		"server/report":      {"pkg/services/report"},
-		"server/preview":     {"pkg/services/preview"},
+		"server/preview":     {"pkg/services/preview", "pkg/services/build"},
 		"internal/reportcli": {"pkg/server/report", "pkg/services/report", "internal/output"},
 		"services":           {"pkg/services/", "pkg/managers/", "pkg/dal/", "pkg/common/", "pkg/config"},
 		"managers":           {"pkg/managers/", "pkg/dal/", "pkg/common/"},

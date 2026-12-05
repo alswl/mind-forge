@@ -18,6 +18,16 @@ const fileSaveDebounce = 100 * time.Millisecond
 // Watch registers before building so a save during the initial build is queued.
 // One loop owns the timer, builds, and result reporting.
 func (build FileBuild) Watch(ctx context.Context, report func(FileArtifact, error) error) error {
+	return build.watch(ctx, func() error {
+		artifact, err := build.Execute(ctx)
+		if ctx.Err() != nil {
+			return nil
+		}
+		return report(artifact, err)
+	}, func(err error) error { return report(FileArtifact{}, err) })
+}
+
+func (build FileBuild) watch(ctx context.Context, execute func() error, reportError func(error) error) error {
 	if ctx.Err() != nil {
 		return nil
 	}
@@ -37,15 +47,11 @@ func (build FileBuild) Watch(ctx context.Context, report func(FileArtifact, erro
 	var target string
 	rebuild := func() error {
 		if err := updateFileWatchTarget(watcher, source, &target); err != nil {
-			if err := report(FileArtifact{}, build.watchError(err)); err != nil {
+			if err := reportError(build.watchError(err)); err != nil {
 				return err
 			}
 		}
-		artifact, err := build.Execute(ctx)
-		if ctx.Err() != nil {
-			return nil
-		}
-		return report(artifact, err)
+		return execute()
 	}
 	if err := rebuild(); err != nil {
 		return err
@@ -73,7 +79,7 @@ func (build FileBuild) Watch(ctx context.Context, report func(FileArtifact, erro
 			if !open {
 				return build.watchError(errors.New("filesystem event stream closed"))
 			}
-			if err := report(FileArtifact{}, build.watchError(err)); err != nil {
+			if err := reportError(build.watchError(err)); err != nil {
 				return err
 			}
 			timer.Reset(fileSaveDebounce)

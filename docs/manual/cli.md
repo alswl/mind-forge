@@ -110,6 +110,7 @@ This document contains the help content for the `mf` command-line program.
 * [`mf deck`↴](#mf-deck)
 * [`mf deck build`↴](#mf-deck-build)
 * [`mf preview`↴](#mf-preview)
+* [`mf serve`↴](#mf-serve)
 * [`mf publish`↴](#mf-publish)
 * [`mf publish ready`↴](#mf-publish-ready)
 * [`mf publish status`↴](#mf-publish-status)
@@ -168,6 +169,7 @@ mind-forge: a local-first knowledge management CLI
 * `build-file` — Render standalone Markdown to HTML (compatibility command; see mf build --file)
 * `deck` — Build offline slide decks
 * `preview` — Open a local Markdown preview for comparing Git versions
+* `serve` — Serve standalone Markdown as HTML on loopback
 * `publish` — Publish selected outputs or legacy articles to configured targets
 * `render` — Generate render prompts (emits prompts only, no output files)
 * `config` — Manage configuration
@@ -3143,6 +3145,28 @@ Examples (use a disposable directory for setup):
   Command:
     mf preview notes.md --listen 127.0.0.1:0
   Effect: Print the local URL. Open it in your browser to choose and compare versions.
+```
+
+
+## `mf serve`
+
+Serve standalone Markdown as HTML on loopback
+
+**Usage:** `mf serve [OPTIONS] --file <PATH>`
+
+###### **Options:**
+
+* `--file <PATH>` — Markdown file to preview (.md or .markdown)
+* `--watch` — Rebuild on saves; refresh the browser at the same URL
+* `--include-private` — Show Private Content in this session
+
+```text
+Examples (use a disposable directory for setup):
+  Prerequisites:
+    # Run from a directory containing notes.md.
+  Command:
+    mf serve --file notes.md --watch
+  Effect: Print a loopback URL and rebuild on save. Refresh the same URL to read the latest successful build.
 ```
 
 

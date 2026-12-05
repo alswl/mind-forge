@@ -76,17 +76,9 @@ func (build FileBuild) execute(ctx context.Context) (FileArtifact, error) {
 	if err := build.checkOutput(source); err != nil {
 		return FileArtifact{}, err
 	}
-	markdown, err := readText(build.Source)
-	if err != nil {
-		return FileArtifact{}, err
-	}
-
 	outputDir := filepath.Dir(build.Output)
 	rebase := fileReferences{from: filepath.Dir(build.Source), to: outputDir}
-	title := strings.TrimSuffix(filepath.Base(build.Source), filepath.Ext(build.Source))
-	html, err := renderHTML(markdown, title, DefaultHTMLTemplate, goldmark.WithParserOptions(
-		parser.WithASTTransformers(util.Prioritized(rebase, 100)),
-	))
+	html, err := build.renderFile(false, rebase)
 	if err != nil {
 		return FileArtifact{}, err
 	}
@@ -106,6 +98,23 @@ func (build FileBuild) execute(ctx context.Context) (FileArtifact, error) {
 		artifact.Warning = fmt.Sprintf("build %q: published %q but could not finish syncing or cleaning up: %v", build.Source, build.Output, err)
 	}
 	return artifact, nil
+}
+
+func (build FileBuild) renderFile(includePrivate bool, transformer parser.ASTTransformer) (string, error) {
+	body, err := readText(build.Source)
+	if err != nil {
+		return "", err
+	}
+	template := DefaultHTMLTemplate
+	if includePrivate {
+		template = `<p class="mf-content" aria-live="polite"><strong>Private Content review mode</strong></p>` + template
+	} else {
+		body, _ = markdown.StripPrivateCallouts(body)
+	}
+	title := strings.TrimSuffix(filepath.Base(build.Source), filepath.Ext(build.Source))
+	return renderHTML(body, title, template, goldmark.WithParserOptions(
+		parser.WithASTTransformers(util.Prioritized(transformer, 100)),
+	))
 }
 
 func (build FileBuild) overlap() error {
