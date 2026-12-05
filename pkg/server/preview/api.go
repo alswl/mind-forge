@@ -4,6 +4,7 @@ import (
 	"encoding/json"
 	"errors"
 	"fmt"
+	"io"
 	"mime"
 	"net/http"
 	"net/url"
@@ -95,6 +96,10 @@ func (api api) resource(w http.ResponseWriter, r *http.Request, name string) {
 		return
 	}
 	defer file.Close()
+	serveResource(w, r, path.Base(name), file)
+}
+
+func serveResource(w http.ResponseWriter, r *http.Request, name string, file io.ReadSeeker) {
 	kind := mime.TypeByExtension(strings.ToLower(path.Ext(name)))
 	if !strings.HasPrefix(kind, "image/") && !strings.HasPrefix(kind, "video/") && !strings.HasPrefix(kind, "audio/") {
 		kind = "application/octet-stream"
@@ -102,7 +107,7 @@ func (api api) resource(w http.ResponseWriter, r *http.Request, name string) {
 	}
 	w.Header().Set("Content-Type", kind)
 	w.Header().Set("Content-Security-Policy", "sandbox; default-src 'none'; frame-ancestors 'none'")
-	http.ServeContent(w, r, path.Base(name), time.Time{}, file)
+	http.ServeContent(w, r, name, time.Time{}, file)
 }
 
 func sourceFailure(w http.ResponseWriter, err error) {

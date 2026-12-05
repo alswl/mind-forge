@@ -16,6 +16,12 @@ import (
 const DefaultAddress = "127.0.0.1:0"
 
 func Serve(ctx context.Context, address string, source *core.Source, announce func(string) error) error {
+	return serveLocal(ctx, address, func(host, prefix string) http.Handler {
+		return api{source: source, host: host, prefix: prefix}
+	}, announce)
+}
+
+func serveLocal(ctx context.Context, address string, handler func(host, prefix string) http.Handler, announce func(string) error) error {
 	host, port, err := net.SplitHostPort(address)
 	if err != nil {
 		return fmt.Errorf("preview listen address: %w", err)
@@ -35,7 +41,7 @@ func Serve(ctx context.Context, address string, source *core.Source, announce fu
 	host = listener.Addr().String()
 	prefix := "/" + rand.Text() + "/"
 	server := &http.Server{
-		Handler: api{source: source, host: host, prefix: prefix},
+		Handler: handler(host, prefix),
 		// Expire browser preconnections before the graceful shutdown deadline.
 		ReadHeaderTimeout: 2 * time.Second,
 		IdleTimeout:       30 * time.Second,

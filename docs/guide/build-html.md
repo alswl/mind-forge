@@ -90,8 +90,8 @@ Use `--file <PATH>` to select standalone mode. A positional selector such as
 `mf build notes.md --format html` still selects managed content. Supply exactly
 one selector. `--watch` requires `--file`, and `--root`, `--project` and
 `--dry-run` apply only to managed builds. File mode defaults to HTML and accepts
-an explicit `--format html`. The standalone renderer processes the file directly,
-so review its contents before sharing the artifact.
+an explicit `--format html`. Standalone builds filter `[!mf-private]` callouts
+from the HTML, including watch rebuilds and `mf build-file`.
 
 `mf build-file <PATH>` remains available for existing scripts, with the same
 output, watch and JSON options.
@@ -117,6 +117,40 @@ use `build_file_watch_failed`. There is no extra result on shutdown.
 If the HTML was replaced and a subsequent filesystem sync or cleanup reports a
 problem, the command reports a warning on stderr and in JSON `data.warnings`
 when it emits the success result.
+
+## Local HTML preview
+
+```sh
+mf serve --file notes.md
+mf serve --file notes.md --watch
+mf serve --file notes.md --watch --include-private
+```
+
+`mf serve` accepts a standalone `.md` or `.markdown` file inside or outside a
+Mind Repo. It prints a session URL on `127.0.0.1` after the first successful
+HTML build. Open that URL in your browser. Serve uses the built-in HTML template
+and keeps the page in memory.
+
+With `--watch`, saving the source rebuilds the page. Refresh the same URL
+manually to see the latest successful build. A failed build reports the reason
+on stderr and keeps the last successful page available. If the initial build
+fails, the watcher waits for a successful save before printing the URL. Press
+Ctrl-C to stop the server and watcher.
+
+By default, the page filters `[!mf-private]` callouts. `--include-private`
+shows them and labels the page **Private Content review mode**. The flag
+applies to the current Serve invocation only. Serve leaves the source untouched
+and writes no HTML file.
+
+The server provides the page and regular local files explicitly referenced by
+its relative links or images, including parent-relative paths. It skips
+symbolic links in resource paths and blocks the Markdown source and directory
+listings. Linked local files other than images, audio and video are offered as
+downloads. The URL works only on the machine running Serve.
+
+With `--json`, the command prints the startup URL and private mode in
+`data.url` and `data.include_private`. The startup URL is also available
+with `--quiet`. Use `mf preview` to compare Markdown Git versions.
 
 ## Offline slide decks
 
