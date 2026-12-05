@@ -9,11 +9,12 @@ Install MindForge, create editable content, and produce a deliverable.
 - [Rename, move, convert, delete, and recover content](manage-content.md).
 - [Manage Additional resources and check consistency](additional-resources.md).
 - [Build and publish](build-and-publish.md).
-- [Build HTML with templates and diagrams](build-html.md).
+- [Build HTML with templates and diagrams](build-html.md), [watch standalone Markdown](build-html.md#standalone-markdown-files), or [export a slide deck](build-html.md#offline-slide-decks).
 - [Preview Markdown and compare Git versions](markdown-preview.md).
-- [Search and maintain sources](search.md).
+- [Export offline reports and reusable SVG](reports.md).
+- [Search and maintain sources](sources.md).
 - [Check and correct terms](terms.md).
 - [Work with legacy Articles](legacy-articles.md).
-- [Plan and write with agent skills](../../skills/README.md).
+- [Start, resume, review, and publish with agent skills](../../skills/README.md).
 
 For exact contracts, use the [manual](../manual/README.md).

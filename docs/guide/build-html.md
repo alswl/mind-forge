@@ -70,6 +70,8 @@ footnotes, theme/plugin suites and automatic HTTP hosting are outside this featu
 
 ## Standalone Markdown files
 
+Standalone build and watch require a source build. The official v0.7.0 release supports managed builds.
+
 ```sh
 mf build --file notes.md
 mf build --file notes.md --out preview/notes.html --watch
@@ -117,6 +119,8 @@ problem, the command reports a warning on stderr and in JSON `data.warnings`
 when it emits the success result.
 
 ## Offline slide decks
+
+Deck export requires a source build.
 
 `mf deck build <OUTPUT> --out <FILE> [--page <ID>]` builds a managed Mind
 Output as a self-contained HTML slide deck. The build uses the report worker

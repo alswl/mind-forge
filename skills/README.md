@@ -15,18 +15,23 @@ the right one fires automatically when a request matches its `description`.
 | [mf-write](mf-write/SKILL.md) | Draft, continue, revise or build prose |
 | [mf-review](mf-review/SKILL.md) | Review current text and discuss inline or chat feedback |
 | [mf-publish](mf-publish/SKILL.md) | Prepare exact bytes, record author approval and verify delivery |
+| [mf-report](mf-report/SKILL.md) | Export offline chart and table reports or reusable SVG assets |
 | [mf-cli](mf-cli/SKILL.md) | Resolve identities, locate Sources and use the CLI contracts |
 
-Use any skill directly. Writing and review can repeat on the same Output.
+Use any skill directly. Pass the full Output identity between skills and sessions. On a source build, read `mf output show ID --handoff --json` before continuing. Writing and review can repeat on the same Output.
 Changed evidence can send a specific passage back to planning for verification.
 Private Handoff and Feedback preserve context in editable Markdown across sessions.
 
 ## Getting started (5 minutes)
 
-Requires the `mf` binary. To build from source, install Go `1.26.11` and GNU Make:
+The quick start works on official v0.7.0. The handoff and publication-confirmation
+workflow and reusable report SVG exports require a source build. See the [report
+guide](../docs/guide/reports.md) for report availability and dependencies.
+
+To build from source, install Go `1.26.11` and GNU Make.
 
 ```bash
-git clone https://github.com/alswl/mind-forge.git
+git clone --recurse-submodules https://github.com/alswl/mind-forge.git
 cd mind-forge
 make build
 export PATH="$PWD/bin:$PATH"
@@ -42,6 +47,7 @@ printf '# Reference\n\nA local reference.\n' > reference.md
 mf source new ./reference.md --project notes
 mf mind new first-note --project notes
 mf output new first-note summary --file --project notes
+mf mind index --project notes
 mf mind index --check --project notes
 mf build projects/notes::first-note::summary
 ```

@@ -45,7 +45,7 @@ flowchart LR
 | **构建与发布** | 生成 Markdown 或 HTML，在 HTML 中渲染 Mermaid，自定义页面模板，运行资源转换流水线；将构建后的 Markdown 发布到本地，或生成语雀发布提示词。 |
 | **安全整理** | 预览布局转换、移动和重命名，维护支持的引用关系，恢复中断的操作；适用范围见[存储约束](docs/guide/manage-content.md)。 |
 | **术语一致性** | 维护共享术语表，检查用词并应用纠正，默认保留引用和逐字内容。 |
-| **Agent 辅助写作** | 用 `mf-plan` 调研与规划，用 `mf-write` 起草与修订；作者反馈保留在相关正文旁。 |
+| **Agent 辅助写作** | 在同一份 Output 上接续写作、读稿和修订，确认当前版本后按目标发布（源码版）。 |
 
 ## 安装
 
@@ -57,6 +57,8 @@ export PATH="${MF_INSTALL_DIR:-${XDG_BIN_HOME:-$HOME/.local/bin}}:$PATH"
 预编译版本支持 macOS、Linux 的 x86_64 和 ARM64 平台，安装脚本会校验 SHA-256。指定版本与源码构建方法见[安装指南](docs/guide/install.md)。源码构建固定使用 Go `1.26.11`，在 checkout 中运行 `hack/install.sh`。组件单元测试与外部 CLI 验收的分工见[开发流程](docs/dev/build-workflow.md)。
 
 ## 快速上手
+
+以下命令适用于正式发行版 v0.7.0。运行 `mf version --check` 可检查更新。
 
 创建一个 Mind 和两个可编辑的 Output，然后构建文章：
 
@@ -94,15 +96,9 @@ mf build projects/research::brief::design --format html
 
 ## 与 Agent 一起写作
 
-```mermaid
-flowchart LR
-  Plan["mf-plan · 调研与大纲"] --> Choice[作者反馈]
-  Choice --> Write["mf-write · 起草与修订"]
-  Write --> Build[构建与发布]
-  Write -. 重新推敲 .-> Plan
-```
+完整流程需要源码构建。用 [`mf`](skills/mf/SKILL.md) 从一个想法开始，或继续已有稿件。按需用 `mf-plan` 查证和规划、`mf-write` 起草和修订、`mf-review` 读稿和讨论反馈。各技能沿用同一个完整 Output 标识，例如 `projects/research::brief::design`。换会话时，用 `mf output show ID --handoff --json` 读回私密接续记录。
 
-两个技能围绕同一个 Mind 和选定的 Output 工作。`mf-cli` 提供命令与资料管理参考。安装方法见 [skills/](skills/README.md)。
+用 `mf-publish` 记录作者对当前版本的确认。实际交付需要明确的目标和发布授权。命令与流程见[技能索引](skills/README.md)和[构建与发布指南](docs/guide/build-and-publish.md)。
 
 ## 文档
 
@@ -111,7 +107,12 @@ flowchart LR
 | 创建与整理内容 | [Mind 与 Output](docs/guide/minds-and-outputs.md) · [移动、重命名与恢复](docs/guide/manage-content.md) |
 | 查找与复用知识 | [资料管理](docs/guide/sources.md) · [术语](docs/guide/terms.md) |
 | 生成交付物 | [构建与发布](docs/guide/build-and-publish.md) · [HTML 与图表](docs/guide/build-html.md) |
-| 查询精确行为 | [CLI 参考](docs/manual/cli.md) · [内容布局](docs/manual/content-layout.md) |
+| 构建独立 Markdown 或监听保存 | [独立 Markdown](docs/guide/build-html.md#standalone-markdown-files)（源码版） |
+| 比较 Markdown 的 Git 历史 | [浏览器预览](docs/guide/markdown-preview.md)（源码版） |
+| 导出离线报告和可复用 SVG | [报告指南](docs/guide/reports.md)（v0.7.0 支持报告，WOFF2 与 SVG 素材需源码版） |
+| 导出离线演示 | [幻灯片](docs/guide/build-html.md#offline-slide-decks)（源码版） |
+| 按元数据渲染受管图片 | [图片渲染](docs/guide/build-and-publish.md#render-images-from-article-metadata)（源码版） |
+| 查询精确行为 | [CLI 参考](docs/manual/README.md) · [内容布局](docs/manual/content-layout.md) |
 | 开发 mind-forge | [构建与测试](docs/dev/build-workflow.md) |
 
 [全部文档](docs/README.md) · `mf <command> --help`

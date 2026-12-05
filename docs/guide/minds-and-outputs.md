@@ -1,5 +1,7 @@
 # Create a mind and its outputs
 
+For agent-assisted authoring, carry the same full Output identity across skills. See the [skills index](../../skills/README.md) for resuming with a private handoff and the [publication guide](build-and-publish.md#output-paths-and-local-publishing) for confirming a version. Those workflows require a source build.
+
 Start in an initialized Mind Repo. Use `mf init` to initialize an empty directory.
 A Mind groups shared intent, reasoning, sources, and assets. It can have zero or
 more editable Outputs. Each Output can use one file or ordered Markdown blocks.

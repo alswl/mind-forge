@@ -11,6 +11,9 @@ can remain in chat. When the author requests workspace changes, use the
 supported CLI creation commands and edit the selected source. Keep the
 author's voice and leave direction and publication decisions with the author.
 
+The handoff and version-confirmation commands require a source build. Check the
+available flags with `mf output show --help` before resuming through the CLI.
+
 When continuing saved work, resolve the project, Mind and exact Output identity
 with the commands in [mf-cli](../mf-cli/SKILL.md). Read the editable source and
 its `--handoff` and `--feedback` projections. Read any cited source that

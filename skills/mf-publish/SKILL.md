@@ -5,6 +5,9 @@ description: Record author confirmation of a current Mind Forge revision, prepar
 
 # Confirm and publish a Mind Forge Output
 
+Version confirmation and target approval require a source build. Use the full
+Output identity from the authoring or review session.
+
 Resolve the exact Output using [mf-cli](../mf-cli/SKILL.md). Read the current
 text and relevant private records. Treat a clear “this version” confirmation
 as approval of that revision. When the version is clear, record it in the

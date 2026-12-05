@@ -1,5 +1,7 @@
 # Local Markdown preview and comparison API
 
+Browser preview and Git history comparison require a source build.
+
 ## Start and stop
 
 From an ordinary Git working tree, run:

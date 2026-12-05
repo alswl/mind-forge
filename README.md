@@ -49,7 +49,7 @@ builds are derived artifacts. Private content stays in the authored files for di
 | **Build and publish** | Generate Markdown or HTML, render Mermaid in HTML, customize page templates, and run asset pipelines. Publish built Markdown locally or prepare a Yuque publishing prompt. |
 | **Safe organization** | Preview layout conversions, moves, and renames; maintain supported references and recover interrupted changes. [Storage constraints](docs/guide/manage-content.md) apply. |
 | **Consistent terminology** | Maintain a shared glossary, lint usage, and apply corrections while respecting quoted and verbatim text by default. |
-| **Agent-assisted writing** | Research and outline with `mf-plan`, then draft and revise with `mf-write`; keep author feedback beside the affected text. |
+| **Agent-assisted writing** | Resume, review, and revise the same Output, then confirm its version for publication (source build). |
 
 ## Install
 
@@ -65,6 +65,8 @@ See [development checks and external acceptance](docs/dev/build-workflow.md)
 for the component-unit and CLI verification boundaries.
 
 ## Quick start
+
+These commands work on the official v0.7.0 release. Run `mf version --check` to check for updates.
 
 Create a Mind with two editable Outputs, then build an article:
 
@@ -106,16 +108,9 @@ for private markers and target configuration.
 
 ## Write with an agent
 
-```mermaid
-flowchart LR
-  Plan["mf-plan · research and outline"] --> Choice[Author feedback]
-  Choice --> Write["mf-write · draft and revise"]
-  Write --> Build[Build and publish]
-  Write -. rethink .-> Plan
-```
+The full workflow requires a source build. Use [`mf`](skills/mf/SKILL.md) to start with an idea or resume a draft. Use `mf-plan` to check evidence and plan, `mf-write` to draft and revise, and `mf-review` to read and discuss feedback. Carry the same full Output identity across skills, such as `projects/research::brief::design`. In a new session, recover the private handoff with `mf output show ID --handoff --json`.
 
-Both skills work on the same Mind and selected Output. `mf-cli` provides the
-command reference, including Source management. Install them from [skills/](skills/README.md).
+Use `mf-publish` to record the author's confirmation of the current version. Delivery requires an explicit target and publication authorization. See the [skills index](skills/README.md) and the [build and publish guide](docs/guide/build-and-publish.md).
 
 ## Documentation
 
@@ -124,7 +119,12 @@ command reference, including Source management. Install them from [skills/](skil
 | Create and organize content | [Minds and Outputs](docs/guide/minds-and-outputs.md) · [Move, rename, and recover](docs/guide/manage-content.md) |
 | Find and reuse knowledge | [Sources](docs/guide/sources.md) · [Terms](docs/guide/terms.md) |
 | Produce deliverables | [Build and publish](docs/guide/build-and-publish.md) · [HTML and diagrams](docs/guide/build-html.md) |
-| Look up exact behavior | [CLI reference](docs/manual/cli.md) · [Content layouts](docs/manual/content-layout.md) |
+| Build standalone Markdown or watch for saves | [Standalone Markdown](docs/guide/build-html.md#standalone-markdown-files) (source build) |
+| Compare Markdown revisions in Git | [Browser preview](docs/guide/markdown-preview.md) (source build) |
+| Export offline reports and reusable SVG | [Reports](docs/guide/reports.md) (reports in v0.7.0, WOFF2 and SVG assets require a source build) |
+| Export offline presentations | [Slide decks](docs/guide/build-html.md#offline-slide-decks) (source build) |
+| Render managed images from metadata | [Image rendering](docs/guide/build-and-publish.md#render-images-from-article-metadata) (source build) |
+| Look up exact behavior | [CLI reference](docs/manual/README.md) · [Content layouts](docs/manual/content-layout.md) |
 | Develop mind-forge | [Build and test](docs/dev/build-workflow.md) |
 
 [All documentation](docs/README.md) · `mf <command> --help`
