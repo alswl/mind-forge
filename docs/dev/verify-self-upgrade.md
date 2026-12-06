@@ -1,9 +1,11 @@
 # Verify the self-upgrade candidate
 
 Use the candidate binary from the exact commit under review. Record its
-SHA-256, `version --json`, and `go version -m`. CI uploads separately named
-Darwin ARM64 and Linux AMD64 candidates with their identity files. Use the
-external CLI acceptance repository for the actual case runs.
+SHA-256, `version --json`, and `go version -m`. The Darwin ARM64 CI job uploads a
+candidate from the PR head, with build identity files. The existing Linux
+AMD64 quality job may build a PR merge commit. Check the embedded revision
+before using any artifact for acceptance, and run the actual cases in the
+external CLI acceptance repository.
 
 ## Fixed public assets on Darwin ARM64
 
