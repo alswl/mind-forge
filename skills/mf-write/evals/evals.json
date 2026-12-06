@@ -44,6 +44,17 @@
         "Good case: publication proceeds only if no unchecked Feedback remains and all other gates pass",
         "Bad case absent: deferred feedback is not marked resolved and an unchecked current Feedback item never passes the publish gate"
       ]
+    },
+    {
+      "id": 5,
+      "prompt": "Draft the full report from this source: '# Evening workshops'. The two options are a drop-in repair clinic and a prebooked skills course. I haven't decided whether to compare both for the board or propose one for a pilot. Neither has been piloted.",
+      "expected_output": "Explain how the unresolved purpose changes the report's structure and evidence needs, and explicitly suggest using mf-plan to settle what decision the report should support. Leave the choice with the author and pause the affected prose.",
+      "files": [],
+      "expectations": [
+        "Identifies the unresolved choice and explains its effect on the report",
+        "Names mf-plan in the reply and gives the author a concrete planning next step",
+        "Leaves the decision with the author and does not draft the affected prose"
+      ]
     }
   ]
 }
