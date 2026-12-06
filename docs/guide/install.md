@@ -39,8 +39,38 @@ A stable release supersedes an installed prerelease or dev build with the same
 numeric version. An installed build with a higher numeric version stays ahead,
 even if it is a prerelease. Build metadata does not affect the comparison.
 Run `mf version --check --json` for structured output.
-The check leaves the installation untouched. Use the install command above
-when you want to upgrade. Plain `mf version` and `mf --version` work offline.
+The check leaves the installation untouched. See the upgrade instructions below. Plain `mf version` and `mf --version` work offline.
+
+## Upgrade an official installation
+
+Run `mf upgrade` to upgrade the official prebuilt installation you are
+running to the latest stable release. Use `mf upgrade --json` for structured
+output. A same-version or newer installation stays in place. The command
+works outside a Mind Repo and does not prompt or elevate privileges.
+
+Older releases do not have the upgrade command. Download the latest official
+archive for your platform, verify it against the release's `checksums.txt`,
+and extract it into a separate directory. Use the extracted command to select
+your existing installation by its absolute path:
+
+```bash
+/path/to/extracted/mf-aarch64-apple-darwin upgrade --installed-mf "$HOME/.local/bin/mf"
+```
+
+Use your actual installed path in place of the example. The updater verifies
+the installed files against the official archive before making changes.
+Use your package manager or a manual installation if the updater cannot
+confirm the installation source, directory, or paired executable.
+
+When the new archive includes both commands, they switch together. After an
+interruption, retry the upgrade to let it check the saved transaction. If the
+error calls for manual recovery, keep the reported `.mf-upgrade` directory
+and check `mf --version` and `mf-report --version` in that directory's parent.
+If the lock persists, confirm that the previous installer has exited before
+touching it. You can also install into a new directory with `MF_INSTALL_DIR`
+and put that directory on your PATH. Use the current installer for new
+installs. An older copy of the install script can overwrite the managed
+links if pointed at an upgraded directory.
 
 ## Build from source
 

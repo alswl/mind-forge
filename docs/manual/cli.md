@@ -8,6 +8,7 @@ This document contains the help content for the `mf` command-line program.
 
 * [`mf`↴](#mf)
 * [`mf init`↴](#mf-init)
+* [`mf upgrade`↴](#mf-upgrade)
 * [`mf project`↴](#mf-project)
 * [`mf project new`↴](#mf-project-new)
 * [`mf project list`↴](#mf-project-list)
@@ -154,6 +155,7 @@ mind-forge: a local-first knowledge management CLI
 ###### **Subcommands:**
 
 * `init` — Initialize a directory as a Mind Repo
+* `upgrade` — Upgrade an official installation to the latest stable release
 * `project` — Manage projects
 * `article` — Manage legacy articles
 * `mind` — Manage minds, including minds without outputs
@@ -227,6 +229,26 @@ Examples (use a disposable directory for setup):
   Command:
     mf init .
   Effect: Initialize the disposable repository without external services.
+```
+
+
+## `mf upgrade`
+
+Upgrade an official installation to the latest stable release
+
+**Usage:** `mf upgrade [OPTIONS]`
+
+###### **Options:**
+
+* `--installed-mf <PATH>` — Upgrade the official installation at the given absolute mf path
+
+```text
+Examples (use a disposable directory for setup):
+  Prerequisites:
+    # An official installation and internet access are required.
+  Command:
+    mf upgrade
+  Effect: Upgrade the running official installation to the latest stable release.
 ```
 
 

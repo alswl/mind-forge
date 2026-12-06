@@ -115,4 +115,12 @@ install_pair "$scratch/a/mf" "" v0.7.0 >/dev/null
 cmp "$scratch/a/mf" "$install_dir/mf"
 cmp "$scratch/b/mf-report" "$install_dir/mf-report"
 [ ! -e "$install_dir/.mf-install.lock" ]
-printf '%s\n' 'Installer unit checks passed (rollback, fresh install failure, concurrency, legacy)'
+mkdir "$install_dir/.mf-upgrade"
+if install_pair "$scratch/b/mf" "$scratch/b/mf-report" v0.7.0 > "$scratch/managed.log" 2>&1; then
+    die 'Expected the installer to refuse a managed installation'
+fi
+grep -Fq 'Managed installation at' "$scratch/managed.log"
+cmp "$scratch/a/mf" "$install_dir/mf"
+cmp "$scratch/b/mf-report" "$install_dir/mf-report"
+[ ! -e "$install_dir/.mf-install.lock" ]
+printf '%s\n' 'Installer unit checks passed (rollback, fresh install failure, concurrency, legacy, managed guard)'

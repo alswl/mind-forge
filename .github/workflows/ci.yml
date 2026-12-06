@@ -76,6 +76,54 @@ jobs:
       artifact: mf-go-${{ github.sha }}-linux-amd64
       sha256: ${{ steps.candidate.outputs.sha256 }}
 
+  darwin-upgrade-candidate:
+    needs: scope
+    if: needs.scope.outputs.run == 'true'
+    runs-on: macos-15
+    env:
+      CANDIDATE_REVISION: ${{ github.event.pull_request.head.sha || github.sha }}
+    steps:
+      - uses: actions/checkout@v5
+        with:
+          submodules: true
+          ref: ${{ env.CANDIDATE_REVISION }}
+      - uses: actions/setup-go@924ae3a1cded613372ab5595356fb5720e22ba16 # v6
+        with:
+          go-version: '1.26.11'
+          cache-dependency-path: go.sum
+      - name: Check upgrade components on Darwin ARM64
+        env:
+          CGO_ENABLED: '0'
+        run: |
+          test "$(go env GOHOSTOS)/$(go env GOHOSTARCH)" = darwin/arm64
+          go test ./pkg/dal/upgrade ./pkg/services/versioncheck
+          make build build-report
+      - name: Record candidate identity
+        run: |
+          test -z "$(git status --porcelain)"
+          revision=$(git rev-parse HEAD)
+          test "$revision" = "$CANDIDATE_REVISION"
+          for binary in mf mf-report; do
+            go version -m "bin/$binary" > "bin/$binary-build-info.txt"
+            awk -F '\t' -v revision="$revision" '$2 == "build" && $3 == ("vcs.revision=" revision) {found=1} END {exit !found}' "bin/$binary-build-info.txt"
+          done
+          bin/mf version --json > bin/version.json
+          bin/mf-report --version > bin/report-version.txt
+          (cd bin && shasum -a 256 mf mf-report > checksums.txt)
+      - uses: actions/upload-artifact@v6
+        with:
+          name: mf-go-${{ env.CANDIDATE_REVISION }}-darwin-arm64
+          path: |
+            bin/mf
+            bin/mf-report
+            bin/mf-build-info.txt
+            bin/mf-report-build-info.txt
+            bin/version.json
+            bin/report-version.txt
+            bin/checksums.txt
+          if-no-files-found: error
+          retention-days: 7
+
   scope:
     runs-on: ubuntu-latest
     permissions:

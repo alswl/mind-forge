@@ -3,9 +3,7 @@ package versioncheck
 import (
 	"cmp"
 	"context"
-	"encoding/json"
 	"fmt"
-	"io"
 	"net/http"
 	"regexp"
 	"strings"
@@ -43,48 +41,15 @@ func check(ctx context.Context, current string, transport http.RoundTripper) (Re
 	if !ok {
 		return Result{}, fmt.Errorf("invalid local version %q", current)
 	}
-	ctx, cancel := context.WithTimeout(ctx, checkTimeout)
-	defer cancel()
-	request, err := http.NewRequestWithContext(ctx, http.MethodGet, latestReleaseURL, nil)
+	release, err := fetchRelease(ctx, latestReleaseURL, transport)
 	if err != nil {
 		return Result{}, err
 	}
-	request.Header.Set("Accept", "application/vnd.github+json")
-	client := http.Client{
-		Transport: transport,
-		CheckRedirect: func(*http.Request, []*http.Request) error {
-			return http.ErrUseLastResponse
-		},
-	}
-	response, err := client.Do(request)
-	if err != nil {
-		return Result{}, fmt.Errorf("requesting the latest release from GitHub: %w", err)
-	}
-	defer response.Body.Close()
-	if response.StatusCode != http.StatusOK {
-		return Result{}, fmt.Errorf("GitHub latest release request returned HTTP %d", response.StatusCode)
-	}
-	body, err := io.ReadAll(io.LimitReader(response.Body, maxReleaseBody+1))
-	if err != nil {
-		return Result{}, fmt.Errorf("reading the GitHub release response: %w", err)
-	}
-	if len(body) > maxReleaseBody {
-		return Result{}, fmt.Errorf("GitHub release response exceeds %d bytes", maxReleaseBody)
-	}
-	var release struct {
-		Tag        string `json:"tag_name"`
-		Draft      *bool  `json:"draft"`
-		Prerelease *bool  `json:"prerelease"`
-	}
-	if err := json.Unmarshal(body, &release); err != nil {
-		return Result{}, fmt.Errorf("invalid GitHub release JSON: %w", err)
-	}
-	latest, tagged := strings.CutPrefix(release.Tag, "v")
-	stable, valid := parseSemver(latest)
-	if !tagged || !valid || stable.prerelease || release.Draft == nil || *release.Draft ||
-		release.Prerelease == nil || *release.Prerelease {
-		return Result{}, fmt.Errorf("GitHub response does not identify a published stable SemVer release")
-	}
+	return compare(current, local, strings.TrimPrefix(release.Tag, "v")), nil
+}
+
+func compare(current string, local semver, latest string) Result {
+	stable, _ := parseSemver(latest)
 
 	result := Result{CurrentVersion: current, LatestVersion: latest, Status: UpToDate}
 	switch local.compareStable(stable) {
@@ -94,7 +59,7 @@ func check(ctx context.Context, current string, transport http.RoundTripper) (Re
 	case 1:
 		result.Status = Ahead
 	}
-	return result, nil
+	return result
 }
 
 type semver struct {
