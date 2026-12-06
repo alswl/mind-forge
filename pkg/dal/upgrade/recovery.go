@@ -12,7 +12,7 @@ import (
 func (t *Target) Recover() (err error) {
 	release, err := t.acquire()
 	if err != nil {
-		return &StageError{"upgrade_locked", err}
+		return lockFailure(err)
 	}
 	defer func() { err = errors.Join(err, release()) }()
 	var tx transaction

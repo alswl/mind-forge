@@ -27,6 +27,13 @@ type StageError struct {
 func (err *StageError) Error() string { return err.Cause.Error() }
 func (err *StageError) Unwrap() error { return err.Cause }
 
+func lockFailure(err error) error {
+	if errors.Is(err, os.ErrExist) || errors.Is(err, syscall.EWOULDBLOCK) {
+		return &StageError{"upgrade_locked", err}
+	}
+	return &StageError{"upgrade_write_failed", err}
+}
+
 type generationManifest struct {
 	Tag    string `json:"tag"`
 	MF     string `json:"mf_sha256"`
@@ -124,7 +131,7 @@ func (t *Target) staleLock() bool {
 func (t *Target) Apply(ctx context.Context, before Snapshot, bundle Bundle, oldTag, newTag string) (err error) {
 	release, err := t.acquire()
 	if err != nil {
-		return &StageError{"upgrade_locked", err}
+		return lockFailure(err)
 	}
 	defer func() {
 		if e := release(); e != nil {

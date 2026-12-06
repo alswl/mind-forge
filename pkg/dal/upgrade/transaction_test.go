@@ -93,3 +93,21 @@ func newBundle(t *testing.T) Bundle {
 	require.NoError(t, os.WriteFile(bundle.Report, []byte("replacement report"), 0700))
 	return bundle
 }
+
+func TestApplyReportsUnwritableInstallDirectory(t *testing.T) {
+	if os.Geteuid() == 0 {
+		t.Skip("requires an unprivileged user")
+	}
+	target, before := legacyFixture(t)
+	bundle := newBundle(t)
+	require.NoError(t, os.Chmod(target.Dir, 0500))
+	defer func() { require.NoError(t, os.Chmod(target.Dir, 0700)) }()
+	err := target.Apply(context.Background(), before, bundle, "v0.6.3", "v0.7.0")
+	var stage *StageError
+	require.ErrorAs(t, err, &stage)
+	require.Equal(t, "upgrade_write_failed", stage.Kind)
+	require.ErrorIs(t, err, os.ErrPermission)
+	after, err := target.Snapshot()
+	require.NoError(t, err)
+	require.Equal(t, before, after)
+}
