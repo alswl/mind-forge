@@ -84,6 +84,10 @@ install_pair() (
     trap 'finish_install "$?"' EXIT
     trap 'exit 1' HUP INT TERM
 
+    if [ -e "$install_dir/.mf-upgrade" ] || [ -L "$install_dir/.mf-upgrade" ]; then
+        die "Managed installation at $install_dir. Use mf upgrade or install into a different directory."
+    fi
+
     mkdir "$install_lock/next" "$install_lock/previous" || die 'Cannot create installation staging directories'
     install_names=mf
     install -m 0755 "$primary" "$install_lock/next/mf" || die 'Cannot stage mf'

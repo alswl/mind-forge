@@ -38,12 +38,12 @@ func runWithProcessIO(ctx context.Context, args []string, stdout, stderr io.Writ
 			_, err = io.WriteString(stdout, Manual(catalogue))
 			return err
 		}
-		if len(item.Path) > 0 && (item.Path[0] == "version" || item.Path[0] == "completion") {
+		if len(item.Path) > 0 && (item.Path[0] == "version" || item.Path[0] == "completion" || item.Path[0] == "upgrade") {
 			format := stringFlag(command, "output")
 			if boolFlag(command, "json") {
 				format = "json"
 			}
-			if item.Path[0] == "version" && boolFlag(command, "check") {
+			if item.Path[0] == "upgrade" || (item.Path[0] == "version" && boolFlag(command, "check")) {
 				diagnosticFormat = format
 			}
 			application := &app.Context{Format: format, CWD: cwd, Quiet: boolFlag(command, "quiet"), Color: !boolFlag(command, "no-color")}

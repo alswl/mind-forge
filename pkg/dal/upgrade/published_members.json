@@ -1,0 +1,272 @@
+[
+  {
+    "tag": "v0.4.1",
+    "release_id": 385972222,
+    "asset_id": 554086214,
+    "target": "aarch64-apple-darwin",
+    "asset_sha256": "43b0d9308f019dd2d100512d84133d5bf510563fd5316436cdc7517c1bf783cd",
+    "mf_sha256": "43b0d9308f019dd2d100512d84133d5bf510563fd5316436cdc7517c1bf783cd",
+    "mf_report_sha256": ""
+  },
+  {
+    "tag": "v0.4.2",
+    "release_id": 400757410,
+    "asset_id": 602753490,
+    "target": "aarch64-apple-darwin",
+    "asset_sha256": "c60ba227ba574d5ae4448ca2e486a9281d06ad1b1cde97113c2633e0d6ce0b2d",
+    "mf_sha256": "c60ba227ba574d5ae4448ca2e486a9281d06ad1b1cde97113c2633e0d6ce0b2d",
+    "mf_report_sha256": ""
+  },
+  {
+    "tag": "v0.4.2",
+    "release_id": 400757410,
+    "asset_id": 602753304,
+    "target": "aarch64-unknown-linux-gnu",
+    "asset_sha256": "730b86ad2aaa02d01080821a462c803559461823b5afd0082efdc47dc47e92f0",
+    "mf_sha256": "730b86ad2aaa02d01080821a462c803559461823b5afd0082efdc47dc47e92f0",
+    "mf_report_sha256": ""
+  },
+  {
+    "tag": "v0.4.2",
+    "release_id": 400757410,
+    "asset_id": 602753161,
+    "target": "x86_64-apple-darwin",
+    "asset_sha256": "8fb7ab370a2596a8f586b50a2f77b0797a98aa00fc4ca3b60d63040f8cbf16cf",
+    "mf_sha256": "8fb7ab370a2596a8f586b50a2f77b0797a98aa00fc4ca3b60d63040f8cbf16cf",
+    "mf_report_sha256": ""
+  },
+  {
+    "tag": "v0.4.2",
+    "release_id": 400757410,
+    "asset_id": 602753059,
+    "target": "x86_64-unknown-linux-gnu",
+    "asset_sha256": "b6b54be54041d6b06bdf6acf75c9bc95e8c5efe0b9a83834bd5a805efdaca8aa",
+    "mf_sha256": "b6b54be54041d6b06bdf6acf75c9bc95e8c5efe0b9a83834bd5a805efdaca8aa",
+    "mf_report_sha256": ""
+  },
+  {
+    "tag": "v0.5.2",
+    "target": "aarch64-apple-darwin",
+    "release_id": 446066795,
+    "asset_id": 751031515,
+    "asset_sha256": "41c8880fa3019ae85ded473f58fe16a7578f33b140b4b08be404d93a1f236743",
+    "mf_sha256": "13c92e01d08995d669f7e859e2692ec84bf56b5f92588f6c358fc7e5cced4768",
+    "mf_report_sha256": ""
+  },
+  {
+    "tag": "v0.5.2",
+    "release_id": 446066795,
+    "asset_id": 751031519,
+    "target": "aarch64-unknown-linux-gnu",
+    "asset_sha256": "9be6a835cd4f40ec9f967eee36e51d363b04de95ebdf90fedb4365e5494ec088",
+    "mf_sha256": "fe279651897d7f1727f8977615a6a1f6c89f2736ebd83de36e00569f80773e88",
+    "mf_report_sha256": ""
+  },
+  {
+    "tag": "v0.5.2",
+    "release_id": 446066795,
+    "asset_id": 751031521,
+    "target": "x86_64-apple-darwin",
+    "asset_sha256": "a0a2f1569e29b186b2c8dbf9c5852dae12c230c70026611a8061722d048f28d0",
+    "mf_sha256": "3f83407d1fc0559cf5e8eb4c93197f1c1bd63d6686c2583293a7c3b68536fa77",
+    "mf_report_sha256": ""
+  },
+  {
+    "tag": "v0.5.2",
+    "release_id": 446066795,
+    "asset_id": 751031522,
+    "target": "x86_64-unknown-linux-gnu",
+    "asset_sha256": "0ecb2c53be1c1fec15353974f8c966c3e90a9840a0d8f41b63c98a2b76784b07",
+    "mf_sha256": "107268192975af1f0eb1d938e6eb27204a62e3d74a0184dc60752f69911e422c",
+    "mf_report_sha256": ""
+  },
+  {
+    "tag": "v0.5.3",
+    "release_id": 449539614,
+    "asset_id": 761962070,
+    "target": "aarch64-apple-darwin",
+    "asset_sha256": "7de7543a073d8ffddbe7fb4a7e343399637fd199cd3d06bc4091451a4555b406",
+    "mf_sha256": "1d277341bf363423f03f8899b5fde2853095ab432447ec0c47870527a34ae972",
+    "mf_report_sha256": ""
+  },
+  {
+    "tag": "v0.5.3",
+    "release_id": 449539614,
+    "asset_id": 761962062,
+    "target": "aarch64-unknown-linux-gnu",
+    "asset_sha256": "e06ec51a447ae4a5ea8c1fcae130f2d6bbfe406c06680eb35848e317c330e3a0",
+    "mf_sha256": "9f8da641b016f4a92b100d36e325efe7947afee0baa421513f72520f92b75c91",
+    "mf_report_sha256": ""
+  },
+  {
+    "tag": "v0.5.3",
+    "release_id": 449539614,
+    "asset_id": 761962060,
+    "target": "x86_64-apple-darwin",
+    "asset_sha256": "cee284c140efce6014ebff3a075778cee01bdaffc1dbfee3e4d9bd51d81580d8",
+    "mf_sha256": "843a3350c8b857ca0113becc2147584100202595a9410b5838e9ae02deed7e36",
+    "mf_report_sha256": ""
+  },
+  {
+    "tag": "v0.5.3",
+    "release_id": 449539614,
+    "asset_id": 761962057,
+    "target": "x86_64-unknown-linux-gnu",
+    "asset_sha256": "f4c629b53c2b452142e3dd4033a62182c12db85e01e9bb2e54ee005b21926538",
+    "mf_sha256": "3257bd9dcfa90aa5888a7f8b50fa5f4be4652f1b5a96f03b280be3ae61d55c9f",
+    "mf_report_sha256": ""
+  },
+  {
+    "tag": "v0.6.0",
+    "release_id": 451003219,
+    "asset_id": 766685085,
+    "target": "aarch64-apple-darwin",
+    "asset_sha256": "44906df88e98edfd61b27ab8d6bc11e07249ed19abc6febb01b786c666d163c4",
+    "mf_sha256": "72b8a2e80598dc53f9d050db6995d10ed3dd6adcfcd2e70c626244c9ac403c83",
+    "mf_report_sha256": ""
+  },
+  {
+    "tag": "v0.6.0",
+    "release_id": 451003219,
+    "asset_id": 766685083,
+    "target": "aarch64-unknown-linux-gnu",
+    "asset_sha256": "4c31c6717905e5d3925478fc4d1b99e1737f144773eb9de6fb5005b0186e07ee",
+    "mf_sha256": "5fd8a5324e94938d63756812eb20ef45aa79ef5513b9a8bf1d94d0079f283b21",
+    "mf_report_sha256": ""
+  },
+  {
+    "tag": "v0.6.0",
+    "release_id": 451003219,
+    "asset_id": 766685088,
+    "target": "x86_64-apple-darwin",
+    "asset_sha256": "6c67c34083e5a245a25687707f6f5abf109ebbe5f5d8c83503af48eab15b9d42",
+    "mf_sha256": "0460bb6fde08efdc054e33eb8814835b436be113f89a10a7f02a57e640350be9",
+    "mf_report_sha256": ""
+  },
+  {
+    "tag": "v0.6.1",
+    "release_id": 452616788,
+    "asset_id": 771592227,
+    "target": "aarch64-apple-darwin",
+    "asset_sha256": "0305db8a1c8c4d4802197a4e0c45c93687ab46e88022ddb50d8745f6364de318",
+    "mf_sha256": "726b750e04b8b52f6fb0535e27f7afa39af77c21e774d821ccd3ac3f8fb2c600",
+    "mf_report_sha256": ""
+  },
+  {
+    "tag": "v0.6.1",
+    "release_id": 452616788,
+    "asset_id": 771592229,
+    "target": "aarch64-unknown-linux-gnu",
+    "asset_sha256": "2313d9f68f53cd8c78cc0f00cd2d7345545360978adc855359943bfe50de157d",
+    "mf_sha256": "477b2c867db903ef079076336af5d7b02c869c9400869310279bcb0a4e9dede8",
+    "mf_report_sha256": ""
+  },
+  {
+    "tag": "v0.6.1",
+    "release_id": 452616788,
+    "asset_id": 771592233,
+    "target": "x86_64-apple-darwin",
+    "asset_sha256": "311a4888b1d70aa586e532e6c3b898eebebd22ebc270f0c7a0cd70a9492cd52c",
+    "mf_sha256": "b4d8811aa5f1954bf07f5b87b82f69a5aabcc287c6919ea7c52dd9e8b6ba0c3e",
+    "mf_report_sha256": ""
+  },
+  {
+    "tag": "v0.6.1",
+    "release_id": 452616788,
+    "asset_id": 771592232,
+    "target": "x86_64-unknown-linux-gnu",
+    "asset_sha256": "9683b3fcbbcff7044fa7989882434701c7e35ff71badade97bc9bb66d7b91f3a",
+    "mf_sha256": "16ad1291c5654129371929e276ff79159132dd01909b15e62ef3bec216f7b9f4",
+    "mf_report_sha256": ""
+  },
+  {
+    "tag": "v0.6.2",
+    "release_id": 452685975,
+    "asset_id": 771806553,
+    "target": "aarch64-apple-darwin",
+    "asset_sha256": "4f789e832f6e9c410474bbce03d93cf003b05cf901761c36a60c64af835633e1",
+    "mf_sha256": "8ad314740653ad4f9d0ca47d339824c93ab6c4871df61a153d6b991d5c1f9d49",
+    "mf_report_sha256": ""
+  },
+  {
+    "tag": "v0.6.2",
+    "release_id": 452685975,
+    "asset_id": 771806556,
+    "target": "aarch64-unknown-linux-gnu",
+    "asset_sha256": "9483cfcd49807e3f5f6e4667ab8d5a69a0c8642ba46d7fd9a1e1fc8c449995c8",
+    "mf_sha256": "9f7b9cf6b821be8621e0ae2bc63ddb4b8b10c51dd9fb4469050dfafe13a0e9af",
+    "mf_report_sha256": ""
+  },
+  {
+    "tag": "v0.6.2",
+    "release_id": 452685975,
+    "asset_id": 771806555,
+    "target": "x86_64-unknown-linux-gnu",
+    "asset_sha256": "dcf861df1a105453fd1ca09c1069549fac9f286782d7f0c71f6c6c8332713dbd",
+    "mf_sha256": "07db03638a4df25325074921c011e55112b15b9502f99216537774aae883d307",
+    "mf_report_sha256": ""
+  },
+  {
+    "tag": "v0.6.3",
+    "target": "aarch64-apple-darwin",
+    "release_id": 455364981,
+    "asset_id": 782773738,
+    "asset_sha256": "83e1fdf7221762d710fc30823f6c30d6a07c7a7c2586103b419733d9c7f1a9c7",
+    "mf_sha256": "d714b833d7fb0de1501fc47ee6e3bbb58081e481185522b0cd029a928b275aa7",
+    "mf_report_sha256": ""
+  },
+  {
+    "tag": "v0.6.3",
+    "release_id": 455364981,
+    "asset_id": 782773735,
+    "target": "aarch64-unknown-linux-gnu",
+    "asset_sha256": "49c8d07537fe5ffd1b51178829f05f6da01d2ffe0bd25cec016486cdbc98ead6",
+    "mf_sha256": "759889504032f4fac46ec4c30b24bdf2c9d1613817b056a8ec4757f128b95941",
+    "mf_report_sha256": ""
+  },
+  {
+    "tag": "v0.6.3",
+    "release_id": 455364981,
+    "asset_id": 782773736,
+    "target": "x86_64-apple-darwin",
+    "asset_sha256": "928f4c01f42a58c03975615af1fed2bcb8af4e5e2590f6274744ccaaa90c5f8d",
+    "mf_sha256": "a6c296020e6d86e8cd793b675659ff377afad42513b7ba7ce1590c904c0fae24",
+    "mf_report_sha256": ""
+  },
+  {
+    "tag": "v0.6.3",
+    "release_id": 455364981,
+    "asset_id": 782773742,
+    "target": "x86_64-unknown-linux-gnu",
+    "asset_sha256": "b68e4fbb945e1dfc93cbf45b021e44ff7a1d545b8bbc074781afe3046ad8a076",
+    "mf_sha256": "87f39c24bad4724c08f1112369fd4e23c9042063ef41e6506e6d59f317127de1",
+    "mf_report_sha256": ""
+  },
+  {
+    "tag": "v0.7.0",
+    "target": "aarch64-apple-darwin",
+    "release_id": 461379132,
+    "asset_id": 803654275,
+    "asset_sha256": "a2c5523b6f79ae911d27195b2baa3e61d22ab282771b7b855504db4b3221c6c0",
+    "mf_sha256": "e83e1e9b3c1073eb5ad339a412db18b07a6fd199b297838abce958cf7ba96e68",
+    "mf_report_sha256": "0ea09bdf2d3b635abdb4b65ff25a9e37ca47418383a7464e3ae3b812ce30de5b"
+  },
+  {
+    "tag": "v0.7.0",
+    "release_id": 461379132,
+    "asset_id": 803654276,
+    "target": "aarch64-unknown-linux-gnu",
+    "asset_sha256": "1e88e7bd0538f27dacade722efb63372bafbddec10e816007f37eefe08d07afe",
+    "mf_sha256": "ba24ce68234ca182b565e6d8375c4abbe315e9878557e22b41dd2883e8fcfe84",
+    "mf_report_sha256": "d3e1dfba3897d7a9b22dfb23837a603ebdcd72d3ce4b8d9751d1563e58f3f71d"
+  },
+  {
+    "tag": "v0.7.0",
+    "release_id": 461379132,
+    "asset_id": 803654277,
+    "target": "x86_64-unknown-linux-gnu",
+    "asset_sha256": "c553c6a548841b6cb38c1679450e1de556ab8ce0373310d1f5298faa6cc226a2",
+    "mf_sha256": "17dbbb09995e43ee96e0cdef63fb86aeca3682b62d0e3f28b15563d0f092f996",
+    "mf_report_sha256": "67539f40eeca9187a549eafd605546067ff90ebf52c932dda0efa5ed988ca159"
+  }
+]

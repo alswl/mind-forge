@@ -188,6 +188,44 @@
     },
     {
       "path": [
+        "upgrade"
+      ],
+      "aliases": [],
+      "about": "Upgrade an official installation to the latest stable release",
+      "usage": "upgrade [OPTIONS]",
+      "required_subcommand": false,
+      "repo_required": false,
+      "access": "write",
+      "flags": [
+        {
+          "name": "installed-mf",
+          "short": "",
+          "kind": "string",
+          "repeat": false,
+          "required": false,
+          "hidden": false,
+          "value_name": "PATH",
+          "help": "Upgrade the official installation at the given absolute mf path",
+          "aliases": [],
+          "conflicts": [],
+          "requires": []
+        }
+      ],
+      "arguments": [],
+      "help": "Upgrade an official installation to the latest stable release\n\nUsage: mf upgrade [OPTIONS]\n\nOptions:\n      --installed-mf <PATH>     Upgrade the official installation at the given absolute mf path\n      --root <PATH>             Mind Repo root directory\n      --config <PATH>           Config file path\n  -v, --verbose...              Verbose output\n  -q, --quiet                   Silence non-error output\n  -o, --output <FORMAT>         Output format [default: text] [possible values:\n                                text, json]\n      --json                    Shorthand for --output json\n      --no-color                Disable colored output\n  -p, --project <NAME_OR_PATH>  Project name or path (cwd-relative,\n                                repo-relative, or absolute)\n  -h, --help                    Print help\n  -V, --version                 Print version\n",
+      "help_default": "Upgrade an official installation to the latest stable release\n\nUsage: mf upgrade [OPTIONS]\n\nOptions:\n      --installed-mf <PATH>     Upgrade the official installation at the given absolute mf path\n      --root <PATH>             Mind Repo root directory\n      --config <PATH>           Config file path\n  -v, --verbose...              Verbose output\n  -q, --quiet                   Silence non-error output\n  -o, --output <FORMAT>         Output format [default: text] [possible values:\n                                text, json]\n      --json                    Shorthand for --output json\n      --no-color                Disable colored output\n  -p, --project <NAME_OR_PATH>  Project name or path (cwd-relative,\n                                repo-relative, or absolute)\n  -h, --help                    Print help\n  -V, --version                 Print version\n",
+      "examples": [
+        {
+          "prerequisites": [
+            "# An official installation and internet access are required."
+          ],
+          "command": "mf upgrade",
+          "effect": "Upgrade the running official installation to the latest stable release."
+        }
+      ]
+    },
+    {
+      "path": [
         "project"
       ],
       "aliases": [],

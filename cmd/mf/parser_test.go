@@ -10,7 +10,7 @@ func TestCommandSpecFrozenTreeAndAliases(t *testing.T) {
 	if err != nil {
 		t.Fatal(err)
 	}
-	if len(spec.Commands) != 138 {
+	if len(spec.Commands) != 139 {
 		t.Fatalf("command inventory changed: %d", len(spec.Commands))
 	}
 	for _, item := range []struct{ input, want []string }{
@@ -40,6 +40,7 @@ func TestAccessClassificationRecoveryOverridesDryRunAndUnknownDefaultsWrite(t *t
 	}{
 		{nil, Modifiers{}, Read},
 		{[]string{"preview"}, Modifiers{}, Read},
+		{[]string{"upgrade"}, Modifiers{}, Write},
 		{[]string{"serve"}, Modifiers{}, Read},
 		{[]string{"project", "index"}, Modifiers{}, Write},
 		{[]string{"project", "lint"}, Modifiers{}, Read},
