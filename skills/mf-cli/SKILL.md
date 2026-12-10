@@ -132,6 +132,7 @@ Most commands accept these flags:
 | `-q`, `--quiet` | Suppress successful output (diagnostics and exit codes remain) |
 | `-o`, `--output <text\|json>` | Output format (default: `text`) |
 | `--json` | Shorthand for `--output json` |
+| `--lang <en\|zh-CN>` | CLI display language. Overrides `MF_LANG`; default is `en` |
 | `--no-color` | Disable colored output |
 | `-h`, `--help` | Show help |
 | `-V`, `--version` | Show version |

@@ -8,6 +8,12 @@ import (
 	"syscall"
 )
 
+// DiagnosticText carries structured arguments for a terminal-only message.
+type DiagnosticText struct {
+	MessageKey, HintKey string
+	Values              []string
+}
+
 type Error struct {
 	Kind         string
 	Message      string
@@ -16,6 +22,7 @@ type Error struct {
 	Lifecycle    bool
 	Cause        error
 	ImageRenders []ImageResult
+	Display      *DiagnosticText
 }
 
 func (err *Error) Error() string {
@@ -87,7 +94,10 @@ func Internal(cause error) *Error {
 
 func NotInRepo() *Error {
 	hint := "run from a directory under a mind repo, or pass `--root <mind-repo>`"
-	return &Error{Kind: "not_in_mind_repo", Message: "not in a mind repo", Hint: &hint}
+	return &Error{
+		Kind: "not_in_mind_repo", Message: "not in a mind repo", Hint: &hint,
+		Display: &DiagnosticText{MessageKey: "business.not_in_repo", HintKey: "business.not_in_repo.hint"},
+	}
 }
 
 func Usage(message string, hint string) *Error {

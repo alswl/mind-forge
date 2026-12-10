@@ -137,7 +137,10 @@ func termListCommand(c *cobra.Command, a *app.Context, stdout, stderr io.Writer)
 		}
 		view.Rows = append(view.Rows, output.TextCells(tm.Term.Term, definition, aliases, tags, count))
 	}
-	text := output.RenderList(view, output.ListOptionsFromProfile(commandProfile(stdout, a), boolFlag(c, "no-headers"), boolFlag(c, "no-trunc")))
+	profile := commandProfile(stdout, a)
+	options := output.ListOptionsFromProfile(profile, boolFlag(c, "no-headers"), boolFlag(c, "no-trunc"))
+	localizeList(&view, options, profile.StdoutIsTTY, commandPrinter(c), "list.term", "list.definition", "list.aliases", "list.tags", "list.corrections")
+	text := output.RenderList(view, options)
 	return renderTerm(a, stdout, stderr, output.JSONCollection("terms", items), text, nil)
 }
 

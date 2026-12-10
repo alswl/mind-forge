@@ -30,7 +30,7 @@ func dependencyViolations(root string) ([]string, error) {
 	violations := []string{}
 	const module = "github.com/alswl/mind-forge/"
 	allowed := map[string][]string{
-		"cmd":                {"pkg/services/", "pkg/config", "pkg/common/", "internal/output", "internal/version", "internal/reportcli", "pkg/server/report", "pkg/server/preview"},
+		"cmd":                {"pkg/services/", "pkg/config", "pkg/common/", "internal/output", "internal/i18n", "internal/version", "internal/reportcli", "pkg/server/report", "pkg/server/preview"},
 		"server/report":      {"pkg/services/report"},
 		"server/preview":     {"pkg/services/preview", "pkg/services/build"},
 		"internal/reportcli": {"pkg/server/report", "pkg/services/report", "internal/output"},
@@ -40,6 +40,7 @@ func dependencyViolations(root string) ([]string, error) {
 		"config":             {"pkg/config", "pkg/dal/", "pkg/common/"},
 		"common":             {"pkg/common/"},
 		"internal/output":    {"pkg/common/"},
+		"internal/i18n":      {},
 		"internal/version":   {},
 	}
 	for _, tree := range []string{"cmd", "pkg", "internal"} {

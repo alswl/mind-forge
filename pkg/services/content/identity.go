@@ -191,7 +191,10 @@ func ResolveMind(root, project, selector string) (model.Mind, error) {
 			return mind, nil
 		}
 	}
-	return model.Mind{}, &output.Error{Kind: "not_found", Message: "mind not found: " + selector}
+	return model.Mind{}, &output.Error{
+		Kind: "not_found", Message: "mind not found: " + selector,
+		Display: &output.DiagnosticText{MessageKey: "business.mind_not_found", Values: []string{selector}},
+	}
 }
 
 func ResolveOutput(root, project, selector string) (model.Output, error) {

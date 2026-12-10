@@ -2,6 +2,20 @@
   "baseline": "3864e883bdb338139c9f09b5b0f622db5a61f332",
   "global_flags": [
     {
+      "name": "lang",
+      "short": "",
+      "kind": "string",
+      "repeat": false,
+      "required": false,
+      "hidden": false,
+      "value_name": "LANG",
+      "help": "Display language [possible values: en, zh-CN]",
+      "choices": ["en", "zh-CN"],
+      "aliases": [],
+      "conflicts": [],
+      "requires": []
+    },
+    {
       "name": "root",
       "short": "",
       "kind": "string",
