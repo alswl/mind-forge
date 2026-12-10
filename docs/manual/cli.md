@@ -181,6 +181,10 @@ mind-forge: a local-first knowledge management CLI
 
 ###### **Options:**
 
+* `--lang <LANG>` — Display language
+
+  Possible values: `en`, `zh-CN`
+
 * `--root <PATH>` — Mind Repo root directory
 * `--config <PATH>` — Config file path
 * `-v`, `--verbose` — Verbose output

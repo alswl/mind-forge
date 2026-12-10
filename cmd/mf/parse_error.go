@@ -9,6 +9,7 @@ import (
 	"sort"
 	"strings"
 
+	"github.com/alswl/mind-forge/internal/i18n"
 	"github.com/alswl/mind-forge/internal/output"
 	"github.com/spf13/cobra"
 	"github.com/spf13/pflag"
@@ -73,6 +74,10 @@ func flagParseError(command *cobra.Command, err error) error {
 // ParseErrorText preserves the public parser's text independently of Cobra's
 // diagnostic wording. The same text becomes the JSON error message.
 func ParseErrorText(spec *Spec, item CommandSpec, failure *parseFailure, args []string) string {
+	return parseErrorText(spec, item, failure, args, nil)
+}
+
+func parseErrorText(spec *Spec, item CommandSpec, failure *parseFailure, args []string, printer *i18n.Printer) string {
 	// A short boolean followed by '=' is parsed as a short-option cluster:
 	// the boolean is accepted and the '=' becomes the unexpected option.
 	if failure.kind == "unexpected_value" && failure.flag.Short != "" && (failure.flag.Kind == "bool" || failure.flag.Kind == "count") {
@@ -110,23 +115,23 @@ func ParseErrorText(spec *Spec, item CommandSpec, failure *parseFailure, args []
 	switch failure.kind {
 	case "invalid_value", "value_required":
 		if failure.kind == "invalid_value" {
-			fmt.Fprintf(&body, "error: invalid value '%s' for '%s'", failure.value, label)
+			body.WriteString(printer.Text("parse.invalid", failure.value, label))
 			if failure.detail != "" {
 				fmt.Fprintf(&body, ": %s", failure.detail)
 			}
 			body.WriteByte('\n')
 		} else {
-			fmt.Fprintf(&body, "error: a value is required for '%s' but none was supplied\n", label)
+			body.WriteString(printer.Text("parse.required", label))
 		}
 		if len(choices) > 0 {
-			fmt.Fprintf(&body, "  [possible values: %s]\n", strings.Join(choices, ", "))
+			body.WriteString(printer.Text("parse.choices", strings.Join(choices, ", ")))
 		}
 		if suggestion := mostSimilar(failure.value, choices); failure.kind == "invalid_value" && suggestion != "" {
 			fmt.Fprintf(&body, "\n  tip: a similar value exists: '%s'\n", suggestion)
 		}
 		usage = ""
 	case "duplicate":
-		fmt.Fprintf(&body, "error: the argument '%s' cannot be used multiple times\n", label)
+		body.WriteString(printer.Text("parse.duplicate", label))
 	case "unexpected_value":
 		fmt.Fprintf(&body, "error: unexpected value '%s' for '%s' found; no more were expected\n", failure.value, label)
 		usage = contextualUsage(spec, item, args, []string{label}, nil)
@@ -134,13 +139,13 @@ func ParseErrorText(spec *Spec, item CommandSpec, failure *parseFailure, args []
 		fmt.Fprintf(&body, "error: the argument '%s' cannot be used with '%s'\n", label, failure.other)
 		usage = contextualUsage(spec, item, nil, []string{label}, nil)
 	case "missing":
-		body.WriteString("error: the following required arguments were not provided:\n")
+		body.WriteString(printer.Text("parse.missing"))
 		for _, label := range failure.missing {
 			fmt.Fprintf(&body, "  %s\n", label)
 		}
 		usage = contextualUsage(spec, item, args, failure.missing, nil)
 	case "unknown_command":
-		fmt.Fprintf(&body, "error: unrecognized subcommand '%s'\n", failure.value)
+		body.WriteString(printer.Text("parse.unknown_command", failure.value))
 		var names []string
 		for _, child := range spec.Commands {
 			if len(child.Path) == len(item.Path)+1 && slices.Equal(child.Path[:len(item.Path)], item.Path) {
@@ -152,7 +157,7 @@ func ParseErrorText(spec *Spec, item CommandSpec, failure *parseFailure, args []
 			fmt.Fprintf(&body, "\n  tip: a similar subcommand exists: '%s'\n", suggestion)
 		}
 	case "unexpected_flag", "unexpected_argument":
-		fmt.Fprintf(&body, "error: unexpected argument '%s' found\n", failure.value)
+		body.WriteString(printer.Text("parse.unexpected", failure.value))
 		if failure.kind == "unexpected_flag" {
 			if failure.value == "--no-index" && slices.Equal(item.Path, []string{"source", "new"}) {
 				body.WriteString("\n  tip: remove --no-index. Source registration uses local metadata and creates no semantic index.\n")
@@ -161,7 +166,7 @@ func ParseErrorText(spec *Spec, item CommandSpec, failure *parseFailure, args []
 			}
 			var names []string
 			for _, flag := range append(append([]FlagSpec{}, item.Flags...), spec.GlobalFlags...) {
-				if !flag.Hidden {
+				if !flag.Hidden && flag.Name != localeFlag {
 					names = append(names, flag.Name)
 					names = append(names, flag.Aliases...)
 				}
@@ -184,9 +189,9 @@ func ParseErrorText(spec *Spec, item CommandSpec, failure *parseFailure, args []
 		fmt.Fprintf(&body, "error: %s\n", failure.value)
 	}
 	if usage != "" {
-		fmt.Fprintf(&body, "\nUsage: %s\n", usage)
+		fmt.Fprintf(&body, "\n%s %s\n", printer.Text("help.usage"), usage)
 	}
-	body.WriteString("\nFor more information, try '--help'.\n")
+	body.WriteString(printer.Text("parse.help"))
 	return body.String()
 }
 
@@ -368,7 +373,7 @@ func jaro(left, right string) float64 {
 	return (m/float64(len(a)) + m/float64(len(b)) + (m-float64(transpositions)/2)/m) / 3
 }
 
-func renderParseFailure(command *cobra.Command, spec *Spec, failure *parseFailure, args []string, stderr io.Writer) int {
+func renderParseFailure(command *cobra.Command, spec *Spec, failure *parseFailure, args, diagnosticArgs []string, stderr io.Writer) int {
 	jsonError := output.WantsJSON(args)
 	if settings, ok := runtimeFromCommand(command); ok && settings.Output == "json" {
 		jsonError = true
@@ -384,8 +389,13 @@ func renderParseFailure(command *cobra.Command, spec *Spec, failure *parseFailur
 	if command.Name() == "build" && command.Parent() == command.Root() {
 		item = buildDiagnosticSpec(command, item, failure)
 	}
-	text := ParseErrorText(spec, item, failure, args)
-	if (failure.kind == "invalid_value" || failure.kind == "value_required") && failure.flag.Name == "output" && slices.Contains(args, "build") {
+	buildOutputError := (failure.kind == "invalid_value" || failure.kind == "value_required") && failure.flag.Name == "output" && slices.Contains(args, "build")
+	var printer *i18n.Printer
+	if !jsonError && !buildOutputError && translatableParseFailure(item, failure) {
+		printer = commandPrinter(command)
+	}
+	text := parseErrorText(spec, item, failure, diagnosticArgs, printer)
+	if buildOutputError {
 		format := "text"
 		if jsonError {
 			format = "json"
@@ -405,4 +415,17 @@ func renderParseFailure(command *cobra.Command, spec *Spec, failure *parseFailur
 		return 1
 	}
 	return 2
+}
+
+func translatableParseFailure(item CommandSpec, failure *parseFailure) bool {
+	if failure.flag.Name == localeFlag {
+		return true
+	}
+	switch failure.kind {
+	case "unknown_command", "missing", "invalid_value":
+		return true
+	case "unexpected_flag":
+		return failure.value != "--no-index" || !slices.Equal(item.Path, []string{"source", "new"})
+	}
+	return false
 }

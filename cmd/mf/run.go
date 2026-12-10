@@ -108,6 +108,9 @@ func runWithProcessIO(ctx context.Context, args []string, stdout, stderr io.Writ
 		fmt.Fprintln(stderr, "internal error:", err)
 		return 1
 	}
+	locale, diagnosticArgs := invocationLanguage(root, args, environment["MF_LANG"])
+	ctx = withPrinter(ctx, locale)
+	root.SetContext(ctx)
 	root.SetArgs(args)
 	helpOutput := &checkedWriter{Writer: stdout}
 	root.SetOut(helpOutput)
@@ -143,7 +146,7 @@ func runWithProcessIO(ctx context.Context, args []string, stdout, stderr io.Writ
 			settings, _ := app.ResolveRuntime(runtimeInput(selected, cwd, environment))
 			selected.SetContext(withRuntime(ctx, settings))
 		}
-		return renderParseFailure(selected, catalogue, parseError, args, stderr)
+		return renderParseFailure(selected, catalogue, parseError, args, diagnosticArgs, stderr)
 	}
 	format := diagnosticFormat
 	if output.WantsJSON(args) {
@@ -158,7 +161,7 @@ func runWithProcessIO(ctx context.Context, args []string, stdout, stderr io.Writ
 			failure = output.Internal(err)
 		}
 	}
-	if err := output.RenderError(stderr, format, failure); err != nil {
+	if err := renderCommandError(selected, stderr, format, failure); err != nil {
 		return 1
 	}
 	return failure.ExitCode()

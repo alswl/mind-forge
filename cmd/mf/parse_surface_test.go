@@ -57,7 +57,7 @@ func TestParserSurfaceMatchesFrozenObservations(t *testing.T) {
 				selected = command
 			}
 			var out bytes.Buffer
-			code := renderParseFailure(selected, spec, failure, row.Argv, &out)
+			code := renderParseFailure(selected, spec, failure, row.Argv, row.Argv, &out)
 			if code != row.Expected.Code || out.String() != row.Expected.Stderr {
 				t.Errorf("argv=%q\ncode got %d want %d\nerror got %q\nerror want %q", row.Argv, code, row.Expected.Code, out.String(), row.Expected.Stderr)
 			}

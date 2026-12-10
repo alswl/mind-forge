@@ -6,7 +6,7 @@ retain their own APIs, embedded assets and colocated component tests.
 
 | Directory | Responsibility | Allowed project dependencies |
 | --- | --- | --- |
-| `cmd/mf`, `cmd/mf-report` | Command construction, flags/arguments, confirmation and presentation | services, config, common, report and preview servers, private output/version and report CLI adapter |
+| `cmd/mf`, `cmd/mf-report` | Command construction, flags/arguments, confirmation and presentation | services, config, common, report and preview servers, private output, i18n, version and report CLI adapter |
 | `pkg/server/report` | Huma operations, HTTP validation, listener and shutdown | report service |
 | `pkg/server/preview` | Markdown Git diff and standalone HTML HTTP routes, loopback listener and shutdown | preview and build services |
 | `pkg/dal/preview` | Read-only Git object queries and confined local file access | common |
@@ -17,6 +17,7 @@ retain their own APIs, embedded assets and colocated component tests.
 | `pkg/common` | Models, outcome contracts, Markdown/text algorithms, task and logging utilities | common |
 | `pkg/config` | Runtime TOML/input snapshot resolution, project/root discovery and effective layout | config, dal, common |
 | `internal/output` | Private terminal rendering, capabilities, confirmation and diagnostics | common contracts and platform libraries |
+| `internal/i18n` | Embedded CLI message catalog and invocation printers | standard library and x/text |
 | `internal/version` | Executable metadata and linker injection points | standard library |
 
 Commands never import managers or dal. Managers and persistence never depend on
@@ -33,6 +34,7 @@ Each public command and subcommand has its own file, allocates its own
 `*cobra.Command`, and registers its factory and action with its parent in
 `init()`. Parent wiring constructs a fresh tree for each call to `NewCommand`.
 There are no globally shared Cobra instances or flag values.
+CLI display language is scoped to an invocation. [Translation maintenance](cli-translations.md) documents the catalog and string arguments.
 
 `spec_data.json` retains the frozen public parser/help metadata. The shared
 constructor applies that metadata to each command's owned instance; it does not

@@ -64,7 +64,7 @@ func configureCommand(command *cobra.Command, item CommandSpec, handler Handler)
 		if os.Getenv("COLUMNS") == "80" || text == "" {
 			text = item.Help
 		}
-		_, _ = io.WriteString(command.OutOrStdout(), strings.TrimRight(text, "\n")+"\n\n"+ExamplesText(item.Examples))
+		_, _ = io.WriteString(command.OutOrStdout(), localizedHelp(item, text, commandPrinter(command)))
 	})
 	for _, flag := range item.Flags {
 		if err := registerFlag(command.Flags(), flag); err != nil {

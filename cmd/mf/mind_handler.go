@@ -8,6 +8,7 @@ import (
 
 	"github.com/alswl/mind-forge/pkg/common/outcome"
 
+	"github.com/alswl/mind-forge/internal/i18n"
 	"github.com/alswl/mind-forge/internal/output"
 	app "github.com/alswl/mind-forge/pkg/config"
 )
@@ -21,6 +22,10 @@ func (status *commandExit) Error() string {
 func jsonObject(value any) (map[string]any, error) { return outcome.Object(value) }
 
 func renderMindText(data map[string]any, application *app.Context, stdout io.Writer) error {
+	return renderMindTextWithPrinter(data, application, stdout, nil)
+}
+
+func renderMindTextWithPrinter(data map[string]any, application *app.Context, stdout io.Writer, printer *i18n.Printer) error {
 	if _, created := data["created_at"]; created {
 		prefix := "✓ created"
 		if data["dry_run"] == true {
@@ -44,7 +49,9 @@ func renderMindText(data map[string]any, application *app.Context, stdout io.Wri
 				}
 				view.Rows = append(view.Rows, output.TextCells(identity, path))
 			}
-			options := output.ListOptionsFromProfile(commandProfile(stdout, application), false, false)
+			profile := commandProfile(stdout, application)
+			options := output.ListOptionsFromProfile(profile, false, false)
+			localizeList(&view, options, profile.StdoutIsTTY, printer, "list.identity", "list.path")
 			return output.RenderRaw(stdout, "text", output.RenderList(view, options))
 		}
 	}

@@ -6,25 +6,37 @@ import (
 	"io"
 	"os"
 	"strings"
+
+	"github.com/alswl/mind-forge/pkg/common/outcome"
 )
 
 type ConfirmArgs struct {
 	VerbLabel, Kind, Identity string
 	Yes, Force                bool
+	Prompt                    string
+	NotTTYText, AbortedText   *outcome.DiagnosticText
 }
 
 func RequireConfirmation(args ConfirmArgs, stderr io.Writer, openTerminal func() (io.ReadCloser, error)) error {
 	if args.Yes || args.Force {
 		return nil
 	}
-	switch PromptConfirmation(fmt.Sprintf("Confirm %s of %s \"%s\"? [y/N] ", args.VerbLabel, args.Kind, args.Identity), stderr, openTerminal) {
+	prompt := args.Prompt
+	if prompt == "" {
+		prompt = fmt.Sprintf("Confirm %s of %s \"%s\"? [y/N] ", args.VerbLabel, args.Kind, args.Identity)
+	}
+	switch PromptConfirmation(prompt, stderr, openTerminal) {
 	case Confirmed:
 		return nil
 	case NotTTY:
-		return Usage(fmt.Sprintf("destructive operation requires confirmation for '%s'", args.Identity), "pass --yes to confirm")
+		failure := Usage(fmt.Sprintf("destructive operation requires confirmation for '%s'", args.Identity), "pass --yes to confirm")
+		failure.Display = args.NotTTYText
+		return failure
 	}
 
-	return Usage(args.VerbLabel+" aborted", "")
+	failure := Usage(args.VerbLabel+" aborted", "")
+	failure.Display = args.AbortedText
+	return failure
 }
 
 type ConfirmOutcome uint8

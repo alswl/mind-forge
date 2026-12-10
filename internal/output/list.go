@@ -6,6 +6,7 @@ type List struct {
 	Headers []string
 	Rows    [][]ListCell
 	Plural  string
+	Empty   string
 }
 
 type ListOptions struct {
@@ -63,6 +64,9 @@ func ListOptionsFromProfile(profile TerminalProfile, noHeaders, noTrunc bool) Li
 
 func RenderList(view List, options ListOptions) string {
 	if len(view.Rows) == 0 {
+		if view.Empty != "" {
+			return view.Empty
+		}
 		return "No " + view.Plural + " found.\n"
 	}
 	widths := make([]int, len(view.Headers))

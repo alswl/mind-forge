@@ -1,0 +1,178 @@
+[
+  {
+    "key": "help.usage",
+    "text": "用法："
+  },
+  {
+    "key": "help.commands",
+    "text": "命令："
+  },
+  {
+    "key": "help.arguments",
+    "text": "参数："
+  },
+  {
+    "key": "help.options",
+    "text": "选项："
+  },
+  {
+    "key": "help.examples",
+    "text": "示例（请在临时目录中准备环境）："
+  },
+  {
+    "key": "help.prerequisites",
+    "text": "准备："
+  },
+  {
+    "key": "help.command",
+    "text": "命令："
+  },
+  {
+    "key": "help.effect",
+    "text": "结果："
+  },
+  {
+    "key": "help.lang",
+    "text": "显示语言 [可选值：en, zh-CN]"
+  },
+  {
+    "key": "help.root.about",
+    "text": "mind-forge：本地优先的知识管理 CLI"
+  },
+  {
+    "key": "help.mind.about",
+    "text": "管理 Mind，包括尚无 Output 的 Mind"
+  },
+  {
+    "key": "help.term.about",
+    "text": "管理术语"
+  },
+  {
+    "key": "help.term.list.about",
+    "text": "列出术语"
+  },
+  {
+    "key": "help.term.remove.about",
+    "text": "删除术语"
+  },
+  {
+    "key": "parse.invalid",
+    "text": "错误：'%[2]s' 的值 '%[1]s' 无效"
+  },
+  {
+    "key": "parse.required",
+    "text": "错误：'%[1]s' 缺少参数值\n"
+  },
+  {
+    "key": "parse.duplicate",
+    "text": "错误：参数 '%[1]s' 不能重复使用\n"
+  },
+  {
+    "key": "parse.choices",
+    "text": "  [可选值：%[1]s]\n"
+  },
+  {
+    "key": "parse.missing",
+    "text": "错误：缺少以下必填参数：\n"
+  },
+  {
+    "key": "parse.unknown_command",
+    "text": "错误：无法识别子命令 '%[1]s'\n"
+  },
+  {
+    "key": "parse.unexpected",
+    "text": "错误：遇到意外参数 '%[1]s'\n"
+  },
+  {
+    "key": "parse.help",
+    "text": "\n请运行 '--help' 查看更多信息。\n"
+  },
+  {
+    "key": "business.not_in_repo",
+    "text": "当前目录不在 Mind 仓库中"
+  },
+  {
+    "key": "business.not_in_repo.hint",
+    "text": "请在 Mind 仓库目录中执行，或传入 `--root <mind-repo>`"
+  },
+  {
+    "key": "business.mind_not_found",
+    "text": "找不到 Mind：%[1]s"
+  },
+  {
+    "key": "business.error_prefix",
+    "text": "错误："
+  },
+  {
+    "key": "business.hint_prefix",
+    "text": "提示："
+  },
+  {
+    "key": "business.help",
+    "text": "请运行 `%[1]s --help` 查看用法。"
+  },
+  {
+    "key": "list.identity",
+    "text": "标识"
+  },
+  {
+    "key": "list.path",
+    "text": "路径"
+  },
+  {
+    "key": "list.term",
+    "text": "术语"
+  },
+  {
+    "key": "list.definition",
+    "text": "定义"
+  },
+  {
+    "key": "list.aliases",
+    "text": "别名"
+  },
+  {
+    "key": "list.tags",
+    "text": "标签"
+  },
+  {
+    "key": "list.corrections",
+    "text": "更正"
+  },
+  {
+    "key": "list.minds.empty",
+    "text": "没有找到 Mind。\n"
+  },
+  {
+    "key": "list.outputs.empty",
+    "text": "没有找到 Output。\n"
+  },
+  {
+    "key": "list.terms.empty",
+    "text": "没有找到术语。\n"
+  },
+  {
+    "key": "confirm.term.prompt",
+    "text": "确认删除术语 \"%[1]s\"？ [y/N] "
+  },
+  {
+    "key": "confirm.term.not_tty",
+    "text": "删除术语 '%[1]s' 需要确认"
+  },
+  {
+    "key": "confirm.term.hint",
+    "text": "请传入 --yes 确认"
+  },
+  {
+    "key": "confirm.term.aborted",
+    "text": "已取消删除"
+  },
+  {
+    "key": "term.removed",
+    "text": "✓ 已删除术语：%[1]s"
+  },
+  {
+    "key": "term.remove.preview",
+    "text": "[dry-run] 将删除术语：%[1]s"
+  }
+]

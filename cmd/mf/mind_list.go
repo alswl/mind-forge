@@ -45,5 +45,5 @@ func executeMindList(command *cobra.Command, application *app.Context, args []st
 	if application.Format == "json" {
 		return output.RenderSuccess(stdout, "json", data)
 	}
-	return renderMindText(data, application, stdout)
+	return renderMindTextWithPrinter(data, application, stdout, commandPrinter(command))
 }

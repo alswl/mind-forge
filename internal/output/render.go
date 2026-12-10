@@ -45,17 +45,21 @@ func RenderNamedError(writer io.Writer, format, command string, failure *Error) 
 		_, err := writer.Write(rendered.NamedJSON(command))
 		return err
 	}
+	return RenderErrorText(writer, failure, "error:", "Hint:", fmt.Sprintf("Run `%s --help` for usage.", command))
+}
+
+func RenderErrorText(writer io.Writer, failure *Error, errorLabel, hintLabel, help string) error {
 	var text strings.Builder
-	fmt.Fprintf(&text, "error: %s\n", failure.Message)
+	fmt.Fprintf(&text, "%s %s\n", errorLabel, failure.Message)
 	for _, result := range failure.ImageRenders {
 		for _, line := range ImageResultLines(result) {
 			fmt.Fprintln(&text, line)
 		}
 	}
 	if failure.Hint != nil {
-		fmt.Fprintf(&text, "\nHint: %s\n", *failure.Hint)
+		fmt.Fprintf(&text, "\n%s %s\n", hintLabel, *failure.Hint)
 	}
-	fmt.Fprintf(&text, "\nRun `%s --help` for usage.\n", command)
+	fmt.Fprintf(&text, "\n%s\n", help)
 	_, err := io.WriteString(writer, text.String())
 	return err
 }
