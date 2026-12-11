@@ -2,6 +2,67 @@
 
 All notable changes to this project will be documented in this file.
 
+## [0.8.0] - 2026-12-11
+
+### Features
+- Export reusable SVG fragments as project assets (#28)
+- Expose creative handoff for editable outputs (#29)
+- Build standalone Markdown files as HTML (#31)
+- Build standalone Markdown with an explicit file selector (#33)
+- Serve standalone Markdown previews locally (#39)
+- Add self-upgrade for official prebuilt installations (#41)
+- Add opt-in Simplified Chinese display (#42)
+
+### Bug Fixes
+- Support embedded WOFF2 fonts in offline HTML (#34)
+- Route unresolved writing direction to mf-plan
+
+### Documentation
+- Map recent Mind Forge workflows by version (#38)
+
+### Miscellaneous
+- Complete the Mind Forge authoring lifecycle (#30)
+
+* feat: complete the Mind Forge authoring lifecycle
+
+* fix: confirm an output revision before choosing a target
+
+* fix: recover local delivery when publication receipts fail
+- Add browser preview for Markdown history diffs (#32)
+
+* feat(preview): add read-only Markdown history comparison API
+
+* feat(preview): add browser controls for Markdown comparisons
+
+* fix(preview): resolve working tree directory aliases safely
+- Fix article index preview and registered paths (#35)
+
+* fix(article): reconcile index preview and persisted registrations
+
+* fix(article): preserve physical paths during index reconciliation
+
+* fix(article): scope refresh collision checks to reconciliation
+- Add offline slide deck exports (#36)
+
+* feat(deck): parse authored slide pages
+
+* feat(deck): render scoped static slide fragments
+
+* feat(deck): export offline HTML from the CLI
+
+* feat(deck): add offline navigation and print layout
+
+* fix(deck): preserve export errors and move publication to DAL
+
+* fix(deck): preserve anchors, printable overflow, and valid images
+- Render managed article images from selected metadata (#37)
+
+* feat(build): render images from managed article metadata
+
+* fix(build): protect article image planning and recovery
+
+* fix(build): reject article image pipeline drift
+
 ## [0.7.0] - 2026-11-28
 
 ### Features
