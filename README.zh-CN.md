@@ -56,9 +56,20 @@ export PATH="${MF_INSTALL_DIR:-${XDG_BIN_HOME:-$HOME/.local/bin}}:$PATH"
 
 预编译版本支持 macOS、Linux 的 x86_64 和 ARM64 平台，安装脚本会校验 SHA-256。指定版本与源码构建方法见[安装指南](docs/guide/install.md)。源码构建固定使用 Go `1.26.11`，在 checkout 中运行 `hack/install.sh`。组件单元测试与外部 CLI 验收的分工见[开发流程](docs/dev/build-workflow.md)。
 
+## v0.8.0 源码版新功能
+
+以下示例使用 v0.8.0 的 CLI。已安装 v0.7.0 的用户可按[源码构建指南](docs/guide/install.md#build-from-source)体验。
+
+| 想做什么 | 用法 |
+| --- | --- |
+| 边写边预览 Markdown | 在 `notes.md` 所在目录运行 `mf serve --file notes.md --watch`，打开终端打印的本机地址。每次保存都会重新生成页面，刷新浏览器即可查看。[本地 HTML 预览](docs/guide/build-html.md#local-html-preview) |
+| 对比草稿的 Git 版本 | 在 Git 工作区运行 `mf preview notes.md`，在浏览器里选定一个基准提交，与另一次提交或当前工作区中的草稿对比。[Markdown 历史对比](docs/guide/markdown-preview.md) |
+| 用简体中文查看命令帮助 | 运行 `mf --lang zh-CN --help`，或设置环境变量 `MF_LANG=zh-CN` 供后续命令使用。翻译范围包括 Mind 和术语命令的帮助、表头及部分错误提示。[CLI 显示语言](docs/guide/cli-language.md) |
+| 升级官方预编译版本 | 用 `mf version --check` 检查更新。已支持 `mf upgrade` 的官方预编译版本可直接运行该命令，安装最新稳定版。[各版本升级方法](docs/guide/install.md#upgrade-an-official-installation) |
+
 ## 快速上手
 
-以下命令适用于正式发行版 v0.7.0。运行 `mf version --check` 可检查更新。
+以下命令适用于正式发行版 v0.7.0。
 
 创建一个 Mind 和两个可编辑的 Output，然后构建文章：
 
