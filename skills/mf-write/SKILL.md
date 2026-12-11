@@ -37,7 +37,7 @@ For a newly created legacy article, read `data.details.path`, refresh `article l
 5. In legacy projects, editable source is the configured article path (often `docs/`), while `outputs/` is usually generated. In category/bundle projects, `outputs/` can contain editable sources, and `build/` contains generated artifacts. In both modes, configuration and CLI-returned source/artifact paths decide; never edit a generated draft as source or overwrite source during build. Dry-run `path: null` is not a created file.
 6. Retain the selected mode and selector for indexing, build, publishing and metadata updates throughout this workflow. Do not add `content_layout`, move files, convert shapes, or migrate a project as a compatibility repair: setting the field disables the legacy Article entry without converting existing articles. For separately authorized lifecycle changes, use the mode's CLI, preview then apply, and read back identities, paths and bindings. Do not hand-edit indexes or simulate CLI operations. A structural check does not establish editorial completion.
 
-Read the selected output, relevant sources and terms, existing prompt/thinking, all Suggestions and Feedback, and source provenance before editing. Locate evidence with `mf source list`/`show` and repository file search, then read the saved files. Report missing evidence rather than inventing results.
+Read the selected output, relevant sources and terms, existing prompt/thinking, all Suggestions and Feedback, and source provenance before editing. For Mind/Output evidence, use [Preserve evidence for a Mind](../mf-cli/SKILL.md#preserve-evidence-for-a-mind). For Legacy Articles use project Source commands and file search. Read the saved files and report any missing evidence.
 
 In the rest of this skill, “selected output” also means the resolved legacy article source. Prompt/Thinking references remain conditional on existing bindings; they never require backfilling files.
 
@@ -51,7 +51,7 @@ During an authorized creative turn, update the one `Handoff` callout in the sele
 
 - Select only the requested files and scope; otherwise continue empty, stub, or explicitly targeted sections.
 - Reconcile recovered work with the latest instruction. Carry forward only explicit author authorization that applies to this output and scope. For a Legacy Article, recover from its private plan or existing Thinking keyed to the exact CLI identity.
-- Before drafting, check whether the outline or heading hierarchy and the plan for the target sections give enough direction for the authorized scope. If a missing decision materially changes the writing direction, pause the affected prose. In the reply to the author, name the gap, explain how it would change the draft, and explicitly suggest using `$mf-plan` to resolve it. Say what to settle there, such as the decision the report should support and the criteria for comparing options. Leave the choice with the author.
+- When continuing a planned revision, recover each affected section's task, source locator, completion condition and author choices from the linked Thinking or private plan on this Output. Check that these and the available evidence support the authorized change. If a missing decision or fact would change the direction or comparison, pause the affected prose, name the gap and its effect in the reply, and hand that section back to `$mf-plan` through the same Mind/Output Handoff. Leave the choice with the author.
 - Proceed where the available intent and evidence support the requested work. An unfinished outline, unrelated empty sections, incomplete materials, or a missing Handoff can coexist with a clear local revision or a short trial draft.
 - Start with a useful, reviewable draft of the authorized section when the author provides a workable idea, existing prose, or actionable feedback. A short draft can be delivered in chat on the first turn from one idea. A full plan, saved task state, and closure of unrelated feedback are optional. Place author-supplied prose verbatim in the agreed context and preserve the surrounding heading hierarchy. Leave deferred sections as they are. Use feedback and verified new material to revise the draft in later passes, and report the next unresolved choice only if it affects the work the author wants to do next.
 - Treat the existing heading hierarchy as the writing contract. Expand it section by section; if the overall structure must change, record the reason and hand the structural decision back to `$mf-plan`.
@@ -60,14 +60,14 @@ During an authorized creative turn, update the one `Handoff` callout in the sele
 - Edit subtractively. Delete repetition, throat-clearing, duplicated examples, stale branches, and passages that no longer serve the article's intent; prefer clean removal over rewriting material that has no job. Preserve substantive authored content, and surface broad or judgment-changing deletions before applying them.
 - Preserve substantive prose. Surface thesis or factual-judgment changes instead of silently replacing them.
 - Apply intent, evidence, terminology, and constitution rules without forcing prose through an obsolete outline.
-- Cite registered sources for factual claims. Never invent citations.
+- Cite factual claims with the verified source path and a locator when useful, such as a transcript timestamp.
 - Honor limited-scope requests strictly. Track remaining work as open loops rather than expanding the requested deliverable.
 - Write in the author's established voice, not a generic one. Prefer phrasing from the author's drafts, prior writing, and feedback over paraphrase; use external sources as evidence, paraphrase them appropriately, and cite them. Keep bridging prose in the same register as the surrounding authored text.
 - Divide labor: supply structure, connective prose, and evidence placement, but leave the thesis, judgment calls, and signature lines to the author. Never manufacture the author's stance or conclusions; infer them only from the prompt, the author's prose, or explicit feedback. Where these do not establish a needed judgment, leave a marked placeholder for the author instead of adopting a source's position.
 - Do not simulate conviction with unearned rhetoric. Avoid mechanical or repeated use of formulaic antithesis, rule-of-three parallelism, grand abstractions, and paragraph-closing summary uplift. Vary sentence shape and length while preserving deliberate devices already present in the author's prose.
 - Match article perspective. Do not add opening pleasantries, word counts, or meta commentary to the document.
 
-When writing uncovers new evidence, register it in sources. Record new reasoning, conflicts, deviations, and follow-ups in thinking. Update prompt open loops or decisions when needed; hand off to `$mf-plan` when the objective, hard constraints, evaluation criteria, research protocol, or overall structure must change.
+When writing uncovers new evidence, use the same source workflow as planning. Record new reasoning, conflicts, deviations, and follow-ups in thinking. Update prompt open loops or decisions when needed; hand off to `$mf-plan` when the objective, hard constraints, evaluation criteria, research protocol, or overall structure must change.
 
 For `research` and `decision-research` modes, keep the selected output consistent within the authorized scope. Each material turn must leave the article showing the current synthesis or recommendation, comparable evidence, exclusions, and material uncertainty, even when research remains incomplete.
 
@@ -80,7 +80,7 @@ Treat each private `Feedback` item as a Word-style anchored comment thread:
 - Treat the private thread as the authoritative current status. Thinking may record reasoning and audit history keyed by `FB-NNN`, but must not carry a separate open/resolved state.
 - Preserve its stable `FB-NNN` ID, location and immutable first-line request. Capture the exact original public quote in an `Anchor:` line before revising or migrating a legacy annotation. Keep that original quote when the passage changes. Append dated `Author` and `Agent` replies; never overwrite or delete thread history.
 - `[ ]` means open. Implement one open thread at a time, verify the prose satisfies it, append an `Agent` resolution reply describing the concrete change, then change it to `[x]`. A checkmark records verified resolution, not acknowledgement or effort.
-- Leave partial, ambiguous, or blocked threads open and append what remains. Ask for clarification when the missing choice materially changes the result.
+- Leave partial, ambiguous, or blocked threads open. Append a dated Agent reply with the changed passage and its evidence locator when you completed part of the request, and name what would satisfy the remainder. Ask for clarification when the missing choice materially changes the result.
 - When the user reopens a resolved thread, change `[x]` back to `[ ]` and append the new dated request or reason. Keep the earlier resolution visible.
 - New requirements receive new stable IDs. Do not repurpose an old thread or change its original request.
 - To defer feedback, require an explicit user reason. Copy the complete thread, stable ID, original request, ordered replies and source anchor to the existing prompt Open Loop, append the reason, verify that history survived, then remove the original. Deferral is not resolution. Without that authorization keep the thread open. If no prompt exists, retain the complete thread at its source anchor and append the authorized deferral reason; do not create a prompt or mark it resolved.
@@ -124,15 +124,18 @@ Map the supplied evidence against the old draft first: new facts, conflicts, aff
 1. Verify intent, source support, selected suggestions, author voice and feedback history within the selected output and authorized scope. Partial feedback stays open with a concrete remaining condition; never confuse an attempt with resolution.
 2. Use `mf term lint <returned-output-path> --project <project> --json` where applicable. Preview bounded fixes with `--fix --dry-run`; an existing authorization for that exact fix is sufficient to apply using the documented noninteractive flags. Ask only for missing authorization or a material scope change.
 3. Reconcile and validate using the selected mode: legacy `mf article index` then `mf article lint`, or Mind/Output `mf mind index` then `mf mind index --check`, scoped with `-p <project> --json`. Read issues and errors; do not replace the CLI with handwritten index edits or treat check success as semantic review.
-4. When build is requested or needed for authorized publication, inspect `mf build <selector> -p <project> --dry-run --json`, then run `mf build <selector> -p <project> --format markdown|html --json`. Use the resolved article selector in legacy mode and exact output identity in Mind/Output mode. Use `--out` for an artifact path; global `--output json` controls the response envelope. Verify returned artifact bytes and private-content exclusion. Never overwrite source or build sibling outputs implicitly.
+4. When build is requested or needed for authorized publication, inspect `mf build <selector> -p <project> --dry-run --json`, then run `mf build <selector> -p <project> --format markdown|html --json`. Use the resolved article selector in legacy mode and exact output identity in Mind/Output mode. Use `--out` for an artifact path; global `--output json` controls the response envelope. Open the actual artifact and verify private content is absent. Resolve local evidence and image links from the artifact's location and verify they reach the intended files. Never overwrite source or build sibling outputs implicitly.
 5. Nonzero exit requires reading the real error. Repair only authorized prerequisites or report failure and unfinished work. A failed build cannot be replaced by a handwritten artifact or a success claim.
 
 A clean check proves mechanical consistency only. Review evidence, intent, author wording and limited scope separately. When a reliable before/after author revision exists, record its cause in Thinking and promote only durable rules into Prompt; otherwise use explicit feedback and do not invent a delta.
 
 ## Continue from the draft
 
-Return readable text and identify the passages revised. If more work is needed,
-tie one next action to the draft. Use [mf-review](../mf-review/SKILL.md) for
+Return readable text and identify the passages revised. At a Mind/Output writing
+checkpoint, leave a concrete next action in the same Handoff, with the affected
+section and evidence or missing condition a fresh session needs. Link to the
+existing Feedback thread by its ID when it owns the remaining request.
+Use [mf-review](../mf-review/SKILL.md) for
 reader feedback, [mf-plan](../mf-plan/SKILL.md) for a missing or changed source,
 and [mf-publish](../mf-publish/SKILL.md) for review of the exact payload,
 author confirmation and authorized delivery.

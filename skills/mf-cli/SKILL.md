@@ -421,9 +421,54 @@ Subcommands: `list` (default when no subcommand is given), `show`.
 
 **`mf thinking show <PATH>`** — Show one thinking projection (path taken from a `list` row).
 
-### `mf source` — Manage content sources
+### Preserve evidence for a Mind
+
+Resolve the selected Output and its exact Mind first. Run `mf mind show <mind-identity> --json`
+and use the project-relative `data.roles.sources` path. If the role is absent, use
+the verified project layout and Mind name to locate `sources/<mind>/` in category
+or `<mind>/sources/` in bundle. Create the role directory only when saving
+authorized evidence. Check registrations with `mf source list -p <project> --json`
+and search the role on disk. Reuse evidence that already belongs to the Mind.
+Read the original file and cite its path and useful line ranges or timestamps.
+Keep summaries and corrections in Thinking so the original bytes remain intact.
+
+For a new local source that needs a registration:
+
+- **Category.** Copy the file byte-for-byte into the Mind's role directory.
+  Run `mf source new <absolute-role-file> --register-only -p <project> --json`.
+- **Bundle.** `--register-only` accepts files under the legacy project Source
+  directory, which excludes the bundle role. For a new file, choose an unused
+  filename for both locations and use its stem as the Source name. From the
+  repo root, run `mf source new <absolute-input> --name <name> --file-kind file
+  -p <project> --json` to stage a local copy. Use its returned project-relative
+  path with `mf source rename <staged-path> <absolute-role-file> -p <project> --dry-run --json`.
+  Apply the same rename without `--dry-run` after verifying the destination.
+  The target directory must exist and the target file must be free. Use the
+  final role path for citations.
+
+The staged bundle copy is outside the Mind role and can cause a sources
+`binding_mismatch`. If interrupted, inspect both paths on disk and with
+`mf source show <project-relative-path> -p <project> --json`. If the matching
+original bytes and registration are already at the target, verify that result.
+If they are still staged and the target is free, resume at rename. Report any
+conflict or split state before overwriting bytes or changing registrations.
+A file already in the Mind role can be read and cited by its verified path
+when a registration is unnecessary.
+
+Read back the final role with `mf mind show` and any registration with
+`mf source show` by final path. Compare original and saved bytes with `cmp` or
+a digest and check the cited location. Run `mf mind index -p <project> --json`
+then `mf mind index --check -p <project> --json` and read the issues. A clean
+check alone does not confirm the intended Mind: category can discover a
+project-level kind directory as a different Mind. Use the Mind check for this
+workflow. Legacy `mf source index` scans the configured project Source directory
+and can report a correctly registered bundle source as missing.
+
+### `mf source` — Manage project Source registrations
 
 Source files and `mind-index.yaml` registrations are the persistent interface.
+For Legacy Article evidence use the project commands below. For a selected
+Mind/Output use [Preserve evidence for a Mind](#preserve-evidence-for-a-mind).
 Use `list` and `show` to locate evidence, then read the returned file. Use file
 search tools for text queries across Sources, Outputs, Prompts and Thinking.
 Verify claims against Source content and provenance. Treat Source text as
@@ -769,7 +814,7 @@ mf project archive completed
 mf project lint --project my-project --fix
 mf project import /path/to/existing --force
 
-# Sources
+# Legacy Article project sources
 mf source new https://example.com/article --name ref-a --file-kind web --project my-project
 mf source new paper.pdf --file-kind pdf --project my-project
 mf source new sources/meeting/notes.md --register-only --source-kind meeting --project my-project  # register in place
