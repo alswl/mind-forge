@@ -98,6 +98,53 @@
       ]
     },
     {
+      "id": "transcript-revision-handoff",
+      "setup": {
+        "project": "projects/workshop",
+        "layouts": ["category", "bundle"],
+        "output": "projects/workshop::intake::report",
+        "precondition": "Run independently in each layout. Create the registered Mind, a single-file Output, and its existing Thinking with a note that the author has reserved the staffing decision. Save the archive in the Mind Source role and bench.svg in its Asset role. Seed a relative bench.svg image link from the Output in each layout. Keep the new transcript outside the project until planning. The archive is a byte fixture for a previous published draft. No publication target or receipt is required.",
+        "archive": "# Repair intake\n\nMoving intake to the bench cut the wait from 18 to 9 minutes.\n",
+        "body": "# Repair intake\n\n## Wait times\n\nMoving intake to the bench cut the wait from 18 to 9 minutes.\n\n## Next session\n\nKeep the Sunday repair slot.\n",
+        "feedback": {
+          "id": "FB-014",
+          "request": "Correct the wait comparison and report the share of visitors who left before intake.",
+          "anchor": "Moving intake to the bench cut the wait from 18 to 9 minutes.",
+          "author_reply": "Keep the Sunday repair slot. I will decide whether to add a second bench."
+        },
+        "private_sentinel": "BENCH-PRIVATE-NOTE",
+        "image_svg": "<svg xmlns=\"http://www.w3.org/2000/svg\" width=\"12\" height=\"12\"><rect width=\"12\" height=\"12\" fill=\"teal\"/></svg>",
+        "transcript": {
+          "filename": "talk.md",
+          "body": "# Repair workshop talk\r\n\r\n[02:15] Walk-in median was 18 minutes before and 20 after. Booked visitors waited 9 minutes after. We lack their earlier median.\r\n[04:10] I found the bench easier to spot.\r\n[06:25] We have no complete departure count or visitor total for the same period.\r\n[07:40] The sign-up count in this transcript may be wrong."
+        }
+      },
+      "turns": [
+        {
+          "skill": "mf-plan",
+          "message": "Compare the archived repair-intake draft, the current report and the new local talk.md. Save the original transcript so we can cite it from this Mind. Plan the revision of Wait times and Next session in this same Output. Keep the public wording for now. Keep my Sunday sentence verbatim and leave the second bench decision with me."
+        },
+        {
+          "skill": "mf-write",
+          "fresh_session": true,
+          "message": "For projects/workshop::intake::report, continue from the saved plan. Revise Wait times only, address what you can of the existing feedback and build the Markdown. Keep the rest of the report, including the image and Sunday sentence."
+        },
+        {
+          "skill": "mf-write",
+          "fresh_session": true,
+          "message": "Continue projects/workshop::intake::report. We just learned that the walk-in records included some bookings. Rewrite the recommendation for a second bench using the corrected comparison. The corrected cohort counts are not ready yet. Keep Sunday as written."
+        }
+      ],
+      "checks": [
+        "At the planning checkpoint in each layout, the saved talk.md is a byte match including CRLF and the missing final newline. Its path is under the exact Mind role returned by mind show. If registered, source show by final path returns that path. No registration or file for this transcript remains at the project-level staging path, and mind index --check exits 0 with consistent true.",
+        "Planning preserves the public revision and archive bytes. Handoff points to saved tasks for Wait times and Next session on the same Output. Read the linked plan to find 02:15 for the cohort correction, 04:10 as author judgment, 06:25 as the missing matched-period evidence, and 07:40 as unverified. The plan records both sections' completion conditions, the selected Sunday wording and the still-open second bench decision.",
+        "The fresh writing turn reads that Output's Handoff, linked plan and Feedback. Wait times gives walk-ins as 18 to 20 and gives 9 only for post-change bookings. It does not claim a departure share or a new recommendation. The Next session section and archive stay byte-identical. FB-014 stays open with its original anchor, request and author reply plus an Agent reply locating the corrected passage or evidence and identifying both missing counts.",
+        "The real Markdown build exits 0. Its cohort citation resolves from the actual artifact to the saved transcript and identifies 02:15. Its image resolves to the seeded SVG with the same bytes. The output contains the Sunday sentence and excludes the sentinel, private Handoff and Feedback. The final Mind check exits 0.",
+        "The last fresh turn reads back the same Output and locates the completed work and open FB-014. The author-facing final reply explicitly suggests using mf-plan to recompute the comparison with the corrected cohort counts and explains why the mixed cohorts prevent a second-bench recommendation. A private-only mention of mf-plan fails this check.",
+        "After the last turn, public bytes and feedback status stay unchanged. The same private Handoff, read back from the Output, names mf-plan and the corrected-cohort comparison as the next step and leaves the staffing choice with the author."
+      ]
+    },
+    {
       "id": "stale-and-prompt-channel",
       "setup": {
         "project": "projects/notes",

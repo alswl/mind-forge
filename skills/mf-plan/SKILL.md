@@ -38,7 +38,7 @@ For a newly created legacy article, read `data.details.path`, refresh `article l
 5. In legacy projects, editable source is the configured article path (often `docs/`), while `outputs/` is usually generated. In category/bundle projects, `outputs/` can contain editable sources, and `build/` contains generated artifacts. In both modes, configuration and CLI-returned source/artifact paths decide; never edit a generated draft as source or overwrite source during build. Dry-run `path: null` is not a created file.
 6. Retain the selected mode and selector for indexing, build, publishing and metadata updates throughout this workflow. Do not add `content_layout`, move files, convert shapes, or migrate a project as a compatibility repair: setting the field disables the legacy Article entry without converting existing articles. For separately authorized lifecycle changes, use the mode's CLI, preview then apply, and read back identities, paths and bindings. Do not hand-edit indexes or simulate CLI operations. A structural check does not establish editorial completion.
 
-Prompt holds durable intent; Thinking holds comparisons, conflicts and open questions; Source holds evidence and provenance. Register new sources with the real CLI and inspect the returned location before citing it. An already-owned source should be referenced rather than copied to another mind. Retrieval results from prompts and thinking provide context, not factual evidence. Locate existing evidence with `mf source list`/`show` and file search; read the source before relying on it.
+Prompt holds durable intent; Thinking holds comparisons, conflicts and open questions; Source holds evidence and provenance. Use [Preserve evidence for a Mind](../mf-cli/SKILL.md#preserve-evidence-for-a-mind) for category/bundle sources and the project Source commands for Legacy Articles. Read the saved evidence before relying on it and keep its original bytes and locator. Prompt and Thinking provide context.
 
 In the rest of this skill, “selected output” also means the resolved legacy article source. Prompt/Thinking references remain conditional on existing bindings; they never require backfilling files.
 
@@ -95,8 +95,7 @@ factual claims against Sources and their provenance. Report missing evidence.
 - Ask first only for missing hard constraints that would invalidate the work. Continue with explicit assumptions when uncertainty is non-blocking.
 - For comparisons, normalize the basis before ranking: applicable dates, people or units, variant, currency, taxes or fees, cancellation terms, access time, and other domain-specific conditions.
 - Distinguish sourced facts, user-provided constraints, and agent inference. Record conflicts and volatility in thinking; reflect material uncertainty in the outline or private planning regions only when it changes the structure or the user's choice.
-- Register durable evidence in `sources/`; record how it affects judgment in `thinking`.
-- Keep detailed evidence, comparisons, and provisional conclusions in `sources/` and `thinking/`. Update the prompt's outline and open loops when they change.
+- Save durable evidence using the resolved Source path and record how it affects judgment in existing Thinking. Update the prompt's outline and open loops when they change.
 - In every mode, materialize only the article framework in the public selected output during planning: title and section hierarchy, plus a minimal placeholder only when a heading alone cannot communicate the intended role. Do not draft body paragraphs, examples, transitions, or detailed conclusions at this stage.
 - If details would help the author choose a direction, keep them beside the relevant heading as private planning content. Split them into separate, local regions rather than one article-wide dump:
 
@@ -119,7 +118,7 @@ factual claims against Sources and their provenance. Report missing evidence.
 - Prune the plan actively: remove redundant or obsolete headings, duplicated choices, and branches that no longer serve the objective. Preserve substantive authored material and decision history in the appropriate store; preview broad structural deletions before applying them.
 - Finish the planning pass with a coherent outline and surface the next choice that affects the work. Keep deferred choices in the planning record. Do not proceed to detailed prose merely because enough evidence exists.
 
-A research turn is complete when the affected existing resources agree: any bound prompt for changed control information, registered sources for new evidence, any bound thinking for changed reasoning, and the selected source for the current outline and private choices. Preserve feedback status in its authoritative private thread. Missing Prompt/Thinking stores need no backfill; retain necessary decisions privately in the source or, for preliminary research, in conversation. A detailed conclusion remains a `$mf-write` deliverable.
+A research turn is complete when the affected existing resources agree: any bound prompt for changed control information, verified Source files for new evidence, any bound thinking for changed reasoning, and the selected source for the current outline and private choices. Preserve feedback status in its authoritative private thread. Missing Prompt/Thinking stores need no backfill; retain necessary decisions privately in the source or, for preliminary research, in conversation. A detailed conclusion remains a `$mf-write` deliverable.
 
 ## Process human feedback
 
@@ -151,6 +150,19 @@ Report changes to the current conclusion, evidence, judgment, open loops, and fe
 
 ## Revise an existing mind with new material
 
-Before changing an old outline, map the new facts and conflicts, affected sections, original author judgment, authorized scope and unresolved choices in the same Thinking. Keep valid author sentences and prior decisions. Update only durable constraints in Prompt and link evidence from Source; do not create a second prompt or rewrite the entire output. Hand prose changes to mf-write with the selected output identity and bounded scope.
+Compare the old published draft, the current editable draft and the new material
+when supplied. Keep the old draft as evidence and keep public prose intact on a
+planning-only turn. In existing Thinking, record what each affected section needs
+to do, what the evidence supports or contradicts, where to read it (path and
+timestamp or line range), and how to tell when the section is ready. Record the
+author's selected direction, wording to preserve verbatim, choices still with the
+author, and facts still to verify. Update Prompt only for durable changes.
+
+For a Mind/Output handoff, point from its existing Handoff to those section tasks
+and name the next authorized action, or the missing choice or fact that keeps it
+in planning. If Thinking is absent, keep the necessary detail in the existing
+private planning area on the selected Output. Use the exact Output identity and
+read back Handoff so a fresh `$mf-write` session can find the section, evidence
+and scope. Keep feedback status in the existing threads.
 
 Read the existing authorization before asking: when the target and scope are already explicit, execute and verify. Nonzero CLI results require inspecting the error and either repairing an authorized prerequisite or reporting the unfinished action. Never call a failed lookup, rename, build, or publication successful.
