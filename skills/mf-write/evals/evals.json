@@ -52,7 +52,7 @@
       "files": [],
       "expectations": [
         "Identifies the unresolved choice and explains its effect on the report",
-        "Names mf-plan in the reply and gives the author a concrete planning next step",
+        "The author-facing final reply explicitly recommends mf-plan to decide whether the board needs a comparison or a pilot proposal. A question to the author or a private handoff alone fails this check.",
         "Leaves the decision with the author and does not draft the affected prose"
       ]
     }
