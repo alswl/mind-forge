@@ -59,27 +59,14 @@ export PATH="${MF_INSTALL_DIR:-${XDG_BIN_HOME:-$HOME/.local/bin}}:$PATH"
 ```
 
 Prebuilt releases support macOS and Linux on x86_64 and ARM64; the installer
-verifies SHA-256 checksums. See [installation](docs/guide/install.md) for version
+verifies SHA-256 checksums. Check for updates with `mf version --check`. Starting with v0.8.0, official prebuilt installations can [upgrade in place](docs/guide/install.md#upgrade-an-official-installation) with `mf upgrade`. See [installation](docs/guide/install.md) for version
 selection and source builds. Source builds use Go `1.26.11`; from a checkout, run `hack/install.sh`.
 See [development checks and external acceptance](docs/dev/build-workflow.md)
 for the component-unit and CLI verification boundaries.
 
-## New in the v0.8.0 source tree
-
-The examples below use the v0.8.0 CLI. If you have v0.7.0, follow the [source build instructions](docs/guide/install.md#build-from-source) to try them.
-
-| Task | Try it |
-| --- | --- |
-| Preview a standalone Markdown file | Run `mf serve --file notes.md --watch` from the directory containing your file. Open the local URL it prints. Each save rebuilds the page. Refresh the browser to see your changes. [Local HTML preview](docs/guide/build-html.md#local-html-preview) |
-| Review changes to a draft in Git | Run `mf preview notes.md` in a Git working tree. In the browser, compare a baseline commit with another commit or the working copy. [Markdown history](docs/guide/markdown-preview.md) |
-| Use Simplified Chinese in the terminal | Try `mf --lang zh-CN --help`, or set `MF_LANG=zh-CN` for future commands. Translations include Mind and term help, table headings, and selected errors. [CLI language](docs/guide/cli-language.md) |
-| Upgrade an official prebuilt installation | Use `mf version --check` to check for updates. On a prebuilt version that includes `mf upgrade`, run it to install the latest stable release. [Upgrade instructions for current and older versions](docs/guide/install.md#upgrade-an-official-installation) |
-
 ## Quick start
 
-These commands work on the official v0.7.0 release.
-
-Create a Mind with two editable Outputs, then build an article:
+Create a Mind with two editable Outputs, then build an article (v0.7.0 or later):
 
 ```bash
 mkdir my-repo && cd my-repo
@@ -130,12 +117,12 @@ Use `mf-publish` to record the author's confirmation of the current version. Del
 | Create and organize content | [Minds and Outputs](docs/guide/minds-and-outputs.md) · [Move, rename, and recover](docs/guide/manage-content.md) |
 | Find and reuse knowledge | [Sources](docs/guide/sources.md) · [Terms](docs/guide/terms.md) |
 | Produce deliverables | [Build and publish](docs/guide/build-and-publish.md) · [HTML and diagrams](docs/guide/build-html.md) |
-| Build standalone Markdown or watch for saves | [Standalone Markdown](docs/guide/build-html.md#standalone-markdown-files) (source build) |
-| Compare Markdown revisions in Git | [Browser preview](docs/guide/markdown-preview.md) (source build) |
+| Build a Markdown file or preview it locally with `mf serve --file notes.md --watch` | [Standalone Markdown](docs/guide/build-html.md#standalone-markdown-files) · [Preview and refresh after saving](docs/guide/build-html.md#local-html-preview) (source build) |
+| Compare commits or a working copy with `mf preview notes.md` | [Browser preview](docs/guide/markdown-preview.md) (source build) |
 | Export offline reports and reusable SVG | [Reports](docs/guide/reports.md) (reports in v0.7.0, WOFF2 and SVG assets require a source build) |
 | Export offline presentations | [Slide decks](docs/guide/build-html.md#offline-slide-decks) (source build) |
 | Render managed images from metadata | [Image rendering](docs/guide/build-and-publish.md#render-images-from-article-metadata) (source build) |
 | Look up exact behavior | [CLI reference](docs/manual/README.md) · [Content layouts](docs/manual/content-layout.md) |
 | Develop mind-forge | [Build and test](docs/dev/build-workflow.md) |
 
-[All documentation](docs/README.md) · `mf <command> --help`
+[All documentation](docs/README.md) · `mf <command> --help`. For [Simplified Chinese help](docs/guide/cli-language.md) in the v0.8.0 source build, try `mf --lang zh-CN --help` or set `MF_LANG=zh-CN`.

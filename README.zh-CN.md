@@ -54,24 +54,11 @@ curl -fsSL https://raw.githubusercontent.com/alswl/mind-forge/master/hack/instal
 export PATH="${MF_INSTALL_DIR:-${XDG_BIN_HOME:-$HOME/.local/bin}}:$PATH"
 ```
 
-预编译版本支持 macOS、Linux 的 x86_64 和 ARM64 平台，安装脚本会校验 SHA-256。指定版本与源码构建方法见[安装指南](docs/guide/install.md)。源码构建固定使用 Go `1.26.11`，在 checkout 中运行 `hack/install.sh`。组件单元测试与外部 CLI 验收的分工见[开发流程](docs/dev/build-workflow.md)。
-
-## v0.8.0 源码版新功能
-
-以下示例使用 v0.8.0 的 CLI。已安装 v0.7.0 的用户可按[源码构建指南](docs/guide/install.md#build-from-source)体验。
-
-| 想做什么 | 用法 |
-| --- | --- |
-| 边写边预览 Markdown | 在 `notes.md` 所在目录运行 `mf serve --file notes.md --watch`，打开终端打印的本机地址。每次保存都会重新生成页面，刷新浏览器即可查看。[本地 HTML 预览](docs/guide/build-html.md#local-html-preview) |
-| 对比草稿的 Git 版本 | 在 Git 工作区运行 `mf preview notes.md`，在浏览器里选定一个基准提交，与另一次提交或当前工作区中的草稿对比。[Markdown 历史对比](docs/guide/markdown-preview.md) |
-| 用简体中文查看命令帮助 | 运行 `mf --lang zh-CN --help`，或设置环境变量 `MF_LANG=zh-CN` 供后续命令使用。翻译范围包括 Mind 和术语命令的帮助、表头及部分错误提示。[CLI 显示语言](docs/guide/cli-language.md) |
-| 升级官方预编译版本 | 用 `mf version --check` 检查更新。已支持 `mf upgrade` 的官方预编译版本可直接运行该命令，安装最新稳定版。[各版本升级方法](docs/guide/install.md#upgrade-an-official-installation) |
+预编译版本支持 macOS、Linux 的 x86_64 和 ARM64 平台，安装脚本会校验 SHA-256。用 `mf version --check` 检查更新。自 v0.8.0 起，官方预编译版可用 `mf upgrade` [原地升级](docs/guide/install.md#upgrade-an-official-installation)。指定版本与源码构建方法见[安装指南](docs/guide/install.md)。源码构建固定使用 Go `1.26.11`，在 checkout 中运行 `hack/install.sh`。组件单元测试与外部 CLI 验收的分工见[开发流程](docs/dev/build-workflow.md)。
 
 ## 快速上手
 
-以下命令适用于正式发行版 v0.7.0。
-
-创建一个 Mind 和两个可编辑的 Output，然后构建文章：
+使用 v0.7.0 或更高版本创建一个 Mind 和两个可编辑的 Output，然后构建文章：
 
 ```bash
 mkdir my-repo && cd my-repo
@@ -118,12 +105,12 @@ mf build projects/research::brief::design --format html
 | 创建与整理内容 | [Mind 与 Output](docs/guide/minds-and-outputs.md) · [移动、重命名与恢复](docs/guide/manage-content.md) |
 | 查找与复用知识 | [资料管理](docs/guide/sources.md) · [术语](docs/guide/terms.md) |
 | 生成交付物 | [构建与发布](docs/guide/build-and-publish.md) · [HTML 与图表](docs/guide/build-html.md) |
-| 构建独立 Markdown 或监听保存 | [独立 Markdown](docs/guide/build-html.md#standalone-markdown-files)（源码版） |
-| 比较 Markdown 的 Git 历史 | [浏览器预览](docs/guide/markdown-preview.md)（源码版） |
+| 构建独立 Markdown，或用 `mf serve --file notes.md --watch` 在本机预览 | [独立 Markdown](docs/guide/build-html.md#standalone-markdown-files) · [保存后刷新预览](docs/guide/build-html.md#local-html-preview)（源码版） |
+| 用 `mf preview notes.md` 对比两次提交，或对比提交与工作区草稿 | [浏览器预览](docs/guide/markdown-preview.md)（源码版） |
 | 导出离线报告和可复用 SVG | [报告指南](docs/guide/reports.md)（v0.7.0 支持报告，WOFF2 与 SVG 素材需源码版） |
 | 导出离线演示 | [幻灯片](docs/guide/build-html.md#offline-slide-decks)（源码版） |
 | 按元数据渲染受管图片 | [图片渲染](docs/guide/build-and-publish.md#render-images-from-article-metadata)（源码版） |
 | 查询精确行为 | [CLI 参考](docs/manual/README.md) · [内容布局](docs/manual/content-layout.md) |
 | 开发 mind-forge | [构建与测试](docs/dev/build-workflow.md) |
 
-[全部文档](docs/README.md) · `mf <command> --help`
+[全部文档](docs/README.md) · `mf <command> --help`。在 v0.8.0 源码版中，用 `mf --lang zh-CN --help` 查看[简体中文帮助](docs/guide/cli-language.md)，也可设置环境变量 `MF_LANG=zh-CN`。
