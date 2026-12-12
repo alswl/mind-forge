@@ -8,7 +8,33 @@ import (
 	"github.com/alswl/mind-forge/internal/output"
 	"github.com/alswl/mind-forge/pkg/common/model"
 	app "github.com/alswl/mind-forge/pkg/config"
+	"github.com/alswl/mind-forge/pkg/services/asset"
+	"github.com/spf13/cobra"
 )
+
+func assetProvenance(command *cobra.Command) asset.Provenance {
+	return asset.Provenance{SourceURL: optionalFlag(command, "source-url"), Description: optionalFlag(command, "description")}
+}
+
+func renderAssetMutation(stdout io.Writer, application *app.Context, result output.VerbResult, fields map[string]model.AssetFieldChange) error {
+	if len(fields) == 0 || application.Quiet || application.Format == "json" {
+		return renderProjectVerb(stdout, application, result)
+	}
+	profile := commandProfile(stdout, application)
+	lines := []string{output.RenderVerb(result, output.DisplayOptions{RepoRoot: application.RepoRoot, Hyperlinks: profile.Hyperlinks})}
+	for _, key := range []string{"source_url", "description"} {
+		change, ok := fields[key]
+		if !ok {
+			continue
+		}
+		value := "(cleared)"
+		if change.To != nil {
+			value = fmt.Sprintf("%q", *change.To)
+		}
+		lines = append(lines, key+": "+value)
+	}
+	return output.RenderRaw(stdout, "text", strings.Join(lines, "\n"))
+}
 
 func renderAssetUpdates(stdout io.Writer, application *app.Context, items model.JSONArray[model.AssetUpdateResult], dryRun bool) error {
 	if application.Quiet {

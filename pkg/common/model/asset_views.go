@@ -1,13 +1,19 @@
 package model
 
 type AssetUpdateResult struct {
-	Path    string  `json:"path"`
-	Changed bool    `json:"changed"`
-	OldSize uint64  `json:"old_size"`
-	NewSize uint64  `json:"new_size"`
-	OldHash string  `json:"old_hash"`
-	NewHash string  `json:"new_hash"`
-	Error   *string `json:"error,omitempty"`
+	Path       string                      `json:"path"`
+	Changed    bool                        `json:"changed"`
+	OldSize    uint64                      `json:"old_size"`
+	NewSize    uint64                      `json:"new_size"`
+	OldHash    string                      `json:"old_hash"`
+	NewHash    string                      `json:"new_hash"`
+	Error      *string                     `json:"error,omitempty"`
+	Provenance map[string]AssetFieldChange `json:"provenance,omitempty"`
+}
+
+type AssetFieldChange struct {
+	From *string `json:"from"`
+	To   *string `json:"to"`
 }
 
 type AssetIndexEntry struct {

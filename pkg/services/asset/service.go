@@ -141,6 +141,13 @@ func (service Service) UpdateAll(project string, dryRun bool) (model.JSONArray[m
 }
 
 func (service Service) UpdateOne(project, cwd, input string, dryRun bool) (model.AssetUpdateResult, error) {
+	return service.UpdateOneWithProvenance(project, cwd, input, dryRun, Provenance{})
+}
+
+func (service Service) UpdateOneWithProvenance(project, cwd, input string, dryRun bool, patch Provenance) (model.AssetUpdateResult, error) {
+	if err := patch.Validate(); err != nil {
+		return model.AssetUpdateResult{}, err
+	}
 	layout, err := projectLayout(project)
 	if err != nil {
 		return model.AssetUpdateResult{}, err
@@ -177,8 +184,13 @@ func (service Service) UpdateOne(project, cwd, input string, dryRun bool) (model
 	pos := -1
 	for i, item := range items {
 		if item.Path == rel {
+			if pos >= 0 {
+				return model.AssetUpdateResult{}, output.Usage("multiple Asset entries have path '"+rel+"'", "resolve duplicate index entries before editing provenance")
+			}
 			pos = i
-			break
+			if !patch.Present() {
+				break
+			}
 		}
 	}
 	if pos < 0 {
@@ -192,6 +204,8 @@ func (service Service) UpdateOne(project, cwd, input string, dryRun bool) (model
 		return model.AssetUpdateResult{}, err
 	}
 	result := model.AssetUpdateResult{Path: rel, OldSize: items[pos].Size, OldHash: items[pos].Hash, NewSize: size, NewHash: hash, Changed: size != items[pos].Size || hash != items[pos].Hash}
+	result.Provenance = patch.Apply(&items[pos])
+	result.Changed = result.Changed || len(result.Provenance) > 0
 	if result.Changed && !dryRun {
 		items[pos].Size, items[pos].Hash = size, hash
 		updated := document.Value

@@ -5079,6 +5079,32 @@
       "access": "write",
       "flags": [
         {
+          "name": "source-url",
+          "short": "",
+          "kind": "string",
+          "repeat": false,
+          "required": false,
+          "hidden": false,
+          "value_name": "URL",
+          "help": "Asset source URL (empty clears it)",
+          "aliases": [],
+          "conflicts": [],
+          "requires": []
+        },
+        {
+          "name": "description",
+          "short": "",
+          "kind": "string",
+          "repeat": false,
+          "required": false,
+          "hidden": false,
+          "value_name": "TEXT",
+          "help": "Asset description (empty clears it)",
+          "aliases": [],
+          "conflicts": [],
+          "requires": []
+        },
+        {
           "name": "name",
           "short": "",
           "kind": "string",
@@ -5169,8 +5195,8 @@
           "kind": "string"
         }
       ],
-      "help": "Create an asset\n\nUsage: mf asset new [OPTIONS] <PATH>\n\nArguments:\n  <PATH>  \n\nOptions:\n      --name <NAME>             \n      --root <PATH>             Mind Repo root directory\n      --config <PATH>           Config file path\n      --tag <TAG>               \n      --copy                    \n  -v, --verbose...              Verbose output\n      --link                    \n  -q, --quiet                   Silence non-error output\n  -f, --force                   Proceed despite safety checks: overwrite an\n                                existing target, or remove an entity referenced\n                                by others\n  -o, --output <FORMAT>         Output format [default: text] [possible values:\n                                text, json]\n      --json                    Shorthand for --output json\n  -n, --dry-run                 Preview changes without writing\n      --no-color                Disable colored output\n  -p, --project <NAME_OR_PATH>  Project name, absolute path, or path\n                                relative to cwd (e.g. ./projects/lab).\n                                Use repo-relative paths from the repo root.\n  -h, --help                    Print help\n  -V, --version                 Print version\n",
-      "help_default": "Create an asset\n\nUsage: mf asset new [OPTIONS] <PATH>\n\nArguments:\n  <PATH>  \n\nOptions:\n      --name <NAME>             \n      --root <PATH>             Mind Repo root directory\n      --config <PATH>           Config file path\n      --tag <TAG>               \n      --copy                    \n  -v, --verbose...              Verbose output\n      --link                    \n  -q, --quiet                   Silence non-error output\n  -f, --force                   Proceed despite safety checks: overwrite an existing target, or\n                                remove an entity referenced by others\n  -o, --output <FORMAT>         Output format [default: text] [possible values: text, json]\n      --json                    Shorthand for --output json\n  -n, --dry-run                 Preview changes without writing\n      --no-color                Disable colored output\n  -p, --project <NAME_OR_PATH>  Project name, absolute path, or path\n                                relative to cwd (e.g. ./projects/lab).\n                                Use repo-relative paths from the repo root.\n  -h, --help                    Print help\n  -V, --version                 Print version\n",
+      "help": "Create an asset\n\nUsage: mf asset new [OPTIONS] <PATH>\n\nArguments:\n  <PATH>  \n\nOptions:\n      --source-url <URL>        Asset source URL (empty clears it)\n      --description <TEXT>      Asset description (empty clears it)\n      --name <NAME>             \n      --root <PATH>             Mind Repo root directory\n      --config <PATH>           Config file path\n      --tag <TAG>               \n      --copy                    \n  -v, --verbose...              Verbose output\n      --link                    \n  -q, --quiet                   Silence non-error output\n  -f, --force                   Proceed despite safety checks: overwrite an\n                                existing target, or remove an entity referenced\n                                by others\n  -o, --output <FORMAT>         Output format [default: text] [possible values:\n                                text, json]\n      --json                    Shorthand for --output json\n  -n, --dry-run                 Preview changes without writing\n      --no-color                Disable colored output\n  -p, --project <NAME_OR_PATH>  Project name, absolute path, or path\n                                relative to cwd (e.g. ./projects/lab).\n                                Use repo-relative paths from the repo root.\n  -h, --help                    Print help\n  -V, --version                 Print version\n",
+      "help_default": "Create an asset\n\nUsage: mf asset new [OPTIONS] <PATH>\n\nArguments:\n  <PATH>  \n\nOptions:\n      --source-url <URL>        Asset source URL (empty clears it)\n      --description <TEXT>      Asset description (empty clears it)\n      --name <NAME>             \n      --root <PATH>             Mind Repo root directory\n      --config <PATH>           Config file path\n      --tag <TAG>               \n      --copy                    \n  -v, --verbose...              Verbose output\n      --link                    \n  -q, --quiet                   Silence non-error output\n  -f, --force                   Proceed despite safety checks: overwrite an existing target, or\n                                remove an entity referenced by others\n  -o, --output <FORMAT>         Output format [default: text] [possible values: text, json]\n      --json                    Shorthand for --output json\n  -n, --dry-run                 Preview changes without writing\n      --no-color                Disable colored output\n  -p, --project <NAME_OR_PATH>  Project name, absolute path, or path\n                                relative to cwd (e.g. ./projects/lab).\n                                Use repo-relative paths from the repo root.\n  -h, --help                    Print help\n  -V, --version                 Print version\n",
       "examples": [
         {
           "prerequisites": [
@@ -5195,6 +5221,32 @@
       "repo_required": true,
       "access": "write",
       "flags": [
+        {
+          "name": "source-url",
+          "short": "",
+          "kind": "string",
+          "repeat": false,
+          "required": false,
+          "hidden": false,
+          "value_name": "URL",
+          "help": "Asset source URL (empty clears it)",
+          "aliases": [],
+          "conflicts": [],
+          "requires": []
+        },
+        {
+          "name": "description",
+          "short": "",
+          "kind": "string",
+          "repeat": false,
+          "required": false,
+          "hidden": false,
+          "value_name": "TEXT",
+          "help": "Asset description (empty clears it)",
+          "aliases": [],
+          "conflicts": [],
+          "requires": []
+        },
         {
           "name": "set-url",
           "short": "",
@@ -5256,8 +5308,8 @@
           "kind": "string"
         }
       ],
-      "help": "Update assets\n\nUsage: mf asset update [OPTIONS] [PATH]\n\nArguments:\n  [PATH]  \n\nOptions:\n      --root <PATH>             Mind Repo root directory\n      --set-url <SET_URL>       \n      --channel <CHANNEL>       \n      --config <PATH>           Config file path\n      --all                     \n  -v, --verbose...              Verbose output\n  -n, --dry-run                 Preview changes without writing\n  -q, --quiet                   Silence non-error output\n  -o, --output <FORMAT>         Output format [default: text] [possible values:\n                                text, json]\n      --json                    Shorthand for --output json\n      --no-color                Disable colored output\n  -p, --project <NAME_OR_PATH>  Project name, absolute path, or path\n                                relative to cwd (e.g. ./projects/lab).\n                                Use repo-relative paths from the repo root.\n  -h, --help                    Print help\n  -V, --version                 Print version\n",
-      "help_default": "Update assets\n\nUsage: mf asset update [OPTIONS] [PATH]\n\nArguments:\n  [PATH]  \n\nOptions:\n      --root <PATH>             Mind Repo root directory\n      --set-url <SET_URL>       \n      --channel <CHANNEL>       \n      --config <PATH>           Config file path\n      --all                     \n  -v, --verbose...              Verbose output\n  -n, --dry-run                 Preview changes without writing\n  -q, --quiet                   Silence non-error output\n  -o, --output <FORMAT>         Output format [default: text] [possible values: text, json]\n      --json                    Shorthand for --output json\n      --no-color                Disable colored output\n  -p, --project <NAME_OR_PATH>  Project name, absolute path, or path\n                                relative to cwd (e.g. ./projects/lab).\n                                Use repo-relative paths from the repo root.\n  -h, --help                    Print help\n  -V, --version                 Print version\n",
+      "help": "Update assets\n\nUsage: mf asset update [OPTIONS] [PATH]\n\nArguments:\n  [PATH]  \n\nOptions:\n      --source-url <URL>        Asset source URL (empty clears it)\n      --description <TEXT>      Asset description (empty clears it)\n      --root <PATH>             Mind Repo root directory\n      --set-url <SET_URL>       \n      --channel <CHANNEL>       \n      --config <PATH>           Config file path\n      --all                     \n  -v, --verbose...              Verbose output\n  -n, --dry-run                 Preview changes without writing\n  -q, --quiet                   Silence non-error output\n  -o, --output <FORMAT>         Output format [default: text] [possible values:\n                                text, json]\n      --json                    Shorthand for --output json\n      --no-color                Disable colored output\n  -p, --project <NAME_OR_PATH>  Project name, absolute path, or path\n                                relative to cwd (e.g. ./projects/lab).\n                                Use repo-relative paths from the repo root.\n  -h, --help                    Print help\n  -V, --version                 Print version\n",
+      "help_default": "Update assets\n\nUsage: mf asset update [OPTIONS] [PATH]\n\nArguments:\n  [PATH]  \n\nOptions:\n      --source-url <URL>        Asset source URL (empty clears it)\n      --description <TEXT>      Asset description (empty clears it)\n      --root <PATH>             Mind Repo root directory\n      --set-url <SET_URL>       \n      --channel <CHANNEL>       \n      --config <PATH>           Config file path\n      --all                     \n  -v, --verbose...              Verbose output\n  -n, --dry-run                 Preview changes without writing\n  -q, --quiet                   Silence non-error output\n  -o, --output <FORMAT>         Output format [default: text] [possible values: text, json]\n      --json                    Shorthand for --output json\n      --no-color                Disable colored output\n  -p, --project <NAME_OR_PATH>  Project name, absolute path, or path\n                                relative to cwd (e.g. ./projects/lab).\n                                Use repo-relative paths from the repo root.\n  -h, --help                    Print help\n  -V, --version                 Print version\n",
       "examples": [
         {
           "prerequisites": [

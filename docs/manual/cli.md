@@ -2330,6 +2330,8 @@ Create an asset
 
 ###### **Options:**
 
+* `--source-url <URL>` — Asset source URL (empty clears it)
+* `--description <TEXT>` — Asset description (empty clears it)
 * `--name <NAME>`
 * `--tag <TAG>`
 * `--copy`
@@ -2361,6 +2363,8 @@ Update assets
 
 ###### **Options:**
 
+* `--source-url <URL>` — Asset source URL (empty clears it)
+* `--description <TEXT>` — Asset description (empty clears it)
 * `--set-url <SET_URL>`
 * `--channel <CHANNEL>`
 * `--all`

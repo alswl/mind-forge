@@ -114,6 +114,8 @@ func (source Source) MarshalYAML() (any, error) {
 
 type Asset struct {
 	GeneratedBy string            `json:"generated_by,omitempty" yaml:"generated_by,omitempty"`
+	SourceURL   *string           `json:"source_url,omitempty" yaml:"source_url,omitempty"`
+	Description *string           `json:"description,omitempty" yaml:"description,omitempty"`
 	Name        string            `json:"name" yaml:"name"`
 	Kind        string            `json:"type" yaml:"type"`
 	Path        string            `json:"path" yaml:"path"`
@@ -144,6 +146,12 @@ func (asset *Asset) UnmarshalYAML(node *yaml.Node) error {
 	}
 	if err := enumValue(result.Kind, "image", "video", "audio", "other"); err != nil {
 		return err
+	}
+	if result.SourceURL != nil && *result.SourceURL == "" {
+		result.SourceURL = nil
+	}
+	if result.Description != nil && *result.Description == "" {
+		result.Description = nil
 	}
 	*asset = Asset(result)
 	return nil
