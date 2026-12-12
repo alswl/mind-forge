@@ -60,4 +60,8 @@ var english = map[string]string{
 
 	"collection.descriptor_changed": "The collection descriptor changed or does not match the registered original.",
 	"collection.descriptor_hint":    "Check entries.md. Preserve any external edits separately, restore the registered original, and retry.",
+
+	"business.serve.source_conflict":       "choose an Output or --file, both cannot be used together",
+	"business.serve.source_required":       "provide an Output or --file <PATH>",
+	"business.serve.private_requires_file": "--include-private requires --file",
 }

@@ -20,6 +20,7 @@ import (
 	"github.com/yuin/goldmark"
 	"github.com/yuin/goldmark/parser"
 	"github.com/yuin/goldmark/util"
+	nethtml "golang.org/x/net/html"
 )
 
 type OutputPreview struct {
@@ -65,7 +66,7 @@ func (inputs *outputInputs) render(ctx context.Context, generation uint64, strea
 
 	page := &OutputPreview{resources: make(map[string]string)}
 	var referenceError error
-	rewrite := htmlReferenceTransformer(func(target string) string {
+	rewrite := func(target string) string {
 		ref, path := inputs.localReference(target)
 		if ref == nil {
 			return target
@@ -87,9 +88,10 @@ func (inputs *outputInputs) render(ctx context.Context, generation uint64, strea
 		ref.Path, ref.RawPath = "resources/"+strconv.FormatUint(generation, 10)+"/"+id, ""
 		ref.RawPath = strings.ReplaceAll(ref.EscapedPath(), "&", "%26")
 		return ref.String()
-	})
-	html, err := renderHTML(inputs.body, inputs.title, inputs.template,
-		goldmark.WithParserOptions(parser.WithASTTransformers(util.Prioritized(rewrite, 100))))
+	}
+	template := rewriteTemplateImages(inputs.template, rewrite)
+	html, err := renderHTML(inputs.body, inputs.title, template,
+		goldmark.WithParserOptions(parser.WithASTTransformers(util.Prioritized(htmlReferenceTransformer(rewrite), 100))))
 	if err != nil {
 		return nil, previewProblem("Cannot render the Output HTML", "", err)
 	}
@@ -98,6 +100,35 @@ func (inputs *outputInputs) render(ctx context.Context, generation uint64, strea
 	}
 	page.HTML = html
 	return page, ctx.Err()
+}
+
+// PrepareHTMLTemplate has already sanitized the template. Only image sources
+// that survive that policy participate in resolution against the build path.
+func rewriteTemplateImages(template string, rewrite func(string) string) string {
+	tokenizer := nethtml.NewTokenizer(strings.NewReader(template))
+	var result strings.Builder
+	offset := 0
+	for kind := tokenizer.Next(); kind != nethtml.ErrorToken; kind = tokenizer.Next() {
+		end := offset + len(tokenizer.Raw())
+		raw := template[offset:end]
+		offset = end
+		if kind == nethtml.StartTagToken || kind == nethtml.SelfClosingTagToken {
+			token := tokenizer.Token()
+			if token.Data == "img" {
+				for i := range token.Attr {
+					attr := &token.Attr[i]
+					if attr.Key == "src" && attr.Namespace == "" {
+						if target := rewrite(attr.Val); target != attr.Val {
+							attr.Val = target
+							raw = token.String()
+						}
+					}
+				}
+			}
+		}
+		result.WriteString(raw)
+	}
+	return result.String()
 }
 
 func (inputs *outputInputs) localReference(target string) (*url.URL, string) {

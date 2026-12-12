@@ -62,8 +62,10 @@ mf serve 'projects/research::brief::design' --watch
 Open the loopback URL printed by the command. The page refreshes automatically
 after a successful save and uses the same public block and callout filtering as
 a formal build. If a rebuild fails, the page shows a diagnostic above the last
-successful content and assets. Fix the input and save again to clear the
-diagnostic and refresh the page.
+successful content and assets. Save again after fixing the input or restoring
+the renderer to clear the diagnostic and refresh the page. Allowed relative
+images in a configured HTML template use the same resource snapshots as
+images referenced by the Output.
 
 Configured asset conversions, such as D2 to SVG, run in a temporary copy of
 the managed asset tree. Their input and output placeholders point into that

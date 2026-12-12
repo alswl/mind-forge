@@ -1,6 +1,7 @@
 package main
 
 import (
+	"bytes"
 	"os"
 	"path/filepath"
 	"testing"
@@ -42,4 +43,26 @@ func TestServeSelectsManagedOutputOrStandaloneFile(t *testing.T) {
 	require.Contains(t, stderr, "Cannot read a referenced resource")
 	require.Contains(t, stderr, "assets/brief/gone.svg")
 	require.NotContains(t, stderr, root)
+}
+
+func TestServeUsageErrorsUseInvocationLanguage(t *testing.T) {
+	t.Chdir(t.TempDir())
+	config := filepath.Join(t.TempDir(), "runtime.toml")
+	require.NoError(t, os.WriteFile(config, nil, 0600))
+	for _, tc := range []struct {
+		name string
+		args []string
+		want string
+	}{
+		{"missing", nil, "请提供 Output 或 --file <PATH>"},
+		{"conflict", []string{"lab::brief::summary", "--file", "notes.md"}, "不能同时使用"},
+		{"private", []string{"lab::brief::summary", "--include-private"}, "--include-private 需要与 --file 一同使用"},
+	} {
+		t.Run(tc.name, func(t *testing.T) {
+			var stdout, stderr bytes.Buffer
+			flags := []string{"--config", config, "--lang", "zh-CN", "--output", "text", "serve"}
+			require.Equal(t, 2, Run(t.Context(), append(flags, tc.args...), &stdout, &stderr))
+			require.Contains(t, stderr.String(), tc.want)
+		})
+	}
 }

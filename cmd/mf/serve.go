@@ -6,7 +6,9 @@ import (
 	"path/filepath"
 	"strings"
 
+	"github.com/alswl/mind-forge/internal/i18n"
 	"github.com/alswl/mind-forge/internal/output"
+	"github.com/alswl/mind-forge/pkg/common/outcome"
 	server "github.com/alswl/mind-forge/pkg/server/preview"
 	"github.com/alswl/mind-forge/pkg/services/build"
 	"github.com/spf13/cobra"
@@ -23,10 +25,10 @@ func newServeCommand(item CommandSpec, handler Handler) (*cobra.Command, error) 
 func runServe(e commandExecution) error {
 	fileMode := flagPresent(e.Command, "file")
 	if fileMode && len(e.Args) != 0 {
-		return output.Usage("choose an Output or --file, both cannot be used together", "")
+		return serveUsage("business.serve.source_conflict")
 	}
 	if !fileMode && len(e.Args) == 0 {
-		return output.Usage("provide an Output or --file <PATH>", "")
+		return serveUsage("business.serve.source_required")
 	}
 	includePrivate := boolFlag(e.Command, "include-private")
 	watch := boolFlag(e.Command, "watch")
@@ -46,7 +48,7 @@ func runServe(e commandExecution) error {
 	}
 	if !fileMode {
 		if includePrivate {
-			return output.Usage("--include-private requires --file", "")
+			return serveUsage("business.serve.private_requires_file")
 		}
 		root, err := e.Application.RequireRepo()
 		if err != nil {
@@ -70,4 +72,11 @@ func runServe(e commandExecution) error {
 		return err
 	}
 	return server.ServeFile(e.Command.Context(), file, watch, includePrivate, announce, report)
+}
+
+func serveUsage(key string) error {
+	var english *i18n.Printer
+	failure := output.Usage(english.Text(key), "")
+	failure.Display = &outcome.DiagnosticText{MessageKey: key}
+	return failure
 }

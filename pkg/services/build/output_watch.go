@@ -169,7 +169,7 @@ func (inputs *outputInputs) readReferences(ctx context.Context, scan *outputScan
 	raw := []byte(markdownBody(inputs.body))
 	doc := htmlMarkdown().Parser().Parse(text.NewReader(raw))
 	var referenceError error
-	rewriteHTMLReferences(doc, func(target string) string {
+	track := func(target string) string {
 		_, path := inputs.localReference(target)
 		if path == "" || referenceError != nil {
 			return target
@@ -191,7 +191,9 @@ func (inputs *outputInputs) readReferences(ctx context.Context, scan *outputScan
 		}
 		scan.references[path] = digest
 		return target
-	})
+	}
+	rewriteHTMLReferences(doc, track)
+	rewriteTemplateImages(inputs.template, track)
 	return referenceError
 }
 
@@ -226,7 +228,7 @@ func (source OutputPreviewSource) Watch(ctx context.Context, report func(*Output
 	watcher, err := fsnotify.NewBufferedWatcher(64)
 	if err == nil {
 		defer watcher.Close()
-		source.watchDirectories(watcher, source.project)
+		source.watchDirectories(ctx, watcher, source.project)
 		events, watchErrors = watcher.Events, watcher.Errors
 	}
 	debounce := time.NewTimer(fileSaveDebounce)
@@ -236,9 +238,12 @@ func (source OutputPreviewSource) Watch(ctx context.Context, report func(*Output
 	var lastDigest [sha256.Size]byte
 	var lastReadProblem string
 	var generation uint64
+	var lastBuildFailed, retryAfterSave bool
 	for ctx.Err() == nil {
 		inputs, err := source.readInputs(ctx, false)
-		if err == nil && (lastReadProblem != "" || inputs.digest != lastDigest) {
+		retryFailed := lastBuildFailed && retryAfterSave
+		retryAfterSave = false
+		if err == nil && (lastReadProblem != "" || inputs.digest != lastDigest || retryFailed) {
 			inputs, err = source.readInputs(ctx, true)
 			if err == nil {
 				page, buildErr := inputs.render(ctx, generation+1, source.streams)
@@ -253,6 +258,7 @@ func (source OutputPreviewSource) Watch(ctx context.Context, report func(*Output
 					generation++
 				}
 				lastReadProblem, lastDigest = "", inputs.digest
+				lastBuildFailed = buildErr != nil
 				if err := report(page, buildErr); err != nil {
 					return err
 				}
@@ -284,14 +290,20 @@ func (source OutputPreviewSource) Watch(ctx context.Context, report func(*Output
 					continue
 				}
 				if event.Has(fsnotify.Create) {
-					source.watchDirectories(watcher, event.Name)
+					source.watchDirectories(ctx, watcher, event.Name)
+				}
+				// Save operations can leave the content digest unchanged. Retry
+				// a failed build once for the debounced save, never for an idle audit.
+				if event.Has(fsnotify.Create | fsnotify.Write | fsnotify.Rename | fsnotify.Remove) {
+					retryAfterSave = true
 				}
 				debounce.Reset(fileSaveDebounce)
-			case _, ok := <-watchErrors:
+			case watchErr, ok := <-watchErrors:
 				if !ok {
 					watchErrors = nil
 					continue
 				}
+				retryAfterSave = retryAfterSave || errors.Is(watchErr, fsnotify.ErrEventOverflow)
 				break waitForSave
 			}
 		}
@@ -300,9 +312,15 @@ func (source OutputPreviewSource) Watch(ctx context.Context, report func(*Output
 	return nil
 }
 
-func (source OutputPreviewSource) watchDirectories(watcher *fsnotify.Watcher, start string) {
+func (source OutputPreviewSource) watchDirectories(ctx context.Context, watcher *fsnotify.Watcher, start string) {
+	if ctx.Err() != nil {
+		return
+	}
 	// The audit remains available wherever directory watches cannot be set.
 	_ = filepath.WalkDir(start, func(path string, entry fs.DirEntry, err error) error {
+		if err := ctx.Err(); err != nil {
+			return err
+		}
 		if err != nil || !entry.IsDir() {
 			return nil
 		}

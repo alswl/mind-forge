@@ -1,5 +1,17 @@
 [
   {
+    "key": "business.serve.source_conflict",
+    "text": "请选择 Output 或 --file，不能同时使用"
+  },
+  {
+    "key": "business.serve.source_required",
+    "text": "请提供 Output 或 --file <PATH>"
+  },
+  {
+    "key": "business.serve.private_requires_file",
+    "text": "--include-private 需要与 --file 一同使用"
+  },
+  {
     "key": "help.usage",
     "text": "用法："
   },

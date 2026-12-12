@@ -1,6 +1,7 @@
 package build
 
 import (
+	"context"
 	"errors"
 	"fmt"
 	"os"
@@ -8,9 +9,11 @@ import (
 	"path/filepath"
 	"regexp"
 	"strings"
+	"sync/atomic"
 	"testing"
 	"time"
 
+	"github.com/fsnotify/fsnotify"
 	"github.com/stretchr/testify/require"
 )
 
@@ -226,4 +229,150 @@ func TestOutputAuditStreamsAssetsAndDetectsSameTimestampEdits(t *testing.T) {
 	require.NoError(t, err)
 	require.Empty(t, changed.assets)
 	require.NotEqual(t, audit.digest, changed.digest)
+}
+
+func TestOutputWatchRetriesIdenticalSaveAfterRendererFailure(t *testing.T) {
+	for _, startup := range []bool{false, true} {
+		t.Run(fmt.Sprintf("startup=%t", startup), func(t *testing.T) {
+			t.Parallel()
+			var fail atomic.Bool
+			fail.Store(startup)
+			source, root := previewFixture(t, ProcessIO{Run: func(cmd *exec.Cmd) error {
+				if fail.Load() {
+					return errors.New("temporary renderer failure")
+				}
+				return os.WriteFile(filepath.Join(cmd.Dir, "assets/brief/figure one.svg"), []byte("diagram"), 0600)
+			}})
+			type result struct {
+				page *OutputPreview
+				err  error
+			}
+			ctx, cancel := context.WithCancel(t.Context())
+			defer cancel()
+			results := make(chan result, 4)
+			go func() {
+				_ = source.Watch(ctx, func(page *OutputPreview, err error) error {
+					select {
+					case results <- result{page, err}:
+						return nil
+					case <-ctx.Done():
+						return ctx.Err()
+					}
+				})
+			}()
+			next := func() result {
+				t.Helper()
+				select {
+				case result := <-results:
+					return result
+				case <-time.After(4 * time.Second):
+					t.Fatal("identical save did not retry the failed Output")
+					return result{}
+				}
+			}
+			file := filepath.Join(root, previewOutputPath, "01-title.md")
+			if !startup {
+				require.NoError(t, next().err)
+				fail.Store(true)
+				require.NoError(t, os.WriteFile(file, []byte("# Changed\n\nAfter edit.\n"), 0644))
+			}
+			require.ErrorContains(t, next().err, "Pipeline rule")
+			fail.Store(false)
+
+			// A periodic audit alone must not keep rerunning the failed command.
+			select {
+			case got := <-results:
+				t.Fatalf("retried without a new save: %v", got.err)
+			case <-time.After(outputAuditInterval + 250*time.Millisecond):
+			}
+			body, err := os.ReadFile(file)
+			require.NoError(t, err)
+			if startup {
+				temporary := file + ".saving"
+				require.NoError(t, os.WriteFile(temporary, body, 0644))
+				require.NoError(t, os.Rename(temporary, file))
+			} else {
+				require.NoError(t, os.WriteFile(file, body, 0644))
+			}
+			got := next()
+			require.NoError(t, got.err)
+			require.NotNil(t, got.page)
+		})
+	}
+}
+
+func TestOutputPreviewSnapshotsAllowedTemplateImages(t *testing.T) {
+	source, root := previewFixture(t, ProcessIO{Run: func(cmd *exec.Cmd) error {
+		return os.WriteFile(filepath.Join(cmd.Dir, "assets/brief/figure one.svg"), []byte("diagram"), 0600)
+	}})
+	putBuildFile(t, root, "projects/lab/mind.yaml", strings.Replace(previewConfig, "build:\n", "build:\n  html_template: templates/preview.html\n", 1))
+	putBuildFile(t, root, "projects/lab/templates/preview.html", `<aside><img src="../../assets/brief/logo.png"><img src="../../extras/badge.png"><img src="../../../escape.png"><img src="https://example.com/public.png?one=1&amp;two=2"><script>alert(1)</script></aside><main>{{content}}</main>`)
+	putBuildFile(t, root, "projects/lab/assets/brief/logo.png", "logo one")
+	putBuildFile(t, root, "projects/lab/extras/badge.png", "badge one")
+	putBuildFile(t, root, "projects/escape.png", "outside project")
+	p, err := Prepare(root, filepath.Join(root, "projects/lab"), source.identity, Options{Format: "html"})
+	require.NoError(t, err)
+	formal, _, err := p.Render()
+	require.NoError(t, err)
+	require.Contains(t, formal, `src="../../assets/brief/logo.png"`)
+	require.Contains(t, formal, `src="../../extras/badge.png"`)
+
+	before, err := source.readInputs(t.Context(), false)
+	require.NoError(t, err)
+	ctx, cancel := context.WithCancel(t.Context())
+	defer cancel()
+	pages := make(chan *OutputPreview, 2)
+	done := make(chan error, 1)
+	go func() {
+		done <- source.Watch(ctx, func(page *OutputPreview, err error) error {
+			if err != nil {
+				return err
+			}
+			select {
+			case pages <- page:
+				return nil
+			case <-ctx.Done():
+				return ctx.Err()
+			}
+		})
+	}()
+	next := func() *OutputPreview {
+		t.Helper()
+		select {
+		case page := <-pages:
+			return page
+		case err := <-done:
+			t.Fatalf("watch stopped: %v", err)
+		case <-time.After(5 * time.Second):
+			t.Fatal("template image save did not rebuild the Output")
+		}
+		return nil
+	}
+	page := next()
+	require.Equal(t, "logo one", previewImage(t, page, "logo.png"))
+	require.Equal(t, "badge one", previewImage(t, page, "badge.png"))
+	require.Contains(t, page.HTML, `src="https://example.com/public.png?one=1&amp;two=2"`)
+	require.NotContains(t, page.HTML, "escape.png")
+	require.NotContains(t, page.HTML, "alert(1)")
+	require.NotContains(t, page.HTML, "Hidden callout")
+
+	putBuildFile(t, root, "projects/lab/extras/badge.png", "badge two")
+	after, err := source.readInputs(t.Context(), false)
+	require.NoError(t, err)
+	require.NotEqual(t, before.digest, after.digest)
+	replacement := next()
+	require.Contains(t, replacement.HTML, `src="resources/2/`)
+	require.Equal(t, "badge two", previewImage(t, replacement, "badge.png"))
+	require.Equal(t, "badge one", previewImage(t, page, "badge.png"))
+}
+
+func TestOutputWatchDirectoriesDoesNotRegisterAfterCancel(t *testing.T) {
+	source, _ := previewFixture(t, ProcessIO{})
+	watcher, err := fsnotify.NewWatcher()
+	require.NoError(t, err)
+	defer watcher.Close()
+	ctx, cancel := context.WithCancel(t.Context())
+	cancel()
+	source.watchDirectories(ctx, watcher, source.project)
+	require.Empty(t, watcher.WatchList())
 }
