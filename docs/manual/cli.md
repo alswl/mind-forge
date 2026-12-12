@@ -173,7 +173,7 @@ mind-forge: a local-first knowledge management CLI
 * `build-file` — Render standalone Markdown to HTML (compatibility command; see mf build --file)
 * `deck` — Build offline slide decks
 * `preview` — Open a local Markdown preview for comparing Git versions
-* `serve` — Serve standalone Markdown as HTML on loopback
+* `serve` — Serve a managed Output or Markdown file as HTML on loopback
 * `publish` — Publish selected outputs or legacy articles to configured targets
 * `render` — Generate render prompts (emits prompts only, no output files)
 * `config` — Manage configuration
@@ -3252,14 +3252,18 @@ Examples (use a disposable directory for setup):
 
 ## `mf serve`
 
-Serve standalone Markdown as HTML on loopback
+Serve a managed Output or Markdown file as HTML on loopback
 
-**Usage:** `mf serve [OPTIONS] --file <PATH>`
+**Usage:** `mf serve [OPTIONS] [OUTPUT | --file <PATH>]`
+
+###### **Arguments:**
+
+* `<OUTPUT>` — Managed Output identity resolved by the build selector
 
 ###### **Options:**
 
 * `--file <PATH>` — Markdown file to preview (.md or .markdown)
-* `--watch` — Rebuild on saves; refresh the browser at the same URL
+* `--watch` — Rebuild on saves; managed Output previews refresh automatically
 * `--include-private` — Show Private Content in this session
 
 ```text
@@ -3269,6 +3273,11 @@ Examples (use a disposable directory for setup):
   Command:
     mf serve --file notes.md --watch
   Effect: Print a loopback URL and rebuild on save. Refresh the same URL to read the latest successful build.
+  Prerequisites:
+    # In a Mind Repo containing the managed Output projects/lab::brief::summary.
+  Command:
+    mf serve 'projects/lab::brief::summary' --watch
+  Effect: Refresh the managed Output automatically and show failures above the last successful page and assets.
 ```
 
 

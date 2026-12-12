@@ -38,6 +38,7 @@ type pipelineInventory struct {
 	excluded     string
 	plannedInput string
 	approved     map[pipelineProducer]bool
+	strict       bool
 }
 
 type PipelineRunner func(command, input, output string) error
@@ -245,7 +246,7 @@ func runPipelineContext(ctx context.Context, project, assets string, rules []mod
 			if statErr != nil && !os.IsNotExist(statErr) {
 				return stages, warnings, statErr
 			}
-			stale := regenerated[input] || !exists
+			stale := inventory.strict || regenerated[input] || !exists
 			if !stale {
 				inputInfo, err := os.Stat(input)
 				if err != nil {
@@ -281,7 +282,16 @@ func runPipelineContext(ctx context.Context, project, assets string, rules []mod
 			}
 			task.Notify(ctx, task.Stage{Operation: "build", Name: "running asset transform"})
 			logging.FromContext(ctx).DebugContext(ctx, "running pipeline stage", "rule", r.Name)
-			if err := runner(expandPipelineCommand(r.Command, input, outputPath, r.Dark), input, outputPath); err != nil {
+			runErr := runner(expandPipelineCommand(r.Command, input, outputPath, r.Dark), input, outputPath)
+			if inventory.strict {
+				if runErr != nil {
+					return stages, warnings, outputPipelineError(stage, runErr)
+				}
+				if info, err := os.Lstat(outputPath); err != nil || !info.Mode().IsRegular() {
+					return stages, warnings, outputPipelineError(stage, errPipelineOutput)
+				}
+			}
+			if runErr != nil {
 				if exists {
 					if err := os.WriteFile(outputPath, prior, outputInfo.Mode().Perm()); err != nil {
 						return stages, warnings, err
