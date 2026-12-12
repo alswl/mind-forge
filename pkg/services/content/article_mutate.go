@@ -151,7 +151,7 @@ func planArticleRename(inventory *contentInventory, document *store.IndexDocumen
 				return ContentMutation{}, err
 			}
 			relocations[newPath] = oldPath
-			if role == "prompts" {
+			if role == "prompts" && !updateReferences {
 				prompt := inventory.after[newPath]
 				if utf8.Valid(prompt.Bytes) {
 					prompt.Bytes = []byte(updatePromptArticleBinding(string(prompt.Bytes), article.Path, relative))
@@ -160,7 +160,11 @@ func planArticleRename(inventory *contentInventory, document *store.IndexDocumen
 			}
 		}
 	}
-	if keepBindings || updateReferences {
+	if updateReferences {
+		if err := inventory.rebindArticleRoles(project, article.Path, relative, updated, relocations); err != nil {
+			return ContentMutation{}, err
+		}
+	} else if keepBindings {
 		prompts, err := inventory.projectPath(project, "prompts")
 		if err != nil {
 			return ContentMutation{}, err
@@ -182,7 +186,7 @@ func planArticleRename(inventory *contentInventory, document *store.IndexDocumen
 	articles := append([]model.Article(nil), (*updated.Articles)...)
 	articles[position] = article
 	updated.Articles = &articles
-	refreshPlannedRoles(inventory, project, &updated, relocations)
+	refreshPlannedRoles(inventory, project, &updated, relocations, updateReferences)
 	if err := inventory.setIndex(document, indexPath, updated); err != nil {
 		return ContentMutation{}, err
 	}
@@ -211,7 +215,7 @@ func updatePromptArticleBinding(content, oldPath, newPath string) string {
 	return strings.Join(lines, "") + body
 }
 
-func refreshPlannedRoles(inventory *contentInventory, project string, index *model.Index, moved map[string]string) {
+func refreshPlannedRoles(inventory *contentInventory, project string, index *model.Index, moved map[string]string, explicitBindings bool) {
 	prefix, err := filepath.Rel(inventory.root, project)
 	if err != nil {
 		return
@@ -289,10 +293,21 @@ func refreshPlannedRoles(inventory *contentInventory, project string, index *mod
 				continue
 			}
 			article, mode := ParsePromptFrontMatter(string(entry.Bytes))
+			if explicitBindings {
+				if declared, _, parsed := roleArticleDeclaration(string(entry.Bytes)); parsed {
+					article = declared
+				}
+			}
 			prompts = append(prompts, model.Prompt{Path: relative, Article: article, Mode: mode, UpdatedAt: stamp})
 		} else {
 			key := strings.TrimSuffix(filename, ".md")
-			thoughts = append(thoughts, model.Thinking{Path: relative, Article: articles[key], UpdatedAt: stamp})
+			article := articles[key]
+			if explicitBindings {
+				if declared, _, _ := roleArticleDeclaration(string(entry.Bytes)); declared != "" && declared != key {
+					article = declared
+				}
+			}
+			thoughts = append(thoughts, model.Thinking{Path: relative, Article: article, UpdatedAt: stamp})
 		}
 	}
 	if promptValid {

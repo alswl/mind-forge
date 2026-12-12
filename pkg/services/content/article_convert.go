@@ -254,7 +254,7 @@ func PlanArticleConversion(root, project string, inspection ConversionInspection
 		if prompt.Kind == "file" && utf8.Valid(prompt.Bytes) {
 			prompt.Bytes = []byte(updatePromptArticleBinding(string(prompt.Bytes), inspection.SourcePath, inspection.TargetPath))
 			inventory.after[promptPath] = prompt
-			refreshPlannedRoles(inventory, project, &updated, nil)
+			refreshPlannedRoles(inventory, project, &updated, nil, false)
 		}
 	}
 	if err := inventory.setIndex(document, indexPath, updated); err != nil {
