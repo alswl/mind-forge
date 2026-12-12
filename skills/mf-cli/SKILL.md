@@ -214,15 +214,19 @@ Root-project identities begin `::`. `mind show` returns existing `roles`
 Paths are project-relative. Creation returns actual `path`; a dry run returns
 `path: null` and `details.proposed_path`, which is not proof of creation.
 
-### Read and maintain an Output handoff
+### Read Output projections and maintain the handoff
+
+Use the same full Output identity for each read-only query. Pass exactly one
+projection flag per command.
 
 ```sh
 mf output show projects/notes::brief::design --handoff --json
-mf output show brief::design -p projects/notes --handoff
+mf output show projects/notes::brief::design --feedback --json
+mf output show projects/notes::brief::design --revision --json
 ```
 
 Use the normal Output selectors, including a canonical identity, a project-relative
-source path, or a short selector that resolves uniquely. The flag adds an
+source path, or a short selector that resolves uniquely. `--handoff` adds an
 absolute `editable_path` and `handoff` to the usual `data` fields. The following
 Markdown callout belongs in the single-file source or in an existing author
 block of the selected directory Output. Keep one callout per Output.
@@ -301,11 +305,11 @@ rollback. `--emit-plan` plans must be saved outside the watched repository.
 
 ### Read the current body and private feedback
 
-- `mf output show ID --revision --json` returns `data.identity` and
+- `--revision` returns `data.identity` and
   `data.revision`, a `sha256:<hex>` identifier of public Markdown before
   build and target transforms. Private callouts, blocks and comments do not
   enter the digest. Use the exact current Output identity.
-- `mf output show ID --feedback --json` adds `editable_path` and
+- `--feedback` adds `editable_path` and
   `data.feedback` to the ordinary Output fields. Inspect `status`,
   `diagnostics` and `threads[]`. Each thread has `id`, `state` (`open` or
   `resolved`), `request`, ordered `replies`, source `location`, and
@@ -328,8 +332,7 @@ The anchor is `exact` for one current match, `missing` after replacement,
 a saved quote. Keep the original quote even after replacement. Duplicate
 IDs produce an ambiguous Feedback view with both thread locations. Change
 state by editing the checkbox after verifying the revision and recording a
-reply. The projections are read-only and their flags are mutually exclusive
-with each other and `--handoff`. Open feedback can remain during delivery.
+reply. Open feedback can remain during delivery.
 
 ### `mf article` — Legacy article commands
 
