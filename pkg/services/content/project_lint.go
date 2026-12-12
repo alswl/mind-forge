@@ -231,7 +231,7 @@ func LintProject(project string, rules []string, fix bool) ([]model.ProjectLintI
 						continue
 					}
 					key := ArticleOutputStem(article.Path)
-					if thinking[key] == nil {
+					if articleThinkingView(thinking, article.Path) == nil {
 						add("warning", rule, "article '"+article.Path+"' has no thinking ledger (expected thinking/"+key+".md)", article.Path, false, false, true)
 					}
 				}
