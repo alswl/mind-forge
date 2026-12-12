@@ -34,7 +34,7 @@ func (page *OutputPreview) Resource(id string) (string, bool) {
 }
 
 func (source OutputPreviewSource) Preview(ctx context.Context, generation uint64) (*OutputPreview, error) {
-	inputs, err := source.readInputs(ctx)
+	inputs, err := source.readInputs(ctx, true)
 	if err != nil {
 		return nil, err
 	}

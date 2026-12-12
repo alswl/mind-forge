@@ -6,6 +6,7 @@ import (
 	"encoding/json"
 	"errors"
 	"fmt"
+	"io"
 	"io/fs"
 	"maps"
 	"os"
@@ -18,6 +19,7 @@ import (
 	"github.com/alswl/mind-forge/pkg/common/outcome"
 	files "github.com/alswl/mind-forge/pkg/dal/preview"
 	"github.com/alswl/mind-forge/pkg/services/content"
+	"github.com/fsnotify/fsnotify"
 	"github.com/yuin/goldmark/text"
 )
 
@@ -57,7 +59,7 @@ type outputInputs struct {
 	digest                                      [sha256.Size]byte
 }
 
-func (source OutputPreviewSource) readInputs(ctx context.Context) (*outputInputs, error) {
+func (source OutputPreviewSource) readInputs(ctx context.Context, capture bool) (*outputInputs, error) {
 	p, err := Prepare(source.repo, source.project, source.identity, Options{Format: "html", Context: ctx})
 	if err != nil {
 		return nil, previewProblem("Cannot prepare the Output; check the project configuration and source", "", err)
@@ -96,18 +98,45 @@ func (source OutputPreviewSource) readInputs(ctx context.Context) (*outputInputs
 		return nil, previewProblem("Cannot open the Output project", "", err)
 	}
 	defer root.Close()
-	if err := inputs.readAssets(ctx, root); err != nil {
+	scan := outputScan{root: root, capture: capture}
+	if err := inputs.readAssets(ctx, &scan); err != nil {
 		return nil, err
 	}
-	if err := inputs.readReferences(ctx, root); err != nil {
+	if err := inputs.readReferences(ctx, &scan); err != nil {
 		return nil, err
 	}
-	inputs.digest = inputs.fingerprint(blocks)
+	inputs.digest = inputs.fingerprint(blocks, scan.assets, scan.references)
 	return inputs, ctx.Err()
 }
 
-func (inputs *outputInputs) readAssets(ctx context.Context, root *os.Root) error {
-	err := fs.WalkDir(root.FS(), inputs.assetsDir, func(path string, entry fs.DirEntry, err error) error {
+type outputScan struct {
+	root               *os.Root
+	capture            bool
+	assets, references map[string][sha256.Size]byte
+}
+
+func (scan *outputScan) read(path string, contents map[string][]byte) ([sha256.Size]byte, error) {
+	file, err := files.OpenRegular(scan.root, path)
+	if err != nil {
+		return [sha256.Size]byte{}, err
+	}
+	defer file.Close()
+	if scan.capture {
+		data, err := io.ReadAll(file)
+		if err != nil {
+			return [sha256.Size]byte{}, err
+		}
+		contents[path] = data
+		return sha256.Sum256(data), nil
+	}
+	hash := sha256.New()
+	_, err = io.Copy(hash, file)
+	return [sha256.Size]byte(hash.Sum(nil)), err
+}
+
+func (inputs *outputInputs) readAssets(ctx context.Context, scan *outputScan) error {
+	scan.assets = make(map[string][sha256.Size]byte)
+	err := fs.WalkDir(scan.root.FS(), inputs.assetsDir, func(path string, entry fs.DirEntry, err error) error {
 		if err != nil {
 			if path == inputs.assetsDir && errors.Is(err, fs.ErrNotExist) {
 				return nil
@@ -120,11 +149,11 @@ func (inputs *outputInputs) readAssets(ctx context.Context, root *os.Root) error
 		if !entry.Type().IsRegular() {
 			return nil
 		}
-		data, err := files.ReadRegular(root, filepath.FromSlash(path))
+		digest, err := scan.read(filepath.FromSlash(path), inputs.assets)
 		if err != nil {
 			return previewProblem("Cannot read an Output asset", path, err)
 		}
-		inputs.assets[path] = data
+		scan.assets[path] = digest
 		return nil
 	})
 	return err
@@ -135,7 +164,8 @@ func (inputs *outputInputs) isAsset(path string) bool {
 	return err == nil && relative != "." && filepath.IsLocal(relative)
 }
 
-func (inputs *outputInputs) readReferences(ctx context.Context, root *os.Root) error {
+func (inputs *outputInputs) readReferences(ctx context.Context, scan *outputScan) error {
+	scan.references = make(map[string][sha256.Size]byte)
 	raw := []byte(markdownBody(inputs.body))
 	doc := htmlMarkdown().Parser().Parse(text.NewReader(raw))
 	var referenceError error
@@ -147,25 +177,25 @@ func (inputs *outputInputs) readReferences(ctx context.Context, root *os.Root) e
 		if inputs.isAsset(path) {
 			return target
 		}
-		if _, exists := inputs.references[path]; exists {
+		if _, exists := scan.references[path]; exists {
 			return target
 		}
 		if err := ctx.Err(); err != nil {
 			referenceError = err
 			return target
 		}
-		data, err := files.ReadRegular(root, path)
+		digest, err := scan.read(path, inputs.references)
 		if err != nil {
 			referenceError = previewProblem("Cannot read a referenced resource", path, err)
 			return target
 		}
-		inputs.references[path] = data
+		scan.references[path] = digest
 		return target
 	})
 	return referenceError
 }
 
-func (inputs *outputInputs) fingerprint(blocks []Block) [sha256.Size]byte {
+func (inputs *outputInputs) fingerprint(blocks []Block, assets, references map[string][sha256.Size]byte) [sha256.Size]byte {
 	digest := sha256.New()
 	metadata, _ := json.Marshal(inputs.rules)
 	for _, value := range []string{inputs.title, inputs.template, inputs.body, inputs.assetsDir, inputs.outputDir, string(metadata)} {
@@ -174,63 +204,112 @@ func (inputs *outputInputs) fingerprint(blocks []Block) [sha256.Size]byte {
 	for _, block := range blocks {
 		fmt.Fprintf(digest, "%q %x\n", block.Path, sha256.Sum256([]byte(block.Content)))
 	}
-	for _, group := range []map[string][]byte{inputs.assets, inputs.references} {
+	for _, group := range []map[string][sha256.Size]byte{assets, references} {
 		fmt.Fprintln(digest)
 		for _, path := range slices.Sorted(maps.Keys(group)) {
-			fmt.Fprintf(digest, "%q %x\n", path, sha256.Sum256(group[path]))
+			fmt.Fprintf(digest, "%q %x\n", path, group[path])
 		}
 	}
 	return [sha256.Size]byte(digest.Sum(nil))
 }
 
-const outputScanInterval = 300 * time.Millisecond
+const outputAuditInterval = 3 * time.Second
 
-// Scan by content so atomic replacements, newly discovered dependencies, and
-// edits during a running pipeline all participate without watching build output.
+// Events give saves a fast path. A periodic streaming content audit covers
+// dropped events and same-size edits with preserved timestamps.
 func (source OutputPreviewSource) Watch(ctx context.Context, report func(*OutputPreview, error) error) error {
-	ticker := time.NewTicker(outputScanInterval)
-	defer ticker.Stop()
+	audit := time.NewTimer(outputAuditInterval)
+	defer audit.Stop()
+
+	var events <-chan fsnotify.Event
+	var watchErrors <-chan error
+	watcher, err := fsnotify.NewBufferedWatcher(64)
+	if err == nil {
+		defer watcher.Close()
+		source.watchDirectories(watcher, source.project)
+		events, watchErrors = watcher.Events, watcher.Errors
+	}
+	debounce := time.NewTimer(fileSaveDebounce)
+	debounce.Stop()
+	defer debounce.Stop()
 
 	var lastDigest [sha256.Size]byte
 	var lastReadProblem string
 	var generation uint64
 	for ctx.Err() == nil {
-		inputs, err := source.readInputs(ctx)
-		switch {
-		case ctx.Err() != nil:
-			return nil
-		case err != nil:
-			if err.Error() != lastReadProblem {
-				if err := report(nil, err); err != nil {
+		inputs, err := source.readInputs(ctx, false)
+		if err == nil && (lastReadProblem != "" || inputs.digest != lastDigest) {
+			inputs, err = source.readInputs(ctx, true)
+			if err == nil {
+				page, buildErr := inputs.render(ctx, generation+1, source.streams)
+				if ctx.Err() != nil {
+					return nil
+				}
+				if buildErr == nil {
+					current, readErr := source.readInputs(ctx, false)
+					if readErr != nil || current.digest != inputs.digest {
+						continue
+					}
+					generation++
+				}
+				lastReadProblem, lastDigest = "", inputs.digest
+				if err := report(page, buildErr); err != nil {
 					return err
 				}
-				lastReadProblem = err.Error()
 			}
-		case lastReadProblem != "" || inputs.digest != lastDigest:
-			lastReadProblem = ""
-			page, err := inputs.render(ctx, generation+1, source.streams)
-			if ctx.Err() != nil {
-				return nil
-			}
-			// If any input changed during rendering, rebuild the new snapshot
-			// before publishing. A reverted edit can safely keep the old page.
-			if err == nil {
-				current, readErr := source.readInputs(ctx)
-				if readErr != nil || current.digest != inputs.digest {
-					continue
-				}
-				generation++
-			}
-			lastDigest = inputs.digest
-			if err := report(page, err); err != nil {
+		}
+		if ctx.Err() != nil {
+			return nil
+		}
+		if err != nil && err.Error() != lastReadProblem {
+			if err := report(nil, err); err != nil {
 				return err
 			}
+			lastReadProblem = err.Error()
 		}
-		select {
-		case <-ctx.Done():
-			return nil
-		case <-ticker.C:
+
+		audit.Reset(outputAuditInterval)
+	waitForSave:
+		for {
+			select {
+			case <-ctx.Done():
+				return nil
+			case <-audit.C:
+				break waitForSave
+			case <-debounce.C:
+				break waitForSave
+			case event, ok := <-events:
+				if !ok {
+					events = nil
+					continue
+				}
+				if event.Has(fsnotify.Create) {
+					source.watchDirectories(watcher, event.Name)
+				}
+				debounce.Reset(fileSaveDebounce)
+			case _, ok := <-watchErrors:
+				if !ok {
+					watchErrors = nil
+					continue
+				}
+				break waitForSave
+			}
 		}
+		debounce.Stop()
 	}
 	return nil
+}
+
+func (source OutputPreviewSource) watchDirectories(watcher *fsnotify.Watcher, start string) {
+	// The audit remains available wherever directory watches cannot be set.
+	_ = filepath.WalkDir(start, func(path string, entry fs.DirEntry, err error) error {
+		if err != nil || !entry.IsDir() {
+			return nil
+		}
+		if path == filepath.Join(source.project, "build") || entry.Name() == ".git" {
+			return filepath.SkipDir
+		}
+		_ = watcher.Add(path)
+		return nil
+	})
 }

@@ -3263,7 +3263,7 @@ Serve a managed Output or Markdown file as HTML on loopback
 ###### **Options:**
 
 * `--file <PATH>` — Markdown file to preview (.md or .markdown)
-* `--watch` — Rebuild on saves; refresh the browser at the same URL
+* `--watch` — Rebuild on saves; managed Output previews refresh automatically
 * `--include-private` — Show Private Content in this session
 
 ```text
@@ -3277,7 +3277,7 @@ Examples (use a disposable directory for setup):
     # In a Mind Repo containing the managed Output projects/lab::brief::summary.
   Command:
     mf serve 'projects/lab::brief::summary' --watch
-  Effect: Preview the managed Output and keep the last successful page and assets if a rebuild fails.
+  Effect: Refresh the managed Output automatically and show failures above the last successful page and assets.
 ```
 
 

@@ -53,6 +53,30 @@ A Mind with one Output can select it implicitly. Multiple Outputs need an explic
 selection or a valid `default_output` in the Mind registration. Building a Mind
 with zero Outputs fails.
 
+## Preview a managed Output while editing
+
+```sh
+mf serve 'projects/research::brief::design' --watch
+```
+
+Open the loopback URL printed by the command. The page refreshes automatically
+after a successful save and uses the same public block and callout filtering as
+a formal build. If a rebuild fails, the page shows a diagnostic above the last
+successful content and assets. Fix the input and save again to clear the
+diagnostic and refresh the page.
+
+Configured asset conversions, such as D2 to SVG, run in a temporary copy of
+the managed asset tree. Their input and output placeholders point into that
+tree, so commands can use relative dependencies staged with the assets. Only run
+trusted project pipeline commands. Explicit external paths use the process's
+normal permissions. Preview builds leave formal artifacts and indexes untouched.
+
+The managed watcher reacts to project filesystem events and streams a periodic
+content check every three seconds to catch missed events and edits that preserve
+timestamps. It takes a private copy of the assets for a build when inputs change.
+For a standalone Markdown file, use `mf serve --file notes.md --watch` and
+refresh the browser manually after saving.
+
 For exact paths, fields, discovery rules, and compatibility, use the
 [content layout reference](../manual/content-layout.md).
 To rename or move content, use [lifecycle commands](manage-content.md).

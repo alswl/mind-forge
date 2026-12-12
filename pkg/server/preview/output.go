@@ -2,6 +2,7 @@ package preview
 
 import (
 	"context"
+	_ "embed"
 	"errors"
 	"io"
 	"net/http"
@@ -12,6 +13,9 @@ import (
 
 	"github.com/alswl/mind-forge/pkg/services/build"
 )
+
+//go:embed assets/output-live.js
+var outputLiveScript string
 
 type outputStatus struct {
 	Attempt    uint64  `json:"attempt"`
@@ -46,7 +50,7 @@ func ServeOutput(ctx context.Context, source build.OutputPreviewSource, watch bo
 	serve := func(ctx context.Context) error {
 		return serveLocal(ctx, DefaultAddress, func(host, prefix string) http.Handler {
 			return http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
-				session.Load().serve(w, r, host, prefix)
+				session.Load().serve(w, r, host, prefix, watch)
 			})
 		}, announce)
 	}
@@ -89,7 +93,7 @@ func ServeOutput(ctx context.Context, source build.OutputPreviewSource, watch bo
 	}
 }
 
-func (session *outputSession) serve(w http.ResponseWriter, r *http.Request, host, prefix string) {
+func (session *outputSession) serve(w http.ResponseWriter, r *http.Request, host, prefix string, watch bool) {
 	w.Header().Set("Cache-Control", "no-store")
 	w.Header().Set("Referrer-Policy", "no-referrer")
 	w.Header().Set("X-Content-Type-Options", "nosniff")
@@ -108,7 +112,20 @@ func (session *outputSession) serve(w http.ResponseWriter, r *http.Request, host
 		w.Header().Set("Content-Type", "text/html; charset=utf-8")
 		w.Header().Set("Content-Security-Policy", "frame-ancestors 'none'")
 		if r.Method == http.MethodGet {
-			_, _ = io.WriteString(w, session.current.HTML)
+			html := session.current.HTML
+			if watch {
+				html = liveOutputHTML(html, session.status.Generation)
+			}
+			_, _ = io.WriteString(w, html)
+		}
+	case "live.js":
+		if !watch {
+			http.NotFound(w, r)
+			return
+		}
+		w.Header().Set("Content-Type", "text/javascript; charset=utf-8")
+		if r.Method == http.MethodGet {
+			_, _ = io.WriteString(w, outputLiveScript)
 		}
 	case "status":
 		if r.Method == http.MethodHead {
@@ -119,6 +136,17 @@ func (session *outputSession) serve(w http.ResponseWriter, r *http.Request, host
 	default:
 		session.serveOutputResource(w, r, endpoint)
 	}
+}
+
+func liveOutputHTML(html string, generation uint64) string {
+	// These markers are part of the generated document shell. Keep the
+	// publication body and its generation-specific resource URLs untouched.
+	html = strings.Replace(html, "script-src ", "script-src 'self' ", 1)
+	html = strings.Replace(html, "connect-src 'none'", "connect-src 'self'", 1)
+	script := `<script defer src="live.js" data-generation="` + strconv.FormatUint(generation, 10) + `"></script>`
+	html = strings.Replace(html, "</head>", script+"</head>", 1)
+	const alert = `<aside id="mf-output-preview-error" hidden role="alert" style="border:1px solid currentColor;padding:.75rem;margin-bottom:1.5rem"><strong>Preview build failed</strong><p></p></aside>`
+	return strings.Replace(html, "<body>", "<body>"+alert, 1)
 }
 
 func (session *outputSession) serveOutputResource(w http.ResponseWriter, r *http.Request, endpoint string) {

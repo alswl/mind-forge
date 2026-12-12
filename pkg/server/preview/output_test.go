@@ -38,7 +38,7 @@ func TestManagedOutputHTTPKeepsLastSuccessAcrossFailure(t *testing.T) {
 		t.Helper()
 		w := httptest.NewRecorder()
 		r := httptest.NewRequest(method, "http://"+address+route, nil)
-		session.serve(w, r, host, prefix)
+		session.serve(w, r, host, prefix, false)
 		return w
 	}
 	get := func(session outputSession, route string) *httptest.ResponseRecorder {
@@ -75,4 +75,28 @@ func TestManagedOutputHTTPKeepsLastSuccessAcrossFailure(t *testing.T) {
 	require.Equal(t, http.StatusNotFound, request(newest, http.MethodGet, host, "/status").Code)
 	require.Equal(t, http.StatusMethodNotAllowed, request(newest, http.MethodPost, host, prefix+"status").Code)
 	require.Empty(t, request(newest, http.MethodHead, host, prefix+"status").Body.String())
+}
+
+func TestManagedOutputWatchPageSeedsRefreshFromRenderedGeneration(t *testing.T) {
+	session := outputSession{
+		status:  outputStatus{Generation: 7, State: "failed"},
+		current: &build.OutputPreview{HTML: `<!doctype html><html><head><meta content="script-src 'sha256-example'; connect-src 'none'"></head><body>Last successful page</body></html>`},
+	}
+	const host, prefix = "127.0.0.1:1234", "/session/"
+	get := func(route string, watch bool) *httptest.ResponseRecorder {
+		t.Helper()
+		w := httptest.NewRecorder()
+		session.serve(w, httptest.NewRequest(http.MethodGet, "http://"+host+prefix+route, nil), host, prefix, watch)
+		return w
+	}
+	page := get("", true).Body.String()
+	require.Contains(t, page, `src="live.js" data-generation="7"`)
+	require.Contains(t, page, `role="alert"`)
+	require.Contains(t, page, "script-src 'self' 'sha256-example'; connect-src 'self'")
+	require.Contains(t, page, "Last successful page")
+	require.Equal(t, session.current.HTML, get("", false).Body.String())
+	require.Equal(t, http.StatusNotFound, get("live.js", false).Code)
+	script := get("live.js", true)
+	require.Equal(t, http.StatusOK, script.Code)
+	require.Equal(t, "text/javascript; charset=utf-8", script.Header().Get("Content-Type"))
 }

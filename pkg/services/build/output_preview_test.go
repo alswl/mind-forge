@@ -200,3 +200,30 @@ func TestOutputWatchKeepsFinalAtomicSaveDuringBuildAndRecovers(t *testing.T) {
 	require.Equal(t, "repaired", previewImage(t, repaired.page, "figure%20one.svg"))
 	require.Equal(t, "photo after rename", previewImage(t, repaired.page, "photo.png"))
 }
+
+func TestOutputAuditStreamsAssetsAndDetectsSameTimestampEdits(t *testing.T) {
+	source, root := previewFixture(t, ProcessIO{})
+	audit, err := source.readInputs(t.Context(), false)
+	require.NoError(t, err)
+	require.Empty(t, audit.assets)
+	require.Empty(t, audit.references)
+	snapshot, err := source.readInputs(t.Context(), true)
+	require.NoError(t, err)
+	require.NotEmpty(t, snapshot.assets)
+	require.Equal(t, snapshot.digest, audit.digest)
+
+	path := filepath.Join(root, "projects/lab/assets/brief/photo.png")
+	info, err := os.Stat(path)
+	require.NoError(t, err)
+	require.NoError(t, os.WriteFile(path, []byte("photo two"), 0644))
+	require.NoError(t, os.Chtimes(path, info.ModTime(), info.ModTime()))
+	updated, err := os.Stat(path)
+	require.NoError(t, err)
+	require.Equal(t, info.Size(), updated.Size())
+	require.Equal(t, info.ModTime(), updated.ModTime())
+
+	changed, err := source.readInputs(t.Context(), false)
+	require.NoError(t, err)
+	require.Empty(t, changed.assets)
+	require.NotEqual(t, audit.digest, changed.digest)
+}
