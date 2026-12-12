@@ -5,8 +5,27 @@ import (
 	"strings"
 	"testing"
 
+	"github.com/stretchr/testify/require"
 	"go.yaml.in/yaml/v3"
 )
+
+func TestAssetIndexProvenanceIsOptionalAcrossLegacyShapes(t *testing.T) {
+	for _, assets := range []string{
+		"  - {name: sample, type: image, path: assets/sample.png, source_url: null, description: ''}\n",
+		"  sample: {name: sample, type: image, path: assets/sample.png}\n",
+	} {
+		var index Index
+		require.NoError(t, yaml.Unmarshal([]byte("schema: '1'\nassets:\n"+assets), &index))
+		require.Len(t, *index.Assets, 1)
+		row := (*index.Assets)[0]
+		require.Nil(t, row.SourceURL)
+		require.Nil(t, row.Description)
+		raw, err := yaml.Marshal(row)
+		require.NoError(t, err)
+		require.NotContains(t, string(raw), "source_url:")
+		require.NotContains(t, string(raw), "description:")
+	}
+}
 
 func TestLegacyIndexModels(t *testing.T) {
 	for _, test := range []struct{ name, input string }{

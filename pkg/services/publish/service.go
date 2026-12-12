@@ -22,6 +22,7 @@ type RunOptions struct {
 	Context                                          context.Context
 	Target, Revision, ExpectedPayload                *string
 	FromConfirmation                                 bool
+	IncludeImageSources                              bool
 	approve                                          bool
 	DryRun, Force, StripFrontMatter, KeepFrontMatter bool
 }
@@ -134,8 +135,26 @@ func Run(root, project, selector string, opts RunOptions) (model.PublishRunOutco
 	if err != nil {
 		return result, nil, nil, err
 	}
+	format := config.Build.Format
+	if format == "" {
+		format = "md"
+	}
+	if opts.IncludeImageSources {
+		if opts.Target == nil || *opts.Target == "" {
+			return result, nil, nil, output.Usage("--include-image-sources requires an explicit --target", "")
+		}
+		if config.ContentLayout != nil && *config.ContentLayout != "category" || config.ContentLayout == nil && format != "md" && format != "markdown" {
+			return result, nil, nil, imageSourcesUnsupported()
+		}
+		if config.ContentLayout == nil && !opts.DryRun && (opts.ExpectedPayload == nil || *opts.ExpectedPayload == "") {
+			return result, nil, nil, output.Usage("Legacy publication with --include-image-sources requires --payload-sha256", "preview the exact local payload first")
+		}
+		if config.ContentLayout != nil && !opts.DryRun && (opts.Revision == nil || *opts.Revision == "") {
+			return result, nil, nil, output.Usage("Output publication with --include-image-sources requires --revision", "preview the current Output and approve its exact local payload")
+		}
+	}
 	article, selected, err := articleFor(root, project, selector, config)
-	if err != nil && config.ContentLayout == nil && opts.Revision == nil {
+	if err != nil && config.ContentLayout == nil && opts.Revision == nil && !opts.IncludeImageSources {
 		if opts.DryRun {
 			article, err = content.PreviewRefreshedArticle(project, selector, config)
 		} else {
@@ -164,6 +183,9 @@ func Run(root, project, selector string, opts RunOptions) (model.PublishRunOutco
 		return result, selected, nil, err
 	}
 	target := resolved.Target
+	if opts.IncludeImageSources && (target.Type != "local" || article.TemplateOrigin != nil) {
+		return result, selected, nil, imageSourcesUnsupported()
+	}
 	if target.Type != "local" && target.Type != "yuque-prompt" {
 		return result, selected, nil, output.NotImplemented("publish target type '"+target.Type+"' is not yet implemented", "tracked in upcoming ROADMAP-004; use type 'local' or 'yuque-prompt' instead")
 	}
@@ -178,8 +200,22 @@ func Run(root, project, selector string, opts RunOptions) (model.PublishRunOutco
 	if opts.Revision != nil && target.Type != "local" {
 		return result, selected, nil, problem("unsupported_publication_target", "target "+target.Name+" cannot record verified publication", "yuque-prompt only generates a prompt")
 	}
+	if !opts.IncludeImageSources && opts.ExpectedPayload != nil && (selected == nil || target.Type != "local") {
+		return result, selected, nil, output.Usage("--payload-sha256 requires local Output publication or --include-image-sources", "")
+	}
 	artifact, size, err := LocateArtifact(project, config, article, selected)
 	if err != nil {
+		if opts.IncludeImageSources && selected != nil {
+			var failure *output.Error
+			if errors.As(err, &failure) && failure.Kind == "build_artifact_missing" {
+				html := strings.TrimSuffix(selected.BuildPath, ".md") + ".html"
+				if file, pathErr := content.CheckedPath(project, html); pathErr == nil {
+					if info, statErr := os.Lstat(file); statErr == nil && info.Mode().IsRegular() {
+						return result, selected, nil, imageSourcesUnsupported()
+					}
+				}
+			}
+		}
 		return result, selected, nil, err
 	}
 	notes := []string{}
@@ -187,10 +223,6 @@ func Run(root, project, selector string, opts RunOptions) (model.PublishRunOutco
 		dir, date, err := LocalPath(resolved.Base, target, article)
 		if err != nil {
 			return result, selected, nil, err
-		}
-		format := config.Build.Format
-		if format == "" {
-			format = "md"
 		}
 		prefix := ""
 		if target.Prefix != nil {
@@ -222,6 +254,9 @@ func Run(root, project, selector string, opts RunOptions) (model.PublishRunOutco
 				}
 			}
 		}
+		if opts.IncludeImageSources && store.PathsAlias(artifact, dest) {
+			return result, selected, notes, output.Usage("local publication destination overlaps the build artifact", "choose a separate publication destination")
+		}
 		if size == 0 {
 			notes = append(notes, "build artifact is empty")
 		}
@@ -239,12 +274,23 @@ func Run(root, project, selector string, opts RunOptions) (model.PublishRunOutco
 			}
 			return result, selected, notes, nil
 		}
-		if !opts.DryRun {
+		if !opts.DryRun || opts.IncludeImageSources {
 			raw, err := readText(artifact)
 			if err != nil {
 				return result, selected, notes, err
 			}
-			if err := publishFile(dest, PrepareContent(raw, config, article, opts.StripFrontMatter, opts.KeepFrontMatter), opts.Force); err != nil {
+			payload, _, err := prepareLocalPayload(ctx, raw, project, config, article, nil, opts, result.Local)
+			if err != nil {
+				return result, selected, notes, err
+			}
+			if opts.DryRun {
+				result.Local.Result = "preview"
+				return result, selected, notes, nil
+			}
+			if err := ctx.Err(); err != nil {
+				return result, selected, notes, err
+			}
+			if err := publishFile(dest, payload, opts.Force); err != nil {
 				return result, selected, notes, err
 			}
 		}

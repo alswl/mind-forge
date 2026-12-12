@@ -196,6 +196,13 @@ func (service Service) UpdateOneWithProvenance(project, cwd, input string, dryRu
 	if pos < 0 {
 		return model.AssetUpdateResult{}, output.Usage("no index entry for '"+rel+"'", "run `mf asset list`")
 	}
+	if patch.Present() {
+		for i, item := range items {
+			if i != pos && item.Name == items[pos].Name {
+				return model.AssetUpdateResult{}, output.Usage("multiple Asset entries share the selected Asset name", "resolve duplicate index entries before editing provenance")
+			}
+		}
+	}
 	if _, err := os.Stat(resolved); os.IsNotExist(err) {
 		return model.AssetUpdateResult{}, output.Usage("file not found on disk: "+rel, "run `mf asset index` to reconcile")
 	}

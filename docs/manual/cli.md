@@ -3248,6 +3248,7 @@ Confirm an Output revision or approve an exact local payload
 
 ###### **Options:**
 
+* `--include-image-sources` — Append sources for used images to a local Markdown publication
 * `--target <TARGET>` — Local target for payload approval or binding
 * `--revision <HASH>` — Exact current public body revision
 * `--from-confirmation` — Bind an existing confirmation to an identical target payload
@@ -3326,6 +3327,8 @@ Publish to a local target or generate a publication prompt
 
 ###### **Options:**
 
+* `--payload-sha256 <HASH>` — Expected digest of the exact target payload
+* `--include-image-sources` — Append sources for used images to a local Markdown publication
 * `--target <TARGET>`
 * `--strip-front-matter` — Remove the complete front-matter block from the published payload
 * `--keep-front-matter` — Keep front matter even when publish.strip_front_matter is enabled

@@ -30,7 +30,9 @@ func ValidSourceURL(value string) bool {
 }
 
 func ValidDescription(value string) bool {
-	return strings.TrimSpace(value) != "" && !strings.ContainsFunc(value, unicode.IsControl)
+	return strings.TrimSpace(value) != "" && !strings.ContainsFunc(value, func(char rune) bool {
+		return unicode.IsControl(char) || unicode.In(char, unicode.Zl, unicode.Zp)
+	})
 }
 
 func (patch Provenance) Validate() error {

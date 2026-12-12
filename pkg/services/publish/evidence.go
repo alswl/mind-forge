@@ -40,6 +40,9 @@ func Ready(root, project, selector string, opts RunOptions) (model.PublicationEv
 	if opts.Revision == nil || *opts.Revision == "" {
 		return model.PublicationEvidence{}, output.Usage("publish ready requires --revision", "")
 	}
+	if opts.IncludeImageSources && (opts.Target == nil || *opts.Target == "" || opts.ExpectedPayload == nil || *opts.ExpectedPayload == "") {
+		return model.PublicationEvidence{}, output.Usage("publish ready with --include-image-sources requires --target and --payload-sha256", "preview the exact local payload first")
+	}
 	if opts.Target == nil {
 		if opts.FromConfirmation || opts.StripFrontMatter || opts.KeepFrontMatter {
 			return model.PublicationEvidence{}, output.Usage("binding confirmation and front-matter overrides require --target", "")
@@ -73,19 +76,18 @@ func guardedLocal(ctx context.Context, root, project string, config *model.MindC
 	if raw != body {
 		return problem("stale_artifact", "the build artifact does not match the current Output and build inputs", "rebuild and review the default Markdown artifact")
 	}
-	payload := PrepareContent(raw, config, article, opts.StripFrontMatter, opts.KeepFrontMatter)
 	if local.Destination == prepared.Plan.OutputPath {
 		return output.Usage("local publication destination overlaps the build artifact", "choose a separate publication destination")
 	}
+	payload, included, err := prepareLocalPayload(ctx, raw, project, config, article, &selected, opts, local)
+	if err != nil {
+		return err
+	}
 	record := model.PublicationEvidence{
 		Identity: selected.Identity, Revision: revision, Target: local.TargetName,
-		Destination: local.Destination, PayloadDigest: markdown.Digest(payload),
+		Destination: local.Destination, PayloadDigest: local.PayloadDigest, IncludeImageSources: included,
 	}
-	local.Revision, local.PayloadDigest = revision, record.PayloadDigest
-	local.SizeBytes = uint64(len(payload))
-	if opts.ExpectedPayload != nil && *opts.ExpectedPayload != record.PayloadDigest {
-		return problem("stale_payload", "the target payload differs from the supplied digest", "inspect the current payload before approving")
-	}
+	local.Revision = revision
 	if opts.DryRun {
 		return nil
 	}
@@ -227,6 +229,7 @@ func currentApproval(ctx context.Context, root, project string, record model.Pub
 		{}, {StripFrontMatter: true}, {KeepFrontMatter: true},
 	} {
 		opts.Context, opts.Revision, opts.Target, opts.DryRun = ctx, &record.Revision, &record.Target, true
+		opts.IncludeImageSources = record.IncludeImageSources
 		run, _, _, err := Run(root, project, record.Identity, opts)
 		if err == nil && run.Local.Destination == record.Destination && run.Local.PayloadDigest == record.PayloadDigest {
 			return true

@@ -200,6 +200,38 @@ receipt digest to check the bytes currently at that destination. Prompt generati
 leave verified publication evidence unchanged.
 See the [layout reference](../manual/content-layout.md) for selection and path constraints.
 
+## Image sources in local Markdown
+
+Record provenance with `mf asset new FILE --source-url URL --description TEXT`
+or update an indexed Asset with `mf asset update PATH --source-url URL`.
+Each field is optional. An update preserves omitted values. Use an empty
+string to clear one field, such as `--source-url ""`. Use `asset show` or
+`asset list --json` to inspect the stored fields. An older CLI can drop
+these fields when it rewrites the Asset index section.
+
+Image sources are private to the repository by default. For a built Legacy
+Article or category Mind Output, add `--include-image-sources` to a local
+Markdown publish preview to inspect a payload that includes sources for
+used, indexed Markdown images. Review the exact `data.payload` and its
+destination before authorizing delivery. Use the preview's
+`data.payload_sha256` for the delivery command.
+
+```bash
+mf publish run first-note -p notes --target local --include-image-sources --dry-run --json
+# After the author approves the previewed bytes and destination:
+mf publish run first-note -p notes --target local --include-image-sources --payload-sha256 "$payload_sha256" --json
+```
+
+For a category Output, add `--include-image-sources` to the preview, the
+target-scoped `publish ready` with the preview digest, and the authorized
+`publish run` with the current revision. The source list can change the
+target payload digest while the public revision stays the same. A changed
+payload needs explicit approval of those bytes.
+
+The option leaves existing image references in place and creates no image
+copies. Bundle Outputs, HTML artifacts, template-origin legacy source files,
+and nonlocal targets do not support this option.
+
 ## Publication records after legacy article conversion
 
 Converting a legacy article between single-file and directory form moves its

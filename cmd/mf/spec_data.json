@@ -6955,6 +6955,19 @@
       "access": "write",
       "flags": [
         {
+          "name": "include-image-sources",
+          "short": "",
+          "kind": "bool",
+          "repeat": false,
+          "required": false,
+          "hidden": false,
+          "value_name": "",
+          "help": "Append sources for used images to a local Markdown publication",
+          "aliases": [],
+          "conflicts": [],
+          "requires": []
+        },
+        {
           "name": "target",
           "short": "",
           "kind": "string",
@@ -7047,8 +7060,8 @@
           "kind": "string"
         }
       ],
-      "help": "Confirm an Output revision or approve an exact local payload\n\nUsage: mf publish ready [OPTIONS] <IDENTITY>\n\nArguments:\n  <IDENTITY>  Mind Output identity\n\nOptions:\n      --target <TARGET>         Local target for payload approval or binding\n      --revision <HASH>         Exact current public body revision\n      --from-confirmation      Bind an existing confirmation to an identical\n                                target payload\n      --payload-sha256 <HASH>   Expected digest of the default Markdown or target payload\n      --strip-front-matter      Remove the complete front-matter block from the published payload\n      --keep-front-matter       Keep front matter even when publish.strip_front_matter is enabled\n      --root <PATH>             Mind Repo root directory\n      --config <PATH>           Config file path\n  -v, --verbose...              Verbose output\n  -q, --quiet                   Silence non-error output\n  -o, --output <FORMAT>         Output format [default: text] [possible values:\n                                text, json]\n      --json                    Shorthand for --output json\n      --no-color                Disable colored output\n  -p, --project <NAME_OR_PATH>  Project name, absolute path, or path\n                                relative to cwd (e.g. ./projects/lab).\n                                Use repo-relative paths from the repo root.\n  -h, --help                    Print help\n  -V, --version                 Print version\n",
-      "help_default": "Confirm an Output revision or approve an exact local payload\n\nUsage: mf publish ready [OPTIONS] <IDENTITY>\n\nArguments:\n  <IDENTITY>  Mind Output identity\n\nOptions:\n      --target <TARGET>         Local target for payload approval or binding\n      --revision <HASH>         Exact current public body revision\n      --from-confirmation      Bind an existing confirmation to an identical\n                                target payload\n      --payload-sha256 <HASH>   Expected digest of the default Markdown or target payload\n      --strip-front-matter      Remove the complete front-matter block from the published payload\n      --keep-front-matter       Keep front matter even when publish.strip_front_matter is enabled\n      --root <PATH>             Mind Repo root directory\n      --config <PATH>           Config file path\n  -v, --verbose...              Verbose output\n  -q, --quiet                   Silence non-error output\n  -o, --output <FORMAT>         Output format [default: text] [possible values:\n                                text, json]\n      --json                    Shorthand for --output json\n      --no-color                Disable colored output\n  -p, --project <NAME_OR_PATH>  Project name, absolute path, or path\n                                relative to cwd (e.g. ./projects/lab).\n                                Use repo-relative paths from the repo root.\n  -h, --help                    Print help\n  -V, --version                 Print version\n",
+      "help": "Confirm an Output revision or approve an exact local payload\n\nUsage: mf publish ready [OPTIONS] <IDENTITY>\n\nArguments:\n  <IDENTITY>  Mind Output identity\n\nOptions:\n      --include-image-sources   Append sources for used images to a local Markdown publication\n      --target <TARGET>         Local target for payload approval or binding\n      --revision <HASH>         Exact current public body revision\n      --from-confirmation      Bind an existing confirmation to an identical\n                                target payload\n      --payload-sha256 <HASH>   Expected digest of the default Markdown or target payload\n      --strip-front-matter      Remove the complete front-matter block from the published payload\n      --keep-front-matter       Keep front matter even when publish.strip_front_matter is enabled\n      --root <PATH>             Mind Repo root directory\n      --config <PATH>           Config file path\n  -v, --verbose...              Verbose output\n  -q, --quiet                   Silence non-error output\n  -o, --output <FORMAT>         Output format [default: text] [possible values:\n                                text, json]\n      --json                    Shorthand for --output json\n      --no-color                Disable colored output\n  -p, --project <NAME_OR_PATH>  Project name, absolute path, or path\n                                relative to cwd (e.g. ./projects/lab).\n                                Use repo-relative paths from the repo root.\n  -h, --help                    Print help\n  -V, --version                 Print version\n",
+      "help_default": "Confirm an Output revision or approve an exact local payload\n\nUsage: mf publish ready [OPTIONS] <IDENTITY>\n\nArguments:\n  <IDENTITY>  Mind Output identity\n\nOptions:\n      --include-image-sources   Append sources for used images to a local Markdown publication\n      --target <TARGET>         Local target for payload approval or binding\n      --revision <HASH>         Exact current public body revision\n      --from-confirmation      Bind an existing confirmation to an identical\n                                target payload\n      --payload-sha256 <HASH>   Expected digest of the default Markdown or target payload\n      --strip-front-matter      Remove the complete front-matter block from the published payload\n      --keep-front-matter       Keep front matter even when publish.strip_front_matter is enabled\n      --root <PATH>             Mind Repo root directory\n      --config <PATH>           Config file path\n  -v, --verbose...              Verbose output\n  -q, --quiet                   Silence non-error output\n  -o, --output <FORMAT>         Output format [default: text] [possible values:\n                                text, json]\n      --json                    Shorthand for --output json\n      --no-color                Disable colored output\n  -p, --project <NAME_OR_PATH>  Project name, absolute path, or path\n                                relative to cwd (e.g. ./projects/lab).\n                                Use repo-relative paths from the repo root.\n  -h, --help                    Print help\n  -V, --version                 Print version\n",
       "examples": [
         {
           "prerequisites": [
@@ -7157,6 +7170,32 @@
       "access": "write",
       "flags": [
         {
+          "name": "payload-sha256",
+          "short": "",
+          "kind": "string",
+          "repeat": false,
+          "required": false,
+          "hidden": false,
+          "value_name": "HASH",
+          "help": "Expected digest of the exact target payload",
+          "aliases": [],
+          "conflicts": [],
+          "requires": []
+        },
+        {
+          "name": "include-image-sources",
+          "short": "",
+          "kind": "bool",
+          "repeat": false,
+          "required": false,
+          "hidden": false,
+          "value_name": "",
+          "help": "Append sources for used images to a local Markdown publication",
+          "aliases": [],
+          "conflicts": [],
+          "requires": []
+        },
+        {
           "name": "target",
           "short": "",
           "kind": "string",
@@ -7247,8 +7286,8 @@
           "kind": "string"
         }
       ],
-      "help": "Publish to a local target or generate a publication prompt\n\nUsage: mf publish run [OPTIONS] <ARTICLE>\n\nArguments:\n  <ARTICLE>  Mind/output identity, output name, legacy article path or bare slug\n\nOptions:\n      --revision <HASH>         Approved public body revision for a local Mind Output\n      --root <PATH>             Mind Repo root directory\n      --target <TARGET>         \n      --config <PATH>           Config file path\n      --strip-front-matter      Remove the complete front-matter block from the\n                                published payload\n      --keep-front-matter       Keep front matter even when\n                                publish.strip_front_matter is enabled\n  -v, --verbose...              Verbose output\n  -n, --dry-run                 Preview changes without writing\n  -q, --quiet                   Silence non-error output\n  -f, --force                   Proceed despite safety checks: overwrite an\n                                existing target, or remove an entity referenced\n                                by others\n  -o, --output <FORMAT>         Output format [default: text] [possible values:\n                                text, json]\n      --json                    Shorthand for --output json\n      --no-color                Disable colored output\n  -p, --project <NAME_OR_PATH>  Project name, absolute path, or path\n                                relative to cwd (e.g. ./projects/lab).\n                                Use repo-relative paths from the repo root.\n  -h, --help                    Print help\n  -V, --version                 Print version\n",
-      "help_default": "Publish to a local target or generate a publication prompt\n\nUsage: mf publish run [OPTIONS] <ARTICLE>\n\nArguments:\n  <ARTICLE>  Mind/output identity, output name, legacy article path or bare slug\n\nOptions:\n      --revision <HASH>         Approved public body revision for a local Mind Output\n      --root <PATH>             Mind Repo root directory\n      --target <TARGET>         \n      --config <PATH>           Config file path\n      --strip-front-matter      Remove the complete front-matter block from the published payload\n      --keep-front-matter       Keep front matter even when publish.strip_front_matter is enabled\n  -v, --verbose...              Verbose output\n  -n, --dry-run                 Preview changes without writing\n  -q, --quiet                   Silence non-error output\n  -f, --force                   Proceed despite safety checks: overwrite an existing target, or\n                                remove an entity referenced by others\n  -o, --output <FORMAT>         Output format [default: text] [possible values: text, json]\n      --json                    Shorthand for --output json\n      --no-color                Disable colored output\n  -p, --project <NAME_OR_PATH>  Project name, absolute path, or path\n                                relative to cwd (e.g. ./projects/lab).\n                                Use repo-relative paths from the repo root.\n  -h, --help                    Print help\n  -V, --version                 Print version\n",
+      "help": "Publish to a local target or generate a publication prompt\n\nUsage: mf publish run [OPTIONS] <ARTICLE>\n\nArguments:\n  <ARTICLE>  Mind/output identity, output name, legacy article path or bare slug\n\nOptions:\n      --payload-sha256 <HASH>   Expected digest of the exact target payload\n      --include-image-sources   Append sources for used images to a local Markdown publication\n      --revision <HASH>         Approved public body revision for a local Mind Output\n      --root <PATH>             Mind Repo root directory\n      --target <TARGET>         \n      --config <PATH>           Config file path\n      --strip-front-matter      Remove the complete front-matter block from the\n                                published payload\n      --keep-front-matter       Keep front matter even when\n                                publish.strip_front_matter is enabled\n  -v, --verbose...              Verbose output\n  -n, --dry-run                 Preview changes without writing\n  -q, --quiet                   Silence non-error output\n  -f, --force                   Proceed despite safety checks: overwrite an\n                                existing target, or remove an entity referenced\n                                by others\n  -o, --output <FORMAT>         Output format [default: text] [possible values:\n                                text, json]\n      --json                    Shorthand for --output json\n      --no-color                Disable colored output\n  -p, --project <NAME_OR_PATH>  Project name, absolute path, or path\n                                relative to cwd (e.g. ./projects/lab).\n                                Use repo-relative paths from the repo root.\n  -h, --help                    Print help\n  -V, --version                 Print version\n",
+      "help_default": "Publish to a local target or generate a publication prompt\n\nUsage: mf publish run [OPTIONS] <ARTICLE>\n\nArguments:\n  <ARTICLE>  Mind/output identity, output name, legacy article path or bare slug\n\nOptions:\n      --payload-sha256 <HASH>   Expected digest of the exact target payload\n      --include-image-sources   Append sources for used images to a local Markdown publication\n      --revision <HASH>         Approved public body revision for a local Mind Output\n      --root <PATH>             Mind Repo root directory\n      --target <TARGET>         \n      --config <PATH>           Config file path\n      --strip-front-matter      Remove the complete front-matter block from the published payload\n      --keep-front-matter       Keep front matter even when publish.strip_front_matter is enabled\n  -v, --verbose...              Verbose output\n  -n, --dry-run                 Preview changes without writing\n  -q, --quiet                   Silence non-error output\n  -f, --force                   Proceed despite safety checks: overwrite an existing target, or\n                                remove an entity referenced by others\n  -o, --output <FORMAT>         Output format [default: text] [possible values: text, json]\n      --json                    Shorthand for --output json\n      --no-color                Disable colored output\n  -p, --project <NAME_OR_PATH>  Project name, absolute path, or path\n                                relative to cwd (e.g. ./projects/lab).\n                                Use repo-relative paths from the repo root.\n  -h, --help                    Print help\n  -V, --version                 Print version\n",
       "examples": [
         {
           "prerequisites": [
