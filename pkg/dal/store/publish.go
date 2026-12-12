@@ -88,3 +88,16 @@ func removeStagedLink(staged, destination string) error {
 	}
 	return os.Remove(destination)
 }
+
+// PublishStagedFile links an already flushed file into an absent destination.
+// Ownership of the staging path stays with the caller.
+func PublishStagedFile(staged, destination string, commit func() (bool, error)) error {
+	if err := os.Link(staged, destination); err != nil {
+		return err
+	}
+	published, err := commit()
+	if err != nil && !published {
+		return errors.Join(err, removeStagedLink(staged, destination))
+	}
+	return err
+}

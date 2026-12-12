@@ -14,7 +14,7 @@ import (
 	"github.com/alswl/mind-forge/pkg/dal/store"
 )
 
-var ProjectLintRules = []string{"missing_directory", "duplicate_key", "stale_index_entry", "name_convention", "missing_manifest", "orphan_prompt", "duplicate_binding", "missing_thinking"}
+var ProjectLintRules = []string{"missing_directory", "duplicate_key", "stale_index_entry", "name_convention", "missing_manifest", "orphan_prompt", "duplicate_binding", "missing_thinking", "source_collection"}
 
 type ProjectLintSummary struct {
 	Errors   uint64 `json:"errors"`
@@ -35,7 +35,7 @@ func NormalizeProjectLintRules(rules []string) ([]string, error) {
 			valid = valid || lowered == known
 		}
 		if !valid {
-			return nil, output.Usage("unknown lint rule '"+rule+"': invalid variant: "+rule, "available rules: missing_directory, stale_index_entry, name_convention, missing_manifest, duplicate_key, orphan_prompt, duplicate_binding, missing_thinking")
+			return nil, output.Usage("unknown lint rule '"+rule+"': invalid variant: "+rule, "available rules: missing_directory, stale_index_entry, name_convention, missing_manifest, duplicate_key, orphan_prompt, duplicate_binding, missing_thinking, source_collection")
 		}
 		normalized = append(normalized, lowered)
 	}
@@ -65,6 +65,15 @@ func LintProject(project string, rules []string, fix bool) ([]model.ProjectLintI
 	indexPath := filepath.Join(project, "mind-index.yaml")
 	for _, rule := range rules {
 		switch rule {
+		case "source_collection":
+			document, err := store.ReadIndex(indexPath, true)
+			if err == nil && document.Value.Sources != nil {
+				for _, item := range *document.Value.Sources {
+					if item.Collection != nil {
+						issues = append(issues, collectionIssues(project, layout.Sources, item)...)
+					}
+				}
+			}
 		case "missing_directory":
 			if config.ContentLayout != nil {
 				continue
@@ -123,7 +132,7 @@ func LintProject(project string, rules []string, fix bool) ([]model.ProjectLintI
 			}
 			if document.Value.Sources != nil {
 				for _, item := range *document.Value.Sources {
-					if item.Path != nil && !pathExists(joinProjectPath(project, *item.Path)) {
+					if item.Collection == nil && item.Path != nil && !pathExists(joinProjectPath(project, *item.Path)) {
 						stale = append(stale, *item.Path)
 					}
 				}
@@ -158,7 +167,7 @@ func LintProject(project string, rules []string, fix bool) ([]model.ProjectLintI
 				if updated.Sources != nil {
 					items := []model.Source{}
 					for _, item := range *updated.Sources {
-						if item.Path == nil || !remove[*item.Path] {
+						if item.Collection != nil || item.Path == nil || !remove[*item.Path] {
 							items = append(items, item)
 						}
 					}
@@ -273,8 +282,45 @@ func LintRepository(root string, rules []string, fix bool) ([]map[string]any, Pr
 		total.Fixed += summary.Fixed
 		total.Unfixed += summary.Unfixed
 		for _, issue := range issues {
-			objects = append(objects, map[string]any{"severity": issue.Severity, "kind": issue.Kind, "message": issue.Message, "path": issue.Path, "fixable": issue.Fixable, "fixed": issue.Fixed, "project": entry.Name})
+			object := map[string]any{"severity": issue.Severity, "kind": issue.Kind, "message": issue.Message, "path": issue.Path, "fixable": issue.Fixable, "fixed": issue.Fixed, "project": entry.Name}
+			if issue.Source != "" {
+				object["source"], object["entry"], object["entry_kind"], object["label"], object["url"], object["status"] = issue.Source, issue.Entry, issue.EntryKind, issue.Label, issue.URL, issue.Status
+			}
+			objects = append(objects, object)
 		}
 	}
 	return objects, total, nil
+}
+
+func collectionIssues(project, sources string, item model.Source) []model.ProjectLintIssue {
+	var issues []model.ProjectLintIssue
+	path := "mind-index.yaml"
+	if item.Path != nil {
+		path = *item.Path
+	}
+	invalid := store.ValidateCollection(project, sources, item)
+	for i, entry := range item.Collection.Entries {
+		issue := model.ProjectLintIssue{Kind: "source_collection", Path: path, Source: item.Name, Entry: i + 1, EntryKind: entry.Kind, Label: entry.Label, URL: entry.URL, Status: entry.Verification.Status, Severity: "info"}
+		issue.Message = fmt.Sprintf("%s entry %d %s: %s", item.Name, i+1, entry.Label, entry.Verification.Status)
+		switch entry.Verification.Status {
+		case "valid", "unverified":
+		case "permission_denied", "failed":
+			issue.Severity = "warning"
+		default:
+			issue.Severity = "error"
+		}
+		entryError := invalid
+		if entryError == nil && entry.Snapshot != nil {
+			entryError = store.ValidateCollectionSnapshot(project, path, i+1, *entry.Snapshot)
+		}
+		if entryError != nil {
+			issue.Severity = "error"
+			issue.Message += ": " + entryError.Error()
+		}
+		issues = append(issues, issue)
+	}
+	if invalid != nil && len(issues) == 0 {
+		issues = append(issues, model.ProjectLintIssue{Kind: "source_collection", Path: path, Source: item.Name, Severity: "error", Message: invalid.Error()})
+	}
+	return issues
 }

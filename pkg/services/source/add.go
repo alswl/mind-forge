@@ -5,6 +5,7 @@ import (
 	"os"
 	"path/filepath"
 	"sort"
+	"strings"
 
 	"github.com/alswl/mind-forge/pkg/common/model"
 	output "github.com/alswl/mind-forge/pkg/common/outcome"
@@ -12,18 +13,22 @@ import (
 )
 
 type AddOptions struct {
-	Name, Kind, SourceKind            *string
-	Link, Force, RegisterOnly, DryRun bool
+	Name, Kind, SourceKind                        *string
+	Link, Force, RegisterOnly, DryRun, Collection bool
 }
 
 type AddOutcome struct {
 	Source           model.Source
 	Mode             string
 	Replaced         bool
+	Changed          bool
 	ReplacedLocation *string
 }
 
 func (service Service) Add(ctx context.Context, root, project, cwd, input string, options AddOptions) (AddOutcome, error) {
+	if options.Collection {
+		return service.addCollection(root, project, cwd, input, options)
+	}
 	if options.RegisterOnly {
 		if options.Link {
 			return AddOutcome{}, output.Usage("--register-only cannot be combined with --link", "")
@@ -89,6 +94,9 @@ func (service Service) Add(ctx context.Context, root, project, cwd, input string
 		if err != nil {
 			return AddOutcome{}, err
 		}
+	}
+	if options.RegisterOnly && strings.HasPrefix(relative, filepath.ToSlash(filepath.Join(layout.Sources, store.CollectionDirectory))+"/") {
+		return AddOutcome{}, output.Usage("managed bundle files cannot be registered separately", "")
 	}
 	document, err := readIndex(project)
 	if err != nil {
@@ -165,7 +173,7 @@ func (service Service) prepareAdd(index model.Index, name, kind string, sourceKi
 			break
 		}
 	}
-	if pos >= 0 && !force {
+	if pos >= 0 && (!force || items[pos].Collection != nil) {
 		return AddOutcome{}, index, NameCollisionError(name, suggestion)
 	}
 	now := service.timestamp()

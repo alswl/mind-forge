@@ -3,6 +3,7 @@ package source
 import (
 	"context"
 	"fmt"
+	"net/http"
 	"os"
 	"path/filepath"
 	"sort"
@@ -17,9 +18,10 @@ import (
 )
 
 type Service struct {
-	Now        func() time.Time
-	Acquire    func(context.Context, string, AcquisitionOptions) ([]byte, error)
-	WriteIndex func(string, []byte) error
+	Now                 func() time.Time
+	Acquire             func(context.Context, string, AcquisitionOptions) ([]byte, error)
+	WriteIndex          func(string, []byte) error
+	collectionTransport http.RoundTripper
 }
 
 func (service Service) timestamp() string {
@@ -137,6 +139,21 @@ func (service Service) Update(project, name string, rename, url *string) (model.
 	}
 	if pos < 0 {
 		return model.Source{}, output.Usage("source '"+name+"' not found", "use `mf source list` to see available sources")
+	}
+	if items[pos].Collection != nil {
+		if url != nil {
+			return model.Source{}, output.Usage("a collection does not have a parent URL", "")
+		}
+		layout, err := projectLayout(project)
+		if err != nil {
+			return model.Source{}, err
+		}
+		if !collectionName.MatchString(*rename) {
+			return model.Source{}, output.Usage("invalid collection name", "")
+		}
+		target := joinPath(project, collectionLocation(layout.Sources, *rename))
+		result, err := service.renameCollection(project, project, target, document, items, pos, false)
+		return result.After, err
 	}
 	if rename != nil && *rename != name {
 		for _, item := range items {

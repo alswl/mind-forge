@@ -10,14 +10,20 @@ type ProjectListEntry struct {
 }
 
 type ProjectLintIssue struct {
-	Severity string `json:"severity"`
-	Kind     string `json:"kind"`
-	Message  string `json:"message"`
-	Path     string `json:"path"`
-	Fixable  bool   `json:"fixable"`
-	Fixed    bool   `json:"fixed"`
-	Origin   string `json:"origin,omitempty"`
-	Line     int    `json:"line,omitempty"`
+	Severity  string `json:"severity"`
+	Kind      string `json:"kind"`
+	Message   string `json:"message"`
+	Path      string `json:"path"`
+	Fixable   bool   `json:"fixable"`
+	Fixed     bool   `json:"fixed"`
+	Origin    string `json:"origin,omitempty"`
+	Line      int    `json:"line,omitempty"`
+	Source    string `json:"source,omitempty"`
+	Entry     int    `json:"entry,omitempty"`
+	EntryKind string `json:"entry_kind,omitempty"`
+	Label     string `json:"label,omitempty"`
+	URL       string `json:"url,omitempty"`
+	Status    string `json:"status,omitempty"`
 }
 
 type MindYamlSummary struct {

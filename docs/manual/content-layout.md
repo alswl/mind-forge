@@ -134,3 +134,12 @@ configured layout, not to import legacy Articles.
 
 For related tasks, see [additional resources](../guide/additional-resources.md),
 [HTML output](../guide/build-html.md), and [planning and writing skills](../../skills/README.md).
+
+### External Source collections
+
+Each external Source collection owns one bundle under
+`<effective sources root>/.mf-collections/<name>/`. Its `entries.md` is the
+registered Markdown and remains usable as a citation reference. Explicit
+snapshots are kept with the bundle. Source scans skip the reserved directory
+and preserve the parent index registration. See the
+[Source guide](../guide/sources.md#register-a-markdown-link-collection).

@@ -1,9 +1,11 @@
 package main
 
 import (
+	"fmt"
 	"io"
 
 	"github.com/alswl/mind-forge/internal/output"
+	"github.com/alswl/mind-forge/pkg/common/model"
 	app "github.com/alswl/mind-forge/pkg/config"
 	"github.com/alswl/mind-forge/pkg/services/source"
 	"github.com/spf13/cobra"
@@ -56,6 +58,13 @@ func executeSourceShowDetails(command *cobra.Command, application *app.Context, 
 			}
 			return output.RenderSuccess(stdout, "json", output.ShowEnvelope(block, extra))
 		}
+		for i, entry := range collectionEntries(item) {
+			value := fmt.Sprintf("%s (%s, %s) %s  %s", entry.Label, entry.Kind, entry.Verification.Status, entry.URL, entry.Description)
+			if entry.Snapshot != nil {
+				value += " [snapshot: " + entry.Snapshot.File + "]"
+			}
+			block.Fields = append(block.Fields, output.ShowField{Label: fmt.Sprintf("Entry %d", i+1), Value: output.ShowValue{Text: value}})
+		}
 		profile := commandProfile(stdout, application)
 		return output.RenderRaw(stdout, "text", output.RenderShow(block, output.DisplayOptions{RepoRoot: project, Hyperlinks: profile.Hyperlinks}))
 	}
@@ -84,4 +93,11 @@ func executeSourceShowDetails(command *cobra.Command, application *app.Context, 
 	options := output.ListOptionsFromProfile(commandProfile(stdout, application), boolFlag(command, "no-headers"), boolFlag(command, "no-trunc"))
 	options.RepoRoot = project
 	return output.RenderRaw(stdout, "text", output.RenderList(view, options))
+}
+
+func collectionEntries(item model.Source) []model.SourceCollectionEntry {
+	if item.Collection == nil {
+		return nil
+	}
+	return item.Collection.Entries
 }

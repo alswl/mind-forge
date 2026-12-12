@@ -9,6 +9,7 @@ import (
 
 	"github.com/alswl/mind-forge/pkg/common/model"
 	output "github.com/alswl/mind-forge/pkg/common/outcome"
+	"github.com/alswl/mind-forge/pkg/dal/store"
 )
 
 type DiskSource struct {
@@ -45,6 +46,9 @@ func Scan(project string) ([]DiskSource, error) {
 			return err
 		}
 		for _, entry := range entries {
+			if directory == base && entry.Name() == store.CollectionDirectory {
+				continue
+			}
 			name := filepath.Join(directory, entry.Name())
 			info, err := os.Stat(name)
 			if err != nil {
@@ -128,7 +132,7 @@ func (service Service) Reconcile(project string, dryRun bool) (model.SourceIndex
 	byName := map[string]model.Source{}
 	for _, item := range items {
 		byName[item.Name] = item
-		if !fileKind(item.Kind) {
+		if item.Collection != nil || !fileKind(item.Kind) {
 			urls = append(urls, item)
 			continue
 		}
@@ -185,7 +189,7 @@ func (service Service) Clean(project string, dryRun bool) (model.SourceIndexRepo
 	}
 	kept := []model.Source{}
 	for _, item := range sourceEntries(document.Value) {
-		if !fileKind(item.Kind) {
+		if item.Collection != nil || !fileKind(item.Kind) {
 			kept = append(kept, item)
 			continue
 		}

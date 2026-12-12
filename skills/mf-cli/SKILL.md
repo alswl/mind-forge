@@ -489,7 +489,7 @@ in `removed` without deleting them. Explicit remove/clean is required for deleti
 Unchanged entries retain their order and uninterpreted metadata round-trips.
 
 Subcommands: `list` (alias `ls`), `new`, `show`, `update`, `rename`, `move`,
-`remove` (alias `rm`), `index`, `clean`.
+`remove` (alias `rm`), `index`, `clean`, `verify`, `snapshot`.
 
 **`mf source new <INPUT>`**
 `--name <NAME>` — Source name (spec 079: `-n` is no longer this flag's short form — it now means `--dry-run`, the same as every other command)
@@ -504,6 +504,18 @@ Subcommands: `list` (alias `ls`), `new`, `show`, `update`, `rename`, `move`,
 `-t`, `--type <auto|pdf|file|rss|web>` — Filter by file kind
 
 **`mf source show <PATH>`** — Show source details.
+
+For a link collection, use `mf source new <FILE> --collection --name <NAME> -p <PROJECT>`.
+Write one labeled inline Markdown link and explanation per line, optionally
+as a top-level list item. List/show and `mf project lint --rule source_collection`
+are offline. Read the registered Markdown path and cite the original URL,
+including its fragment. Ordinary Markdown still uses the standard file import.
+
+Run `mf source verify <NAME> -p <PROJECT> [--entry N]` only when authorized
+to contact the reviewed targets. It checks page responses without saving
+bodies and retains permission-denied items. Run `mf source snapshot <NAME>
+-p <PROJECT> [--entry N]` only when authorized to save original bodies.
+Both support an offline `--dry-run`. Entry numbers are one-based.
 
 **`mf source update <PATH>`**
 `--url <URL>` — Update URL

@@ -4417,6 +4417,114 @@
     {
       "path": [
         "source",
+        "verify"
+      ],
+      "aliases": [],
+      "about": "Verify the page response for reviewed collection URLs without saving bodies",
+      "examples": [{"prerequisites":["mf init .","mf project new projects/lab --root .","printf '[Example](https://example.com/) Example evidence.\\n' > collection.md","mf source new collection.md --collection --name evidence -p lab --root ."],"command":"mf source verify evidence -p lab --entry 1 --dry-run --root .","effect":"Preview the selected entry without a network request or file write."}],
+      "usage": "source verify [OPTIONS] <SOURCE>",
+      "help": "",
+      "help_default": "",
+      "required_subcommand": false,
+      "repo_required": true,
+      "access": "write",
+      "flags": [
+        {
+          "name": "entry",
+          "kind": "int",
+          "bits": 64,
+          "value_name": "N",
+          "help": "Select a one-based collection entry",
+          "aliases": [],
+          "conflicts": [],
+          "requires": []
+        },
+        {
+          "name": "dry-run",
+          "short": "n",
+          "kind": "bool",
+          "help": "Preview without network requests or writes",
+          "aliases": [],
+          "conflicts": [],
+          "requires": []
+        },
+        {
+          "name": "project",
+          "short": "p",
+          "kind": "string",
+          "value_name": "NAME_OR_PATH",
+          "help": "Project name or path",
+          "aliases": [],
+          "conflicts": [],
+          "requires": []
+        }
+      ],
+      "arguments": [
+        {
+          "name": "SOURCE",
+          "kind": "string",
+          "required": true,
+          "repeat": false
+        }
+      ]
+    },
+    {
+      "path": [
+        "source",
+        "snapshot"
+      ],
+      "aliases": [],
+      "about": "Save original bytes from reviewed collection URLs",
+      "examples": [{"prerequisites":["mf init .","mf project new projects/lab --root .","printf '[Example](https://example.com/) Example evidence.\\n' > collection.md","mf source new collection.md --collection --name evidence -p lab --root ."],"command":"mf source snapshot evidence -p lab --entry 1 --dry-run --root .","effect":"Preview the selected entry without a network request or file write."}],
+      "usage": "source snapshot [OPTIONS] <SOURCE>",
+      "help": "",
+      "help_default": "",
+      "required_subcommand": false,
+      "repo_required": true,
+      "access": "write",
+      "flags": [
+        {
+          "name": "entry",
+          "kind": "int",
+          "bits": 64,
+          "value_name": "N",
+          "help": "Select a one-based collection entry",
+          "aliases": [],
+          "conflicts": [],
+          "requires": []
+        },
+        {
+          "name": "dry-run",
+          "short": "n",
+          "kind": "bool",
+          "help": "Preview without network requests or writes",
+          "aliases": [],
+          "conflicts": [],
+          "requires": []
+        },
+        {
+          "name": "project",
+          "short": "p",
+          "kind": "string",
+          "value_name": "NAME_OR_PATH",
+          "help": "Project name or path",
+          "aliases": [],
+          "conflicts": [],
+          "requires": []
+        }
+      ],
+      "arguments": [
+        {
+          "name": "SOURCE",
+          "kind": "string",
+          "required": true,
+          "repeat": false
+        }
+      ]
+    },
+    {
+      "path": [
+        "source",
         "new"
       ],
       "aliases": [],
@@ -4426,6 +4534,7 @@
       "repo_required": true,
       "access": "write",
       "flags": [
+        {"name":"collection","kind":"bool","help":"Register a Markdown link collection without network access","aliases":[],"conflicts":[],"requires":[]},
         {
           "name": "name",
           "short": "",

@@ -55,6 +55,7 @@ type Source struct {
 	Tags       JSONArray[string] `json:"tags" yaml:"tags"`
 	AddedAt    string            `json:"added_at" yaml:"added_at"`
 	UpdatedAt  string            `json:"updated_at" yaml:"updated_at"`
+	Collection *SourceCollection `json:"external_collection,omitempty" yaml:"external_collection,omitempty"`
 	Extra      YAMLFields        `json:"-" yaml:"-"`
 }
 
@@ -67,6 +68,9 @@ func (source *Source) UnmarshalYAML(node *yaml.Node) error {
 		return err
 	}
 	if err := rejectNull(fields, "type", "file_kind", "tags", "added_at", "updated_at"); err != nil {
+		return err
+	}
+	if err := rejectNull(fields, "external_collection"); err != nil {
 		return err
 	}
 	if err := rejectNullItems(fields["tags"]); err != nil {
@@ -88,7 +92,7 @@ func (source *Source) UnmarshalYAML(node *yaml.Node) error {
 	if err := enumValue(result.Kind, "auto", "pdf", "rss", "web", "file"); err != nil {
 		return err
 	}
-	result.Extra = unknownFields(node, "name", "type", "file_kind", "source_kind", "url", "path", "tags", "added_at", "updated_at")
+	result.Extra = unknownFields(node, "name", "type", "file_kind", "source_kind", "url", "path", "tags", "added_at", "updated_at", "external_collection")
 	if err := result.Extra.validateFlattened(); err != nil {
 		return err
 	}
@@ -103,6 +107,9 @@ func (source Source) MarshalJSON() ([]byte, error) {
 	}
 	if source.SourceKind != nil {
 		fields["source_kind"] = source.SourceKind
+	}
+	if source.Collection != nil {
+		fields["external_collection"] = source.Collection
 	}
 	return flattenJSON(fields, source.Extra)
 }

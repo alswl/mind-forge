@@ -38,21 +38,13 @@ func executeSourceMove(command *cobra.Command, application *app.Context, args []
 			return err
 		}
 
-		items, err := source.List(project, nil, nil)
-		if err != nil {
-			return err
-		}
-		name, err := source.ResolveSelector(items, args[0])
-		if err != nil {
-			return err
-		}
 		{
 
 			target, err := app.ResolveProject(application.RepoRoot, optionalFlag(command, "to-project"), application.CWD, false)
 			if err != nil {
 				return err
 			}
-			report, err := service.Move(project, target, name, dryRun)
+			report, err := service.Move(project, target, args[0], dryRun)
 			if err != nil {
 				return err
 			}
