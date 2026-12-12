@@ -2,8 +2,13 @@ package lifecycle
 
 import (
 	"encoding/json"
+	"errors"
+	"io"
 	"path/filepath"
 	"strconv"
+	"strings"
+
+	output "github.com/alswl/mind-forge/pkg/common/outcome"
 )
 
 func (engine Engine) Recover(root string, rollback bool) (Journal, error) {
@@ -190,4 +195,44 @@ func (engine Engine) RecoverPreparation(root string, plan Plan, rollback bool) (
 		return Journal{}, err
 	}
 	return engine.finish(root, journal, rollback)
+}
+
+// ApplyWithRollback restores authored state if this application fails after
+// preparing its transaction. Hold the same lock through application and recovery.
+func (engine Engine) ApplyWithRollback(root string, plan Plan) error {
+	engine = engine.defaults()
+	lock, err := engine.lock(root)
+	if err != nil {
+		return err
+	}
+	defer lock.Close()
+	if err := engine.CheckRecovery(root); err != nil {
+		return err
+	}
+	engine.AcquireLock = func(string) (io.Closer, error) { return io.NopCloser(strings.NewReader("")), nil }
+	if _, err := engine.Apply(root, plan); err != nil {
+		// Use the real filesystem and ignore cancellation while restoring a
+		// prepared transaction. The caller still holds the repository lock.
+		recovery := Engine{AcquireLock: engine.AcquireLock}
+		journal, readErr := recovery.ReadJournal(root)
+		if readErr != nil {
+			recovered, rollbackErr := recovery.RecoverUnpublished(root, true)
+			if recovered && rollbackErr == nil {
+				return err
+			}
+			return rejectedRecovery(err, readErr, rollbackErr)
+		}
+		if journal != nil && journal.Plan.Digest == plan.Digest && journal.Phase == "prepared" {
+			if _, rollbackErr := recovery.Recover(root, true); rollbackErr != nil {
+				return rejectedRecovery(err, rollbackErr)
+			}
+		}
+		return err
+	}
+	return nil
+}
+
+func rejectedRecovery(causes ...error) error {
+	cause := errors.Join(causes...)
+	return &output.Error{Kind: "recovery_required", Message: cause.Error(), Lifecycle: true, Cause: cause}
 }

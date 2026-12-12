@@ -486,8 +486,8 @@
       "access": "read",
       "flags": [],
       "arguments": [],
-      "help": "Manage project assets\n\nUsage: mf asset [OPTIONS] [COMMAND]\n\nCommands:\n  list    List assets [aliases: ls]\n  new     Create an asset\n  update  Update assets\n  index   Index assets\n  clean   Clean stale asset index entries\n  remove  Remove an asset [aliases: rm]\n  rename  Rename an asset\n  move    Move an asset to another project\n  show    Show asset details\n\nOptions:\n      --root <PATH>             Mind Repo root directory\n      --config <PATH>           Config file path\n  -v, --verbose...              Verbose output\n  -q, --quiet                   Silence non-error output\n  -o, --output <FORMAT>         Output format [default: text] [possible values:\n                                text, json]\n      --json                    Shorthand for --output json\n      --no-color                Disable colored output\n  -p, --project <NAME_OR_PATH>  Project name, absolute path, or path\n                                relative to cwd (e.g. ./projects/lab).\n                                Use repo-relative paths from the repo root.\n  -h, --help                    Print help\n  -V, --version                 Print version\n",
-      "help_default": "Manage project assets\n\nUsage: mf asset [OPTIONS] [COMMAND]\n\nCommands:\n  list    List assets [aliases: ls]\n  new     Create an asset\n  update  Update assets\n  index   Index assets\n  clean   Clean stale asset index entries\n  remove  Remove an asset [aliases: rm]\n  rename  Rename an asset\n  move    Move an asset to another project\n  show    Show asset details\n\nOptions:\n      --root <PATH>             Mind Repo root directory\n      --config <PATH>           Config file path\n  -v, --verbose...              Verbose output\n  -q, --quiet                   Silence non-error output\n  -o, --output <FORMAT>         Output format [default: text] [possible values: text, json]\n      --json                    Shorthand for --output json\n      --no-color                Disable colored output\n  -p, --project <NAME_OR_PATH>  Project name, absolute path, or path\n                                relative to cwd (e.g. ./projects/lab).\n                                Use repo-relative paths from the repo root.\n  -h, --help                    Print help\n  -V, --version                 Print version\n",
+      "help": "Manage project assets\n\nUsage: mf asset [OPTIONS] [COMMAND]\n\nCommands:\n  list    List assets [aliases: ls]\n  check   Check asset references and registered files\n  new     Create an asset\n  update  Update assets\n  index   Index assets\n  clean   Clean stale asset index entries\n  remove  Remove an asset [aliases: rm]\n  rename  Rename an asset\n  move    Move an asset to another project\n  show    Show asset details\n\nOptions:\n      --root <PATH>             Mind Repo root directory\n      --config <PATH>           Config file path\n  -v, --verbose...              Verbose output\n  -q, --quiet                   Silence non-error output\n  -o, --output <FORMAT>         Output format [default: text] [possible values:\n                                text, json]\n      --json                    Shorthand for --output json\n      --no-color                Disable colored output\n  -p, --project <NAME_OR_PATH>  Project name, absolute path, or path\n                                relative to cwd (e.g. ./projects/lab).\n                                Use repo-relative paths from the repo root.\n  -h, --help                    Print help\n  -V, --version                 Print version\n",
+      "help_default": "Manage project assets\n\nUsage: mf asset [OPTIONS] [COMMAND]\n\nCommands:\n  list    List assets [aliases: ls]\n  check   Check asset references and registered files\n  new     Create an asset\n  update  Update assets\n  index   Index assets\n  clean   Clean stale asset index entries\n  remove  Remove an asset [aliases: rm]\n  rename  Rename an asset\n  move    Move an asset to another project\n  show    Show asset details\n\nOptions:\n      --root <PATH>             Mind Repo root directory\n      --config <PATH>           Config file path\n  -v, --verbose...              Verbose output\n  -q, --quiet                   Silence non-error output\n  -o, --output <FORMAT>         Output format [default: text] [possible values: text, json]\n      --json                    Shorthand for --output json\n      --no-color                Disable colored output\n  -p, --project <NAME_OR_PATH>  Project name, absolute path, or path\n                                relative to cwd (e.g. ./projects/lab).\n                                Use repo-relative paths from the repo root.\n  -h, --help                    Print help\n  -V, --version                 Print version\n",
       "examples": [
         {
           "prerequisites": [
@@ -5435,6 +5435,32 @@
     {
       "path": [
         "asset",
+        "check"
+      ],
+      "aliases": [],
+      "about": "Check asset references and registered files",
+      "usage": "asset check [OPTIONS]",
+      "required_subcommand": false,
+      "repo_required": true,
+      "access": "read",
+      "flags": [],
+      "arguments": [],
+      "help": "Check asset references and registered files\n\nUsage: mf asset check [OPTIONS]\n\nOptions:\n      --root <PATH>             Mind Repo root directory\n      --config <PATH>           Config file path\n  -v, --verbose...              Verbose output\n  -q, --quiet                   Silence non-error output\n  -o, --output <FORMAT>         Output format [default: text] [possible values:\n                                text, json]\n      --json                    Shorthand for --output json\n      --no-color                Disable colored output\n  -p, --project <NAME_OR_PATH>  Project name, absolute path, or path\n                                relative to cwd (e.g. ./projects/lab).\n                                Use repo-relative paths from the repo root.\n  -h, --help                    Print help\n  -V, --version                 Print version\n",
+      "help_default": "Check asset references and registered files\n\nUsage: mf asset check [OPTIONS]\n\nOptions:\n      --root <PATH>             Mind Repo root directory\n      --config <PATH>           Config file path\n  -v, --verbose...              Verbose output\n  -q, --quiet                   Silence non-error output\n  -o, --output <FORMAT>         Output format [default: text] [possible values: text, json]\n      --json                    Shorthand for --output json\n      --no-color                Disable colored output\n  -p, --project <NAME_OR_PATH>  Project name, absolute path, or path\n                                relative to cwd (e.g. ./projects/lab).\n                                Use repo-relative paths from the repo root.\n  -h, --help                    Print help\n  -V, --version                 Print version\n",
+      "examples": [
+        {
+          "prerequisites": [
+            "mf init .",
+            "mf project new projects/lab --root ."
+          ],
+          "command": "mf asset check -p lab --root .",
+          "effect": "Report missing references as article:line:column and list unused registrations and file differences without writing."
+        }
+      ]
+    },
+    {
+      "path": [
+        "asset",
         "index"
       ],
       "aliases": [],
@@ -5670,7 +5696,7 @@
             "mf asset new ./diagram.svg --name diagram -p lab --root ."
           ],
           "command": "mf asset rename diagram renamed -p lab --dry-run --root .",
-          "effect": "Preview renaming the synthetic asset."
+          "effect": "Preview link replacements and manual review locations as article:line:column without writing."
         }
       ]
     },

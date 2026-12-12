@@ -1,6 +1,7 @@
 package asset
 
 import (
+	"context"
 	"errors"
 	"os"
 	"path/filepath"
@@ -11,11 +12,14 @@ import (
 	output "github.com/alswl/mind-forge/pkg/common/outcome"
 )
 
-func scan(project, directory string) ([]string, error) {
+func scan(ctx context.Context, project, directory string, bounded bool) ([]string, error) {
 	files := map[string]bool{}
 	active := map[string]bool{}
 	var walk func(string) error
 	walk = func(name string) error {
+		if err := ctx.Err(); err != nil {
+			return err
+		}
 		canonical, err := filepath.EvalSymlinks(name)
 		if err != nil {
 			if info, statErr := os.Lstat(name); statErr == nil && info.Mode()&os.ModeSymlink != 0 {
@@ -25,6 +29,15 @@ func scan(project, directory string) ([]string, error) {
 				return nil
 			}
 			return err
+		}
+		if bounded {
+			relative, err := filepath.Rel(project, canonical)
+			if err != nil {
+				return err
+			}
+			if relative == ".." || strings.HasPrefix(relative, ".."+string(filepath.Separator)) {
+				return output.Usage("asset scan leaves the project boundary: "+name, "inspect the asset symlink")
+			}
 		}
 		if active[canonical] {
 			return nil
@@ -111,7 +124,7 @@ func (service Service) Reconcile(project string, dryRun, refreshMetadata bool) (
 	if err != nil {
 		return report, err
 	}
-	paths, err := scan(canonical, filepath.Join(canonical, relativeDirectory))
+	paths, err := scan(context.Background(), canonical, filepath.Join(canonical, relativeDirectory), false)
 	if err != nil {
 		return report, err
 	}

@@ -51,18 +51,6 @@ func digestImageReader(ctx context.Context, input io.Reader) (string, error) {
 	return hex.EncodeToString(hash.Sum(nil)), ctx.Err()
 }
 
-type contextReader struct {
-	ctx   context.Context
-	input io.Reader
-}
-
-func (reader contextReader) Read(buffer []byte) (int, error) {
-	if err := reader.ctx.Err(); err != nil {
-		return 0, err
-	}
-	return reader.input.Read(buffer)
-}
-
 func ImageStateKey(target string) string {
 	sum := sha256.Sum256([]byte(target))
 	return hex.EncodeToString(sum[:])
