@@ -6,6 +6,8 @@ import (
 	"testing"
 
 	"github.com/alswl/mind-forge/pkg/dal/store"
+	"github.com/stretchr/testify/assert"
+	"github.com/stretchr/testify/require"
 )
 
 func TestRoleIndexReparsesBindingsAndPreservesExistingTimes(t *testing.T) {
@@ -38,6 +40,27 @@ func TestRoleIndexReparsesBindingsAndPreservesExistingTimes(t *testing.T) {
 	if entry := (*index.Value.Thinking)[0]; entry.Article != "docs/draft.md" {
 		t.Fatalf("thinking %#v", entry)
 	}
+}
+
+func TestThinkingIndexUsesExplicitArticleThenFilenameFallback(t *testing.T) {
+	root := canonicalPath(t.TempDir())
+	putContent(t, root, "mind-index.yaml", "schema: '1'\narticles:\n  docs/amber-file: {title: Amber, article_path: docs/amber-file.md}\n  docs/blue-file: {title: Blue, article_path: docs/blue-file.md}\n")
+	putContent(t, root, "thinking/amber-file.md", "No front matter: same-name binding.\n")
+	putContent(t, root, "thinking/notes.md", "---\narticle: docs/blue-file.md\n---\nExplicit binding.\n")
+
+	preview, err := ReconcileThinking(root, true)
+	require.NoError(t, err)
+	require.Len(t, preview.Added, 2)
+	assert.Equal(t, "docs/amber-file.md", preview.Added[0].Article)
+	assert.Equal(t, "docs/blue-file.md", preview.Added[1].Article)
+
+	_, err = ReconcileThinking(root, false)
+	require.NoError(t, err)
+	index, err := store.ReadIndex(filepath.Join(root, "mind-index.yaml"), false)
+	require.NoError(t, err)
+	require.Len(t, *index.Value.Thinking, 2)
+	assert.Equal(t, "docs/amber-file.md", (*index.Value.Thinking)[0].Article)
+	assert.Equal(t, "docs/blue-file.md", (*index.Value.Thinking)[1].Article)
 }
 
 func TestPromptFrontMatterIsTolerantAndDoesNotInterpretMarkdownBody(t *testing.T) {
