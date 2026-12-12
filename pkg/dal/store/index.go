@@ -344,11 +344,17 @@ func renderIndexSection(name string, value any) ([]byte, error) {
 		node.Style = yaml.SingleQuotedStyle
 	}
 	root := yaml.Node{Kind: yaml.MappingNode, Tag: "!!map", Content: []*yaml.Node{{Kind: yaml.ScalarNode, Tag: "!!str", Value: name}, &node}}
+	return encodeIndexBlock(&root, true)
+}
+
+func encodeIndexBlock(root *yaml.Node, compactSequence bool) ([]byte, error) {
 	var buffer bytes.Buffer
 	encoder := yaml.NewEncoder(&buffer)
 	encoder.SetIndent(2)
-	encoder.CompactSeqIndent()
-	if err := encoder.Encode(&root); err != nil {
+	if compactSequence {
+		encoder.CompactSeqIndent()
+	}
+	if err := encoder.Encode(root); err != nil {
 		return nil, err
 	}
 	if err := encoder.Close(); err != nil {

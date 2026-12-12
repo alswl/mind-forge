@@ -809,7 +809,7 @@ Show article details
 
 ###### **Arguments:**
 
-* `<PATH>` — Article path (e.g. docs/weekly.md), bare slug, or title
+* `<PATH>` — Project-relative article path, unique slug, or unique title. Use docs/weekly.md for a file or docs/weekly/ for a directory. You can omit .md when the path identifies a single article.
 
 ```text
 Examples (use a disposable directory for setup):
@@ -831,7 +831,7 @@ Update article metadata
 
 ###### **Arguments:**
 
-* `<PATH>` — Article path (e.g. docs/weekly.md), bare slug, or title
+* `<PATH>` — Project-relative article path, unique slug, or unique title. Use docs/weekly.md for a file or docs/weekly/ for a directory. You can omit .md when the path identifies a single article.
 
 ###### **Options:**
 

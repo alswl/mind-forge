@@ -79,6 +79,9 @@ func articleShowBlock(project string, config *model.MindConfig, item content.Art
 		fields = append(fields, output.ShowField{Label: label, Value: cell})
 	}
 	add("Path", article.Path, true)
+	if item.Identity != article.Path {
+		add("Identity", item.Identity, true)
+	}
 	add("Title", article.Title, false)
 	add("Status", article.Status, false)
 	add("Content", content.ArticleContentKind(project, article.Path), false)
@@ -103,5 +106,5 @@ func articleShowBlock(project string, config *model.MindConfig, item content.Art
 	} else {
 		add("Thinking", item.Thinking.Path, true)
 	}
-	return output.ShowBlock{Kind: "article", Identity: article.Path, Fields: fields}
+	return output.ShowBlock{Kind: "article", Identity: item.Identity, Fields: fields}
 }

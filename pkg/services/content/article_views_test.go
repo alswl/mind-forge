@@ -7,6 +7,7 @@ import (
 	"testing"
 
 	"github.com/alswl/mind-forge/pkg/common/model"
+	"github.com/stretchr/testify/require"
 )
 
 func TestArticleBindingsUseIndexAuthorityAndStableDuplicatePrimary(t *testing.T) {
@@ -27,7 +28,7 @@ func TestArticleBindingsUseIndexAuthorityAndStableDuplicatePrimary(t *testing.T)
 	}
 }
 
-func TestArticleReadViewsAreReadOnlyAndRetainLegacyShowSelection(t *testing.T) {
+func TestArticleShowAndUpdateRejectPathSubstrings(t *testing.T) {
 	root := canonicalPath(t.TempDir())
 	putContent(t, root, "mind.yaml", "schema: '1'\n")
 	putContent(t, root, "mind-index.yaml", "schema: '1'\narticles:\n  docs/monthly:\n    title: Monthly Title\n    article_path: docs/monthly.md\n")
@@ -41,10 +42,21 @@ func TestArticleReadViewsAreReadOnlyAndRetainLegacyShowSelection(t *testing.T) {
 	if item.Data["content_kind"] != "single_file" || item.Data["identity"] != "docs/monthly.md" || item.Data["article_dir"] != "docs/monthly" || item.Mtime == 0 {
 		t.Fatalf("list item %#v", item)
 	}
-	shown, _, err := ShowArticle(root, "month")
-	if err != nil || shown.Article.Title != "Monthly Title" {
-		t.Fatalf("legacy substring show %#v %v", shown, err)
+	for _, selector := range []string{"docs/monthly.md", "monthly", "Monthly Title"} {
+		shown, _, err := ShowArticle(root, selector)
+		require.NoError(t, err)
+		require.Equal(t, "docs/monthly.md", shown.Article.Path)
 	}
+	const prompt = "---\ntitle: Monthly Title\narticle: docs/monthly.md\n---\nPrompt body\n"
+	putContent(t, root, "prompts/monthly.md", prompt)
+	_, _, showErr := ShowArticle(root, "onthl")
+	title := "Revised"
+	_, updateErr := UpdateArticle(root, "onthl", ArticleUpdateOptions{Title: &title})
+	require.ErrorContains(t, showErr, "not found")
+	require.ErrorContains(t, updateErr, "not found")
+	promptAfter, err := os.ReadFile(filepath.Join(root, "prompts/monthly.md"))
+	require.NoError(t, err)
+	require.Equal(t, prompt, string(promptAfter))
 	if _, err := ResolveArticleSelector(root, "month"); err == nil {
 		t.Fatal("write selector inherited loose read matching")
 	}
