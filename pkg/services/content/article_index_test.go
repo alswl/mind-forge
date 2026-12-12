@@ -224,7 +224,9 @@ func TestArticleIndexKeepsPhysicalShapesDistinct(t *testing.T) {
 	shown, _, err := ShowArticle(root, "docs/report.md")
 	assert.NoError(t, err)
 	assert.Equal(t, "Retained File", shown.Article.Title)
-	shown, _, err = ShowArticle(root, "docs/report")
+	_, _, err = ShowArticle(root, "docs/report")
+	assert.ErrorContains(t, err, "ambiguous")
+	shown, _, err = ShowArticle(root, "docs/report/")
 	assert.NoError(t, err)
 	assert.Equal(t, "blocked", ArticleContentKind(root, shown.Article.Path))
 

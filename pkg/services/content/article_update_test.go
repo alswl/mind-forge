@@ -3,6 +3,7 @@ package content
 import (
 	"os"
 	"path/filepath"
+	"strings"
 	"testing"
 	"time"
 
@@ -117,14 +118,155 @@ func TestArticleUpdateRetainsLegacyIndexRendering(t *testing.T) {
 	_, updateErr := UpdateArticle(root, "docs/report.md", ArticleUpdateOptions{Title: &title})
 	raw, err = os.ReadFile(promptPath)
 	require.NoError(t, err)
-	require.Equal(t, "---\ntitle: Updated File\n---\n", string(raw))
+	require.Equal(t, prompt, string(raw), "unbound shared-stem prompt must stay unchanged")
 	require.NoError(t, updateErr, "legacy index rendering must accept the existing sequence after updating the prompt")
 	raw, err = os.ReadFile(indexPath)
 	require.NoError(t, err)
-	require.Contains(t, string(raw), "  ./docs//other.md:\n")
+	require.Contains(t, string(raw), "article_path: ./docs//other.md/\n")
 	document, err := store.ReadIndex(indexPath, false)
 	require.NoError(t, err)
+	require.Len(t, *document.Value.Articles, 3)
+	require.Equal(t, "Directory", (*document.Value.Articles)[0].Title)
+	require.Equal(t, "docs/report.md", (*document.Value.Articles)[1].Path)
+	require.Equal(t, title, (*document.Value.Articles)[1].Title)
+}
+
+func TestArticleShowUpdateSelectors(t *testing.T) {
+	for _, variant := range []struct {
+		name, selector, wantPath              string
+		directory, registered, duplicateTitle bool
+		candidates                            []string
+	}{
+		{name: "without extension", selector: "docs/note", wantPath: "docs/note.md"},
+		{name: "bare slug", selector: "note", wantPath: "docs/note.md"},
+		{name: "explicit file", selector: "./docs/note.md", wantPath: "docs/note.md", directory: true, registered: true},
+		{name: "explicit directory", selector: "docs/note/", wantPath: "docs/note/", directory: true, registered: true},
+		{name: "unindexed directory collision", selector: "docs/note", directory: true, candidates: []string{"docs/note.md", "docs/note/"}},
+		{name: "registered slug collision", selector: "note", directory: true, registered: true, candidates: []string{"docs/note.md", "docs/note/"}},
+		{name: "duplicate title", selector: "Shared title", duplicateTitle: true, candidates: []string{"docs/note.md", "docs/other.md"}},
+		{name: "explicit path with duplicate title", selector: "docs/other.md", wantPath: "docs/other.md", duplicateTitle: true},
+	} {
+		t.Run(variant.name, func(t *testing.T) {
+			root := canonicalPath(t.TempDir())
+			index := "schema: '1'\narticles:\n  - title: Shared title\n    article_path: docs/note.md\n    custom: keep\n" +
+				"  - title: Other title\n    article_path: docs/other.md\n    status: published\n"
+			if variant.duplicateTitle {
+				index = strings.Replace(index, "Other title", "Shared title", 1)
+			}
+			const sourceSection = "sources:\n  # source comment\n  - name: sentinel\n    type: file\n"
+			if variant.registered {
+				index += "  - title: Directory title\n    article_path: docs/note/\n"
+			}
+			index += sourceSection
+			const prompt = "---\r\ntitle: Shared title\r\narticle: docs/note.md\r\n---\r\nKeep this body\r\n"
+			files := map[string]string{
+				"mind.yaml":       "schema: '1'\n",
+				"mind-index.yaml": index,
+				"docs/note.md":    "# File body\n",
+				"docs/other.md":   "# Other body\n",
+				"prompts/note.md": prompt,
+			}
+			if variant.directory {
+				files["docs/note/01-opening.md"] = "# Directory body\n"
+			}
+			for path, body := range files {
+				putContent(t, root, path, body)
+			}
+			unchanged := func() {
+				t.Helper()
+				for path, before := range files {
+					raw, err := os.ReadFile(filepath.Join(root, path))
+					require.NoError(t, err)
+					require.Equal(t, before, string(raw), path)
+				}
+			}
+			shown, _, showErr := ShowArticle(root, variant.selector)
+			unchanged()
+			title := "Revised"
+			preview, previewErr := UpdateArticle(root, variant.selector, ArticleUpdateOptions{Title: &title, DryRun: true})
+			unchanged()
+			update, updateErr := UpdateArticle(root, variant.selector, ArticleUpdateOptions{Title: &title})
+			if len(variant.candidates) != 0 {
+				unchanged()
+				for _, err := range []error{showErr, previewErr, updateErr} {
+					require.ErrorContains(t, err, "ambiguous")
+					for _, path := range variant.candidates {
+						require.ErrorContains(t, err, path)
+					}
+				}
+				return
+			}
+			require.NoError(t, showErr)
+			require.NoError(t, previewErr)
+			require.NoError(t, updateErr)
+			require.Equal(t, filepath.Clean(variant.wantPath), filepath.Clean(shown.Article.Path))
+			require.Equal(t, variant.wantPath, preview.Article.Path)
+			require.Equal(t, variant.wantPath, update.Article.Path)
+			indexPath := filepath.Join(root, "mind-index.yaml")
+			document, err := store.ReadIndex(indexPath, false)
+			require.NoError(t, err)
+			expected := map[string]string{"docs/note.md": "Shared title", "docs/other.md": "Other title"}
+			if variant.registered {
+				expected["docs/note/"] = "Directory title"
+			}
+			if variant.duplicateTitle {
+				expected["docs/other.md"] = "Shared title"
+			}
+			expected[variant.wantPath] = title
+			actual := map[string]string{}
+			for _, article := range *document.Value.Articles {
+				actual[article.Path] = article.Title
+			}
+			require.Len(t, *document.Value.Articles, len(expected))
+			require.Equal(t, expected, actual)
+			raw, err := os.ReadFile(indexPath)
+			require.NoError(t, err)
+			require.Contains(t, string(raw), sourceSection)
+			require.Contains(t, string(raw), "articles:\n  - title: ")
+			require.Contains(t, string(raw), "custom: keep")
+			delete(files, "mind-index.yaml")
+			if variant.wantPath == "docs/note.md" {
+				files["prompts/note.md"] = strings.Replace(prompt, "title: Shared title", "title: Revised", 1)
+			}
+			unchanged()
+		})
+	}
+}
+
+func TestArticleUpdateRetainsMappingKeysAndAliasValues(t *testing.T) {
+	root := canonicalPath(t.TempDir())
+	const before = "schema: '1'\narticles:\n" +
+		"  file-key: {title: Original file, article_path: docs/report.md, custom: &value original}\n" +
+		"  directory-key: {title: Original directory, article_path: docs/report/, custom: *value}\n" +
+		"metadata: {custom: *value}\n"
+	putContent(t, root, "mind-index.yaml", before)
+	title := "Revised directory"
+	status := "completed"
+	now := time.Date(2026, 2, 3, 4, 5, 6, 0, time.UTC)
+	_, err := UpdateArticle(root, "docs/report/", ArticleUpdateOptions{Title: &title, Status: &status, Now: now})
+	require.NoError(t, err)
+	raw, err := os.ReadFile(filepath.Join(root, "mind-index.yaml"))
+	require.NoError(t, err)
+	require.Contains(t, string(raw), "file-key: {title: Original file, article_path: docs/report.md, custom: original}")
+	require.Contains(t, string(raw), "directory-key: {title: Revised directory, article_path: docs/report/, custom: original, status: completed")
+	require.Contains(t, string(raw), "metadata: {custom: original}")
+	document, err := store.DecodeIndex(raw, "mind-index.yaml", false)
+	require.NoError(t, err)
 	require.Len(t, *document.Value.Articles, 2)
-	require.Equal(t, "docs/report.md", (*document.Value.Articles)[0].Path)
-	require.Equal(t, title, (*document.Value.Articles)[0].Title)
+	require.Equal(t, title, (*document.Value.Articles)[1].Title)
+	require.Equal(t, status, (*document.Value.Articles)[1].Status)
+}
+
+func TestArticleUpdateRefusesToCollapseDuplicateArticlesSections(t *testing.T) {
+	root := canonicalPath(t.TempDir())
+	const before = "schema: '1'\narticles:\n" +
+		"  - {title: First, article_path: docs/first.md}\n" +
+		"articles:\n  - {title: Second, article_path: docs/second.md}\n"
+	putContent(t, root, "mind-index.yaml", before)
+	title := "Revised"
+	_, err := UpdateArticle(root, "docs/second.md", ArticleUpdateOptions{Title: &title})
+	require.ErrorContains(t, err, "duplicate articles sections")
+	raw, err := os.ReadFile(filepath.Join(root, "mind-index.yaml"))
+	require.NoError(t, err)
+	require.Equal(t, before, string(raw))
 }

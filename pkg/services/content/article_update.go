@@ -1,16 +1,20 @@
 package content
 
 import (
-	"fmt"
+	"context"
+	"errors"
 	"os"
 	"path/filepath"
 	"strings"
 	"time"
 	"unicode/utf8"
 
+	"github.com/alswl/mind-forge/pkg/common/markdown"
 	"github.com/alswl/mind-forge/pkg/common/model"
 	output "github.com/alswl/mind-forge/pkg/common/outcome"
+	app "github.com/alswl/mind-forge/pkg/config"
 	"github.com/alswl/mind-forge/pkg/dal/store"
+	"go.yaml.in/yaml/v3"
 )
 
 type ArticleUpdateOptions struct {
@@ -37,84 +41,160 @@ func UpdateArticle(project, selector string, options ArticleUpdateOptions) (Arti
 	if err != nil {
 		return report, err
 	}
-	updated := document.Value
-	position := -1
-	articles := []model.Article{}
-	if updated.Articles != nil {
-		articles = append(articles, (*updated.Articles)...)
-		for i, article := range articles {
-			if article.Title == selector || article.Path == selector {
-				position = i
-				break
-			}
+	config, err := app.LoadProjectConfig(project, project)
+	if err != nil {
+		return report, err
+	}
+	var discovered *[]model.Article
+	if config != nil {
+		view, _, err := discoverArticlesFromIndex(context.Background(), project, config, time.Time{}, document)
+		if err != nil {
+			return report, err
 		}
+		discovered = view.Articles
 	}
-	if position < 0 {
-		hint := "use `mf article list --project <project>` to see available articles"
-		return report, &output.Error{Kind: "not_found", Message: fmt.Sprintf("article '%s' not found", selector), Hint: &hint}
+	selected, err := selectArticleForShowOrUpdate(project, selector, document.Value.Articles, discovered)
+	if err != nil {
+		return report, err
 	}
-	article := &articles[position]
+	if selected.indexPosition < 0 {
+		hint := "run `mf article index` to register the article"
+		return report, &output.Error{Kind: "not_found", Message: "article is not indexed: " + selected.article.Path, Hint: &hint}
+	}
+	article := (*document.Value.Articles)[selected.indexPosition]
+	if options.Status != nil {
+		report.Changes["status"] = map[string]any{"from": article.Status, "to": *options.Status}
+	}
+	var title *string
+	if options.Title != nil {
+		value := strings.TrimSpace(*options.Title)
+		if value == "" {
+			return report, output.Usage("title must not be empty", "pass a non-empty title")
+		}
+		title = &value
+		report.Changes["title"] = map[string]any{"from": article.Title, "to": value}
+	}
+	report.Article = article
+	if options.DryRun {
+		return report, nil
+	}
+
 	now := options.Now
 	if now.IsZero() {
 		now = time.Now()
 	}
 	timestamp := now.UTC().Format("2006-01-02T15:04:05Z")
+	indexBytes, err := document.RenderArticleUpdate(selected.indexPosition, title, options.Status, timestamp)
+	if err != nil {
+		return report, err
+	}
+	var promptPath string
+	var promptBytes []byte
+	if title != nil {
+		promptPath, promptBytes, err = prepareArticlePromptTitle(project, article.Path, document.Value, discovered, *title)
+		if err != nil {
+			return report, err
+		}
+	}
+	var original []byte
+	if promptBytes != nil {
+		original, err = os.ReadFile(indexPath)
+		if err != nil {
+			return report, err
+		}
+	}
+	writer := store.AtomicWriter{}
+	committed, indexErr := writer.WriteCommitted(indexPath, indexBytes, 0o644)
+	if !committed {
+		return report, indexErr
+	}
+	if promptBytes != nil {
+		committed, err := writer.WriteCommitted(promptPath, promptBytes, 0o644)
+		if err != nil {
+			if !committed {
+				err = errors.Join(err, writer.Write(indexPath, original, 0o644))
+			}
+			return report, errors.Join(indexErr, err)
+		}
+	}
+	if title != nil {
+		report.Article.Title = *title
+	}
 	if options.Status != nil {
-		report.Changes["status"] = map[string]any{"from": article.Status, "to": *options.Status}
-		if !options.DryRun {
-			article.Status = *options.Status
-			article.UpdatedAt = timestamp
-		}
+		report.Article.Status = *options.Status
 	}
-	if options.Title != nil {
-		title := strings.TrimSpace(*options.Title)
-		if title == "" {
-			return report, output.Usage("title must not be empty", "pass a non-empty title")
-		}
-		report.Changes["title"] = map[string]any{"from": article.Title, "to": title}
-		if !options.DryRun {
-			article.Title = title
-			article.UpdatedAt = timestamp
-			path, err := CheckedPath(project, "prompts/"+ArticleOutputStem(article.Path)+".md")
-			if err != nil {
-				return report, err
-			}
-			if raw, err := os.ReadFile(path); err == nil && utf8.Valid(raw) {
-				body := updatePromptTitle(string(raw), title)
-				_ = (store.AtomicWriter{}).Write(path, []byte(body), 0o644)
-			}
-		}
-	}
-	updated.Articles = &articles
-	report.Article = *article
-	if !options.DryRun {
-		err = document.Write(indexPath, updated, false)
-	}
-	return report, err
+	report.Article.UpdatedAt = timestamp
+	return report, indexErr
 }
 
-func updatePromptTitle(content, title string) string {
-	lines := strings.Split(strings.ReplaceAll(content, "\r\n", "\n"), "\n")
-	trailing := strings.HasSuffix(content, "\n")
-	if trailing {
-		lines = lines[:len(lines)-1]
+func prepareArticlePromptTitle(project, articlePath string, index model.Index, discovered *[]model.Article, title string) (string, []byte, error) {
+	target := model.NormalizeArticlePath(articlePath)
+	stem := ArticleOutputStem(target)
+	relative := "prompts/" + stem + ".md"
+	path, err := CheckedPath(project, relative)
+	if err != nil {
+		return "", nil, err
 	}
-	inFront := false
-	for i, line := range lines {
-		if strings.TrimSpace(line) == "---" {
-			if inFront {
-				break
+	raw, err := os.ReadFile(path)
+	if errors.Is(err, os.ErrNotExist) || err == nil && !utf8.Valid(raw) {
+		return "", nil, nil
+	}
+	if err != nil {
+		return "", nil, err
+	}
+	binding, _ := ParsePromptFrontMatter(string(raw))
+	if binding != "" && model.NormalizeArticlePath(binding) != target {
+		return "", nil, nil
+	}
+	if index.Prompts != nil {
+		for _, prompt := range *index.Prompts {
+			if model.NormalizeArticlePath(prompt.Path) == relative && prompt.Article != "" {
+				if model.NormalizeArticlePath(prompt.Article) != target {
+					return "", nil, nil
+				}
+				binding = prompt.Article
 			}
-			inFront = true
-			continue
-		}
-		if inFront && strings.HasPrefix(line, "title:") {
-			lines[i] = "title: " + title
 		}
 	}
-	result := strings.Join(lines, "\n")
-	if trailing {
-		result += "\n"
+	if binding == "" {
+		for _, articles := range []*[]model.Article{index.Articles, discovered} {
+			if articles == nil {
+				continue
+			}
+			for _, article := range *articles {
+				other := model.NormalizeArticlePath(article.Path)
+				if other != target && ArticleOutputStem(other) == stem {
+					return "", nil, nil
+				}
+			}
+		}
 	}
-	return result
+	body, err := updatePromptTitle(string(raw), title)
+	if err != nil || body == string(raw) {
+		return "", nil, err
+	}
+	return path, []byte(body), nil
+}
+
+func updatePromptTitle(content, title string) (string, error) {
+	front, _, eol, ok := markdown.InitialFrontMatter(content)
+	if !ok {
+		return content, nil
+	}
+	value := yaml.Node{Kind: yaml.ScalarNode, Tag: "!!str", Value: title}
+	if strings.ContainsAny(title, "\r\n") {
+		value.Style = yaml.DoubleQuotedStyle
+	}
+	encoded, err := yaml.Marshal(&value)
+	if err != nil {
+		return "", err
+	}
+	lines := strings.Split(front, eol)
+	for i, line := range lines {
+		if strings.HasPrefix(line, "title:") {
+			lines[i] = "title: " + strings.TrimSuffix(string(encoded), "\n")
+		}
+	}
+	start := len("---" + eol)
+	return content[:start] + strings.Join(lines, eol) + content[start+len(front):], nil
 }

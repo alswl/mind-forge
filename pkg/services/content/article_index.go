@@ -249,6 +249,10 @@ func discoverArticles(ctx context.Context, project string, config *model.MindCon
 	if err != nil {
 		return model.Index{}, nil, err
 	}
+	return discoverArticlesFromIndex(ctx, project, config, now, document)
+}
+
+func discoverArticlesFromIndex(ctx context.Context, project string, config *model.MindConfig, now time.Time, document *store.IndexDocument) (model.Index, []string, error) {
 	layout, err := app.ResolveAndValidateLayout(project, config)
 	if err != nil {
 		return model.Index{}, nil, err
