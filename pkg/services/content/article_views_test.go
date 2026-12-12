@@ -23,8 +23,11 @@ func TestArticleBindingsUseIndexAuthorityAndStableDuplicatePrimary(t *testing.T)
 	if orphan := byPath["docs/missing.md"]; orphan == nil || orphan.BindingStatus != "orphan" {
 		t.Fatalf("orphan %#v", orphan)
 	}
-	if thought := byKey["draft"]; thought == nil || thought.Path != "thinking/draft.md" {
-		t.Fatalf("thinking %#v", thought)
+	if thought := articleThinkingView(byKey, "docs/draft.md"); thought != nil {
+		t.Fatalf("explicit mismatched target was rebound by filename: %#v", thought)
+	}
+	if thought := articleThinkingView(byKey, "wrong-binding"); thought == nil || thought.Path != "thinking/draft.md" {
+		t.Fatalf("explicit target lookup %#v", thought)
 	}
 }
 
@@ -99,8 +102,26 @@ func TestFrozenArticleBindings(t *testing.T) {
 		articles := []model.Article{{Path: "docs/a.md"}}
 		entries := []model.Thinking{{Path: "thinking/a.md", Article: "docs/a.md"}}
 		_, thoughts := articleBindings(model.Index{Articles: &articles, Thinking: &entries})
-		if thoughts[ArticleOutputStem("docs/a.md")] == nil || thoughts[ArticleOutputStem("docs/missing.md")] != nil {
+		if articleThinkingView(thoughts, "docs/a.md") == nil || articleThinkingView(thoughts, "docs/missing.md") != nil {
 			t.Fatal("thinking lookup mismatch")
+		}
+	})
+	t.Run("thinking_view_declared_target_overrides_file_stem", func(t *testing.T) {
+		articles := []model.Article{{Path: "docs/amber-file.md"}, {Path: "docs/no-link.md"}}
+		entries := []model.Thinking{
+			{Path: "thinking/renamed.md", Article: "docs/amber-file.md"},
+			{Path: "thinking/no-link.md", Article: "docs/absent.md"},
+			{Path: "thinking/legacy.md"},
+		}
+		_, thoughts := articleBindings(model.Index{Articles: &articles, Thinking: &entries})
+		if got := articleThinkingView(thoughts, "docs/amber-file.md"); got == nil || got.Path != "thinking/renamed.md" {
+			t.Fatalf("explicit target not found: %#v", got)
+		}
+		if got := articleThinkingView(thoughts, "docs/no-link.md"); got != nil {
+			t.Fatalf("dangling target rebound by filename: %#v", got)
+		}
+		if got := articleThinkingView(thoughts, "docs/legacy.md"); got == nil || got.Path != "thinking/legacy.md" {
+			t.Fatalf("legacy filename fallback lost: %#v", got)
 		}
 	})
 	t.Run("batch_prompt_views_match_per_article_lookup", func(t *testing.T) {
@@ -116,8 +137,42 @@ func TestFrozenArticleBindings(t *testing.T) {
 		articles := []model.Article{{Path: "docs/a.md"}}
 		entries := []model.Thinking{{Path: "thinking/a.md", Article: "docs/a.md"}}
 		_, thoughts := articleBindings(model.Index{Articles: &articles, Thinking: &entries})
-		if len(thoughts) != 1 || thoughts[ArticleOutputStem("docs/a.md")].Path != "thinking/a.md" {
+		if len(thoughts) != 1 || articleThinkingView(thoughts, "docs/a.md").Path != "thinking/a.md" {
 			t.Fatalf("%#v", thoughts)
 		}
 	})
+}
+
+func TestArticleReadViewsHonorThinkingTargetsAndLegacyFallback(t *testing.T) {
+	root := canonicalPath(t.TempDir())
+	putContent(t, root, "mind.yaml", "schema: '1'\n")
+	putContent(t, root, "mind-index.yaml", "schema: '1'\narticles:\n  docs/amber-file: {title: Amber, article_path: docs/amber-file.md}\n  docs/no-link: {title: No link, article_path: docs/no-link.md}\n  docs/legacy: {title: Legacy, article_path: docs/legacy.md}\nthinking:\n  renamed: {path: thinking/renamed.md, article: docs/amber-file.md}\n  dangling: {path: thinking/no-link.md, article: docs/absent.md}\n  legacy: {path: thinking/legacy.md, article: ''}\n  unmatched: {path: thinking/unmatched.md, article: ''}\n")
+	putContent(t, root, "docs/amber-file.md", "amber")
+	putContent(t, root, "docs/no-link.md", "no link")
+	putContent(t, root, "docs/legacy.md", "legacy")
+	for _, test := range []struct {
+		article, thinking string
+	}{
+		{"docs/amber-file.md", "thinking/renamed.md"},
+		{"docs/no-link.md", ""},
+		{"docs/legacy.md", "thinking/legacy.md"},
+	} {
+		shown, _, err := ShowArticle(root, test.article)
+		require.NoError(t, err)
+		if test.thinking == "" {
+			require.Nil(t, shown.Thinking)
+		} else {
+			require.NotNil(t, shown.Thinking)
+			require.Equal(t, test.thinking, shown.Thinking.Path)
+		}
+	}
+	items, _, err := ListArticleItems(root)
+	require.NoError(t, err)
+	byPath := make(map[string]ArticleListItem, len(items))
+	for _, item := range items {
+		byPath[item.Article.Path] = item
+	}
+	require.Equal(t, "thinking/renamed.md", byPath["docs/amber-file.md"].Thinking.Path)
+	require.Nil(t, byPath["docs/no-link.md"].Thinking)
+	require.Equal(t, "thinking/legacy.md", byPath["docs/legacy.md"].Thinking.Path)
 }
