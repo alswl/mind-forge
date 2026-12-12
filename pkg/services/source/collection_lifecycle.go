@@ -39,6 +39,9 @@ func validateBundle(project, sources string, item model.Source) error {
 			return err
 		}
 		if !owned[filepath.ToSlash(rel)] || d.Type()&os.ModeSymlink != 0 || d.IsDir() != (rel == "snapshots") {
+			if rel == snapshotTransaction && d.IsDir() {
+				return fmt.Errorf("snapshot recovery is pending; retry source snapshot before changing the bundle")
+			}
 			return fmt.Errorf("unrecognized content in managed bundle: %s", rel)
 		}
 		return nil
@@ -49,7 +52,7 @@ func collectionLocation(sources, name string) string {
 	return filepath.ToSlash(filepath.Join(sources, store.CollectionDirectory, name, store.CollectionDescriptor))
 }
 
-func (service Service) renameCollection(project, cwd, target string, doc *store.IndexDocument, items []model.Source, pos int, dryRun bool) (RenameOutcome, error) {
+func (service Service) renameCollection(project, cwd, target string, doc *store.IndexDocument, items []model.Source, pos int, force, dryRun bool) (RenameOutcome, error) {
 	result := RenameOutcome{Before: items[pos], After: items[pos], DryRun: dryRun}
 	layout, err := projectLayout(project)
 	if err != nil {
@@ -77,6 +80,15 @@ func (service Service) renameCollection(project, cwd, target string, doc *store.
 	result.After.Name, result.After.Path = name, &relative
 	if relative == *result.Before.Path {
 		return result, nil
+	}
+	if !force {
+		refs, err := collectionReferences(project, result.Before, doc.Value.Articles)
+		if err != nil {
+			return result, err
+		}
+		if err := refuseCollectionReferences(result.Before.Name, refs); err != nil {
+			return result, err
+		}
 	}
 	destination, err := store.CollectionPath(project, relative)
 	if err != nil {
@@ -131,6 +143,13 @@ func (service Service) moveCollection(project, target string, sourceDoc *store.I
 		return result, err
 	}
 	if err := validateBundle(project, sourceLayout.Sources, item); err != nil {
+		return result, err
+	}
+	refs, err := collectionReferences(project, item, sourceDoc.Value.Articles)
+	if err != nil {
+		return result, err
+	}
+	if err := refuseCollectionReferences(item.Name, refs); err != nil {
 		return result, err
 	}
 	targetLayout, err := projectLayout(target)

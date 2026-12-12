@@ -10,6 +10,7 @@ import (
 	"strings"
 	"testing"
 
+	"github.com/alswl/mind-forge/pkg/common/model"
 	"github.com/alswl/mind-forge/pkg/dal/store"
 	"github.com/stretchr/testify/require"
 )
@@ -91,4 +92,106 @@ func TestCollectionMoveRecoversAfterDestinationCommit(t *testing.T) {
 	require.Len(t, to, 1)
 	require.Equal(t, "https://example.test/page#L1", to[0].Collection.Entries[0].URL)
 	require.NoError(t, store.ValidateCollection(target, "provenance", to[0]))
+}
+
+func TestCollectionIndexRetainsMissingDescriptorAndLegacyReservedFile(t *testing.T) {
+	project := sourceProject(t)
+	service := fixedService()
+	descriptor := registerCollection(t, service, project)
+	require.NoError(t, os.Remove(joinPath(project, descriptor)))
+	putSource(t, project, "sources/file/evidence.md", "same-name ordinary file")
+	putSource(t, project, "sources/.mf-collections/orphan/entries.md", "unregistered")
+	legacy := "sources/.mf-collections/legacy.md"
+	putSource(t, project, legacy, "registered evidence")
+	doc, err := readIndex(project)
+	require.NoError(t, err)
+	items := sourceEntries(doc.Value)
+	items = append(items, model.Source{Name: "legacy", Kind: "file", Path: &legacy})
+	updated := doc.Value
+	updated.Sources = &items
+	_, err = service.save(project, doc, updated)
+	require.NoError(t, err)
+	for range 2 {
+		index, err := service.Reconcile(project, false)
+		require.NoError(t, err)
+		require.Empty(t, index.Added)
+		require.Len(t, index.Conflicts, 1)
+		require.Equal(t, "sources/file/evidence.md", index.Conflicts[0].Path)
+		require.Len(t, index.Removed, 1)
+		require.Equal(t, descriptor, index.Removed[0].Path)
+		require.EqualValues(t, 1, index.KeptCount)
+	}
+	clean, err := service.Clean(project, false)
+	require.NoError(t, err)
+	require.Empty(t, clean.Removed)
+	found, err := List(project, nil, nil)
+	require.NoError(t, err)
+	require.Len(t, found, 2)
+}
+
+func TestCollectionSnapshotRetriesOwnedCleanupAndPreservesUnknownFiles(t *testing.T) {
+	project := sourceProject(t)
+	service := fixedService()
+	descriptor := registerCollection(t, service, project)
+	bundle := filepath.Dir(joinPath(project, descriptor))
+	body := "before"
+	service.collectionTransport = roundTripFunc(func(*http.Request) (*http.Response, error) {
+		return &http.Response{StatusCode: 200, ContentLength: -1, Body: io.NopCloser(strings.NewReader(body))}, nil
+	})
+	first, err := service.RunCollection(context.Background(), project, "evidence", 1, true, false)
+	require.NoError(t, err)
+	old := joinPath(bundle, first.Results[0].Snapshot.File)
+	body = "after"
+	service.removeSnapshotFile = func(path string) error {
+		if path == old {
+			return errors.New("injected previous snapshot cleanup failure")
+		}
+		return os.Remove(path)
+	}
+	refreshed, err := service.RunCollection(context.Background(), project, "evidence", 1, true, false)
+	require.NoError(t, err)
+	require.Equal(t, "cleanup_failed", refreshed.Results[0].Reason)
+	require.FileExists(t, old)
+	service.removeSnapshotFile = nil
+	require.NoError(t, os.WriteFile(old, []byte("broken"), 0o600))
+	_, err = service.RunCollection(context.Background(), project, "evidence", 1, true, false)
+	require.ErrorContains(t, err, "digest does not match")
+	require.FileExists(t, old)
+	require.DirExists(t, filepath.Join(bundle, ".snapshot-transaction"))
+	require.NoError(t, os.WriteFile(old, []byte("before"), 0o600))
+	unknown := putSource(t, bundle, "snapshots/unrecognized.body", "external bytes")
+	retried, err := service.RunCollection(context.Background(), project, "evidence", 1, true, false)
+	require.NoError(t, err)
+	require.Equal(t, "unchanged", retried.Results[0].Status)
+	require.NoFileExists(t, old)
+	require.FileExists(t, unknown)
+	require.NoDirExists(t, filepath.Join(bundle, ".snapshot-transaction"))
+}
+
+func TestCollectionDuplicateNameCannotSelectWrongRegistration(t *testing.T) {
+	project := sourceProject(t)
+	service := fixedService()
+	descriptor := registerCollection(t, service, project)
+	legacy := "sources/file/evidence.md"
+	putSource(t, project, legacy, "legacy row")
+	putSource(t, project, "sources/file/separate.md", "forces a sources-section rewrite")
+	doc, err := readIndex(project)
+	require.NoError(t, err)
+	items := sourceEntries(doc.Value)
+	items = append(items, model.Source{Name: "evidence", Kind: "file", Path: &legacy})
+	updated := doc.Value
+	updated.Sources = &items
+	_, err = service.save(project, doc, updated)
+	require.NoError(t, err)
+	_, err = service.Reconcile(project, false)
+	require.NoError(t, err)
+	items, err = List(project, nil, nil)
+	require.NoError(t, err)
+	require.Len(t, items, 3)
+	require.Equal(t, descriptor, *items[0].Path)
+	require.Equal(t, legacy, *items[1].Path)
+	_, err = service.Remove(project, legacy, false, true, false)
+	require.ErrorContains(t, err, "multiple registrations")
+	require.FileExists(t, joinPath(project, descriptor))
+	require.FileExists(t, joinPath(project, legacy))
 }

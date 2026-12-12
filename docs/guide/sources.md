@@ -86,3 +86,19 @@ The managed collection directory keeps descriptors and snapshots together.
 Source index and clean keep the parent registration and skip its managed
 files. Move and rename the parent to move its bundle. Keep original URLs in
 citations when the local path changes.
+
+If a registered Output or Article links to a collection descriptor or
+snapshot, update the authored link before moving or renaming the collection.
+Removing a referenced collection requires `--force` to delete its files.
+Use `--keep-file` to remove the registration while keeping its links usable.
+
+If a snapshot is interrupted or reports a cleanup failure, repeat the same
+`source snapshot` command. It first checks the committed index and recorded
+file identities, then resumes cleanup before making requests. If files or
+metadata changed outside Mind Forge and recovery refuses them, preserve the
+files and inspect the reported recovery error before retrying.
+
+A collection whose descriptor is missing is reported as missing and retained
+by `source index`. `source clean` preserves the collection registration.
+When an unregistered file would reuse an existing Source name, the index
+reports the conflict and skips the file.

@@ -15,12 +15,13 @@ type SourceCollection struct {
 }
 
 type SourceCollectionEntry struct {
-	Kind         string                       `json:"kind" yaml:"kind"`
-	Label        string                       `json:"label" yaml:"label"`
-	URL          string                       `json:"url" yaml:"url"`
-	Description  string                       `json:"description" yaml:"description"`
-	Verification SourceCollectionVerification `json:"verification" yaml:"verification"`
-	Snapshot     *SourceCollectionSnapshot    `json:"snapshot,omitempty" yaml:"snapshot,omitempty"`
+	extra, verificationExtra, snapshotExtra YAMLFields
+	Kind                                    string                       `json:"kind" yaml:"kind"`
+	Label                                   string                       `json:"label" yaml:"label"`
+	URL                                     string                       `json:"url" yaml:"url"`
+	Description                             string                       `json:"description" yaml:"description"`
+	Verification                            SourceCollectionVerification `json:"verification" yaml:"verification"`
+	Snapshot                                *SourceCollectionSnapshot    `json:"snapshot,omitempty" yaml:"snapshot,omitempty"`
 }
 
 type SourceCollectionVerification struct {
@@ -68,4 +69,76 @@ func (collection SourceCollection) MarshalJSON() ([]byte, error) {
 	return flattenJSON(map[string]any{
 		"version": collection.Version, "descriptor_sha256": collection.DescriptorSHA256, "entries": collection.Entries,
 	}, collection.extra)
+}
+
+func (entry *SourceCollectionEntry) UnmarshalYAML(node *yaml.Node) error {
+	fields, err := mapping(node)
+	if err != nil {
+		return err
+	}
+	type wire SourceCollectionEntry
+	var decoded wire
+	if err := node.Decode(&decoded); err != nil {
+		return err
+	}
+	*entry = SourceCollectionEntry(decoded)
+	entry.extra = unknownFields(node, "kind", "label", "url", "description", "verification", "snapshot")
+	if fields["verification"] != nil {
+		entry.verificationExtra = unknownFields(fields["verification"], "status", "http_status", "reason")
+	}
+	if fields["snapshot"] != nil {
+		entry.snapshotExtra = unknownFields(fields["snapshot"], "sha256", "size", "file")
+	}
+	return nil
+}
+
+func (entry SourceCollectionEntry) MarshalYAML() (any, error) {
+	verification, err := flattenYAML(entry.Verification, entry.verificationExtra)
+	if err != nil {
+		return nil, err
+	}
+	var snapshot *yaml.Node
+	if entry.Snapshot != nil {
+		snapshot, err = flattenYAML(entry.Snapshot, entry.snapshotExtra)
+		if err != nil {
+			return nil, err
+		}
+	}
+	return flattenYAML(struct {
+		Kind         string     `yaml:"kind"`
+		Label        string     `yaml:"label"`
+		URL          string     `yaml:"url"`
+		Description  string     `yaml:"description"`
+		Verification *yaml.Node `yaml:"verification"`
+		Snapshot     *yaml.Node `yaml:"snapshot,omitempty"`
+	}{entry.Kind, entry.Label, entry.URL, entry.Description, verification, snapshot}, entry.extra)
+}
+
+func (entry SourceCollectionEntry) MarshalJSON() ([]byte, error) {
+	fields := map[string]any{"kind": entry.Kind, "label": entry.Label, "url": entry.URL, "description": entry.Description}
+	verification, err := jsonWithCollectionExtras(entry.Verification, entry.verificationExtra)
+	if err != nil {
+		return nil, err
+	}
+	fields["verification"] = verification
+	if entry.Snapshot != nil {
+		snapshot, err := jsonWithCollectionExtras(entry.Snapshot, entry.snapshotExtra)
+		if err != nil {
+			return nil, err
+		}
+		fields["snapshot"] = snapshot
+	}
+	return flattenJSON(fields, entry.extra)
+}
+
+func jsonWithCollectionExtras(value any, extra YAMLFields) (json.RawMessage, error) {
+	encoded, err := json.Marshal(value)
+	if err != nil {
+		return nil, err
+	}
+	var fields map[string]any
+	if err := json.Unmarshal(encoded, &fields); err != nil {
+		return nil, err
+	}
+	return flattenJSON(fields, extra)
 }

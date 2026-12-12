@@ -48,7 +48,7 @@ func (service Service) Rename(project, cwd, name, target string, force, dryRun b
 		return result, notFound(name)
 	}
 	if items[pos].Collection != nil {
-		return service.renameCollection(project, cwd, target, document, items, pos, dryRun)
+		return service.renameCollection(project, cwd, target, document, items, pos, force, dryRun)
 	}
 	resolved, err := content.ResolvePathSelector(target, cwd, &project, "project")
 	if err != nil {
@@ -221,13 +221,24 @@ func (service Service) Remove(project, selector string, keepFile, force, dryRun 
 		return report, notFound(selector)
 	}
 	report.Source = items[pos]
-	if document.Value.Articles != nil {
+	if report.Source.Collection != nil {
+		if !keepFile && !force {
+			refs, err := collectionReferences(project, report.Source, document.Value.Articles)
+			if err != nil {
+				return report, err
+			}
+			report.References = append(report.References, refs...)
+			if err := refuseCollectionReferences(name, refs); err != nil {
+				return report, err
+			}
+		}
+	} else if document.Value.Articles != nil {
 		for _, article := range *document.Value.Articles {
 			path := article.Path
 			report.References = append(report.References, model.Reference{FromKind: "article", FromID: article.Title, FromPath: &path, Kind: "index"})
 		}
 	}
-	if len(report.References) > 0 && !force {
+	if report.Source.Collection == nil && len(report.References) > 0 && !force {
 		names := []string{}
 		for _, ref := range report.References {
 			names = append(names, ref.FromID)

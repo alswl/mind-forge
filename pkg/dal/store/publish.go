@@ -95,6 +95,9 @@ func PublishStagedFile(staged, destination string, commit func() (bool, error)) 
 	if err := os.Link(staged, destination); err != nil {
 		return err
 	}
+	if err := (OSFilesystem{}).SyncDir(filepath.Dir(destination)); err != nil {
+		return errors.Join(err, removeStagedLink(staged, destination))
+	}
 	published, err := commit()
 	if err != nil && !published {
 		return errors.Join(err, removeStagedLink(staged, destination))

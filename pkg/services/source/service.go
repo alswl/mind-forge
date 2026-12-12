@@ -22,6 +22,7 @@ type Service struct {
 	Acquire             func(context.Context, string, AcquisitionOptions) ([]byte, error)
 	WriteIndex          func(string, []byte) error
 	collectionTransport http.RoundTripper
+	removeSnapshotFile  func(string) error
 }
 
 func (service Service) timestamp() string {
@@ -152,7 +153,7 @@ func (service Service) Update(project, name string, rename, url *string) (model.
 			return model.Source{}, output.Usage("invalid collection name", "")
 		}
 		target := joinPath(project, collectionLocation(layout.Sources, *rename))
-		result, err := service.renameCollection(project, project, target, document, items, pos, false)
+		result, err := service.renameCollection(project, project, target, document, items, pos, false, false)
 		return result.After, err
 	}
 	if rename != nil && *rename != name {

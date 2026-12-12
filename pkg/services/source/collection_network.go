@@ -92,7 +92,11 @@ func (service Service) RunCollection(ctx context.Context, project, selector stri
 	if dryRun {
 		return batch, nil
 	}
-	bundle := filepath.Dir(joinPath(project, *item.Path))
+	if snapshot {
+		if err := service.recoverSnapshot(project, item); err != nil {
+			return batch, fmt.Errorf("recover prior snapshot: %w", err)
+		}
+	}
 	transport := http.DefaultTransport.(*http.Transport).Clone()
 	transport.Proxy, transport.DisableCompression, transport.MaxResponseHeaderBytes = nil, true, 64<<10
 	defer transport.CloseIdleConnections()
@@ -127,8 +131,10 @@ func (service Service) RunCollection(ctx context.Context, project, selector stri
 		}
 		var next model.SourceCollectionSnapshot
 		var staged string
+		var journal snapshotJournal
 		if snapshot {
-			file, err := os.CreateTemp(bundle, ".snapshot-stage-*")
+			file, intent, err := startSnapshot(project, items[pos], result.Entry)
+			journal = intent
 			if err != nil {
 				result.Status, result.Severity, result.Reason = "failed", "error", "snapshot_staging_failed"
 				stop = result.Reason
@@ -157,19 +163,26 @@ func (service Service) RunCollection(ctx context.Context, project, selector stri
 			continue
 		}
 		if result.Status != "valid" {
-			cleanSnapshotStage(staged, result)
+			service.finishSnapshot(project, items[pos], result)
 			continue
 		}
 		if bounded.Err() != nil {
 			result.Status, result.Severity, result.Reason = "skipped", "error", "interrupted"
-			cleanSnapshotStage(staged, result)
+			service.finishSnapshot(project, items[pos], result)
 			continue
 		}
 		next.File = fmt.Sprintf("snapshots/%d-%s.body", result.Entry, next.SHA256)
 		result.Snapshot = &next
 		if entry.Snapshot != nil && *entry.Snapshot == next {
 			result.Status = "unchanged"
-			cleanSnapshotStage(staged, result)
+			service.finishSnapshot(project, items[pos], result)
+			continue
+		}
+		journal.Next = &next
+		if err := writeSnapshotJournal(filepath.Dir(staged), journal); err != nil {
+			result.Status, result.Severity, result.Reason = "failed", "error", "snapshot_journal_failed"
+			stop = result.Reason
+			service.finishSnapshot(project, items[pos], result)
 			continue
 		}
 		prior := entry.Snapshot
@@ -195,16 +208,15 @@ func (service Service) RunCollection(ctx context.Context, project, selector stri
 				entry.Snapshot, result.Snapshot = prior, nil
 			}
 			result.Changed = published
-			cleanSnapshotStage(staged, result)
+			service.finishSnapshot(project, items[pos], result)
 			continue
 		}
 		result.Status, result.Changed = "saved", true
-		cleanSnapshotStage(staged, result)
-		if prior != nil {
-			if err := os.Remove(filepath.Join(bundle, filepath.FromSlash(prior.File))); err != nil {
-				result.Severity, result.Reason = "error", "cleanup_failed"
-			}
+		service.finishSnapshot(project, items[pos], result)
+		if result.Reason == "cleanup_failed" {
+			stop = result.Reason
 		}
+
 		doc, err = readIndex(project)
 		if err != nil {
 			stop = "index_reload_failed"
@@ -317,8 +329,23 @@ func probeCollection(ctx context.Context, client *http.Client, result *Collectio
 	return 0
 }
 
-func cleanSnapshotStage(path string, result *CollectionResult) {
-	if err := os.Remove(path); err != nil {
-		result.Severity, result.Reason = "error", "cleanup_failed"
+func (service Service) finishSnapshot(project string, item model.Source, result *CollectionResult) {
+	// Read a fresh decision record so a failed or conflicting commit cannot
+	// retire files owned by a newer index.
+	doc, err := readIndex(project)
+	if err == nil {
+		err = errors.New("collection changed during snapshot publication")
+		for _, current := range sourceEntries(doc.Value) {
+			if current.Name == item.Name && current.Collection != nil && current.Path != nil && *current.Path == *item.Path {
+				err = service.recoverSnapshot(project, current)
+				break
+			}
+		}
+	}
+	if err != nil {
+		result.Severity = "error"
+		if result.Reason == "" {
+			result.Reason = "cleanup_failed"
+		}
 	}
 }
