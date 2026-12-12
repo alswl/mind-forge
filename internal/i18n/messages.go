@@ -57,4 +57,7 @@ var english = map[string]string{
 	"collection.select":          "select a Source collection and a valid entry ordinal",
 	"help.source.verify.about":   "Verify the page response for reviewed collection URLs without saving bodies",
 	"help.source.snapshot.about": "Save original bytes from reviewed collection URLs",
+
+	"collection.descriptor_changed": "The collection descriptor changed or does not match the registered original.",
+	"collection.descriptor_hint":    "Check entries.md. Preserve any external edits separately, restore the registered original, and retry.",
 }

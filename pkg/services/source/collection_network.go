@@ -23,6 +23,10 @@ import (
 
 const collectionMaxBody = 64 << 20
 
+const CollectionDescriptorChanged = "descriptor_changed"
+
+const collectionDescriptorHint = "Check entries.md. Preserve any external edits separately, restore the registered original, and retry."
+
 type CollectionResult struct {
 	Entry      int                             `json:"entry"`
 	Kind       string                          `json:"kind"`
@@ -32,6 +36,7 @@ type CollectionResult struct {
 	Severity   string                          `json:"severity"`
 	Changed    bool                            `json:"changed"`
 	HTTPStatus int                             `json:"http_status,omitempty"`
+	Hint       string                          `json:"hint,omitempty"`
 	Reason     string                          `json:"reason,omitempty"`
 	Snapshot   *model.SourceCollectionSnapshot `json:"snapshot,omitempty"`
 }
@@ -43,6 +48,13 @@ type CollectionBatch struct {
 	Operation string             `json:"operation"`
 	DryRun    bool               `json:"dry_run"`
 	Results   []CollectionResult `json:"results"`
+}
+
+func markCollectionDescriptorChanged(result *CollectionResult) {
+	result.Reason = CollectionDescriptorChanged
+	result.Hint = collectionDescriptorHint
+	result.Severity = "error"
+	result.Changed = false
 }
 
 func (batch CollectionBatch) Failed() bool {
@@ -187,7 +199,8 @@ func (service Service) RunCollection(ctx context.Context, project, selector stri
 			continue
 		}
 		if err := store.ValidateCollection(project, layout.Sources, item); err != nil {
-			result.Status, result.Severity, result.Reason = "failed", "error", "publication_failed"
+			result.Status = "failed"
+			markCollectionDescriptorChanged(result)
 			stop = result.Reason
 			service.finishSnapshot(project, items[pos], result)
 			continue
@@ -218,6 +231,7 @@ func (service Service) RunCollection(ctx context.Context, project, selector stri
 		entry.Snapshot = &next
 		items[pos].UpdatedAt = service.timestamp()
 		published := false
+		descriptorChanged := false
 		relative := filepath.ToSlash(filepath.Join(filepath.Dir(*item.Path), next.File))
 		path, err := store.CollectionPath(project, relative)
 		if err == nil {
@@ -229,6 +243,7 @@ func (service Service) RunCollection(ctx context.Context, project, selector stri
 					return false, err
 				}
 				if err := store.ValidateCollection(project, layout.Sources, item); err != nil {
+					descriptorChanged = true
 					return false, err
 				}
 				if prior != nil {
@@ -243,7 +258,10 @@ func (service Service) RunCollection(ctx context.Context, project, selector stri
 		}
 		if err != nil {
 			result.Status, result.Severity, result.Reason = "failed", "error", "publication_failed"
-			stop = "publication_failed"
+			if descriptorChanged {
+				markCollectionDescriptorChanged(result)
+			}
+			stop = result.Reason
 			if !published {
 				entry.Snapshot, result.Snapshot = prior, nil
 			}
@@ -272,6 +290,15 @@ func (service Service) RunCollection(ctx context.Context, project, selector stri
 		}
 	}
 	if !snapshot {
+		if ctx.Err() == nil && store.ValidateCollection(project, layout.Sources, item) != nil {
+			for i := range batch.Results {
+				result := &batch.Results[i]
+				if result.Status != "skipped" {
+					markCollectionDescriptorChanged(result)
+				}
+			}
+			return batch, nil
+		}
 		changed := false
 		for _, result := range batch.Results {
 			changed = changed || result.Changed
@@ -279,10 +306,7 @@ func (service Service) RunCollection(ctx context.Context, project, selector stri
 		if changed {
 			items[pos].UpdatedAt = service.timestamp()
 			published := false
-			var err error
-			if err = ctx.Err(); err == nil {
-				err = store.ValidateCollection(project, layout.Sources, item)
-			}
+			err := ctx.Err()
 			if err == nil {
 				published, err = service.saveCollection(project, doc, updated)
 			}

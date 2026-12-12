@@ -181,6 +181,8 @@
   {"key": "collection.header.status", "text": "状态"},
   {"key": "collection.header.severity", "text": "级别"},
   {"key": "collection.header.detail", "text": "详情"},
+  {"key": "collection.descriptor_changed", "text": "集合描述文件已改动或与已登记原文不一致。"},
+  {"key": "collection.descriptor_hint", "text": "请检查 entries.md，另存外部修改，恢复已登记原文后重试。"},
   {"key": "collection.reason", "text": "原因：%[1]s"},
   {"key": "collection.range", "text": "此集合的 %[1]s 必须在 1 到 %[2]s 之间"},
   {"key": "collection.select", "text": "请选择一个来源集合和有效的条目序号"},

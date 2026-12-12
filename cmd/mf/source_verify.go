@@ -64,7 +64,12 @@ func renderCollectionBatch(w io.Writer, batch source.CollectionBatch, printer *i
 	}
 	for _, result := range batch.Results {
 		var details []string
-		if result.Reason != "" {
+		if result.Reason == source.CollectionDescriptorChanged {
+			if result.HTTPStatus != 0 {
+				details = append(details, fmt.Sprintf("HTTP %d", result.HTTPStatus))
+			}
+			details = append(details, result.Reason, printer.Text("collection.descriptor_changed"), printer.Text("collection.descriptor_hint"))
+		} else if result.Reason != "" {
 			detail := result.Reason
 			if printer.Chinese() {
 				detail = printer.Text("collection.reason", result.Reason)

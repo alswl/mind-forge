@@ -25,3 +25,23 @@ func TestCollectionBatchShowsCleanupFailureAndSnapshotPath(t *testing.T) {
 	require.Contains(t, stdout.String(), "条目")
 	require.Contains(t, stdout.String(), "原因")
 }
+
+func TestCollectionDescriptorConflictShowsLocalizedRecovery(t *testing.T) {
+	batch := source.CollectionBatch{Results: []source.CollectionResult{{
+		Entry: 1, Status: "valid", HTTPStatus: 200, Severity: "error",
+		Reason: source.CollectionDescriptorChanged,
+	}}}
+	for _, test := range []struct{ locale, description, retry string }{
+		{"en", "collection descriptor changed", "restore the registered original"},
+		{"zh-CN", "集合描述文件已改动", "恢复已登记原文后重试"},
+	} {
+		t.Run(test.locale, func(t *testing.T) {
+			var stdout bytes.Buffer
+			require.NoError(t, renderCollectionBatch(&stdout, batch, i18n.New(test.locale)))
+			require.Contains(t, stdout.String(), "HTTP 200")
+			require.Contains(t, stdout.String(), "entries.md")
+			require.Contains(t, stdout.String(), test.description)
+			require.Contains(t, stdout.String(), test.retry)
+		})
+	}
+}
