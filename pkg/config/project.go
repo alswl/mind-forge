@@ -1,6 +1,7 @@
 package config
 
 import (
+	"errors"
 	"fmt"
 	"path/filepath"
 	"strings"
@@ -82,6 +83,9 @@ func ResolveProject(root string, selector *string, cwd string, allowMissing bool
 		}
 		path, err := store.CanonicalWithin(root, target)
 		if err != nil {
+			if failure, ok := err.(*output.Error); ok && errors.Is(failure, store.ErrOutsideBoundary) {
+				failure.Display = &output.DiagnosticText{Hint: projectBoundaryHint(root, input)}
+			}
 			return "", err
 		}
 		candidate = path
@@ -106,4 +110,26 @@ func ResolveProject(root string, selector *string, cwd string, allowMissing bool
 		return "", output.Usage(fmt.Sprintf("project '%s' not found (resolved to '%s')", input, repoRelative(canonical(root), canonical(candidate))), "use `mf project list` to see available projects")
 	}
 	return candidate, nil
+}
+
+func projectBoundaryHint(root, input string) string {
+	root = canonical(root)
+	relative := "./projects/example"
+	intro := "Choose a project inside the selected repo root. Replace ./projects/example with its path."
+	if !filepath.IsAbs(input) {
+		if path, err := store.CanonicalWithin(root, filepath.Join(root, input)); err == nil && exists(filepath.Join(path, "mind.yaml")) {
+			relative = filepath.ToSlash(filepath.Clean(input))
+			if relative != "." {
+				relative = "./" + relative
+			}
+			intro = "Relative project paths are resolved from the current directory."
+		}
+	}
+	quote := func(value string) string {
+		return "'" + strings.ReplaceAll(value, "'", "'\"'\"'") + "'"
+	}
+	return fmt.Sprintf("%s Retry with a relative path from the selected root or an absolute path from any directory. For example:\n"+
+		"  (cd %s && mf --root %s --project %s project lint --dry-run)\n"+
+		"  mf --root %s --project %s project lint --dry-run",
+		intro, quote(root), quote(root), quote(relative), quote(root), quote(filepath.Join(root, relative)))
 }

@@ -12,6 +12,7 @@ import (
 type DiagnosticText struct {
 	MessageKey, HintKey string
 	Values              []string
+	Hint                string
 }
 
 type Error struct {
