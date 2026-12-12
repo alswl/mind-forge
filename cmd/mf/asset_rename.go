@@ -1,12 +1,13 @@
 package main
 
 import (
+	"fmt"
 	"io"
+	"strings"
 
 	"github.com/alswl/mind-forge/internal/output"
 	app "github.com/alswl/mind-forge/pkg/config"
 	"github.com/alswl/mind-forge/pkg/services/asset"
-	"github.com/alswl/mind-forge/pkg/services/content"
 	"github.com/spf13/cobra"
 )
 
@@ -28,22 +29,33 @@ func executeAssetRename(command *cobra.Command, application *app.Context, args [
 	}
 	view := *application
 	view.RepoRoot = project
-	service := asset.Service{}
 	dryRun := boolFlag(command, "dry-run")
-	result := output.VerbResult{Kind: "asset", DryRun: dryRun, Details: map[string]any{}}
-
-	for _, path := range args {
-		if err := content.ValidateEntityPath(project, path); err != nil {
-			return err
-		}
+	plan, err := asset.PlanRename(application.RepoRoot, project, args[0], args[1], boolFlag(command, "force"))
+	if err != nil {
+		return err
 	}
-	result.Verb, result.Identity, result.OldIdentity = output.Rename, args[1], &args[0]
+	result := output.VerbResult{
+		Kind: "asset", DryRun: dryRun, Verb: output.Rename, Identity: args[1], OldIdentity: &args[0],
+		Details: map[string]any{"replacements": plan.Replacements, "manual_review": plan.ManualReview},
+	}
 	if !dryRun {
-		if err := service.Rename(project, args[0], args[1], boolFlag(command, "force")); err != nil {
+		if err := (asset.Service{}).ApplyRenameWithHeldLock(command.Context(), plan); err != nil {
 			return err
 		}
-		result.Path = &args[1]
+		result.Path = &plan.NewPath
 	}
-
-	return renderProjectVerb(stdout, &view, result)
+	if err := renderProjectVerb(stdout, &view, result); err != nil || application.Quiet || application.Format == "json" {
+		return err
+	}
+	var display strings.Builder
+	for _, edit := range plan.Replacements {
+		fmt.Fprintf(&display, "%s:%d: %q → %q\n", edit.Article, edit.Line, edit.Old, edit.New)
+	}
+	for _, finding := range plan.ManualReview {
+		fmt.Fprintf(&display, "%s:%d: manual review: %s\n", finding.Article, finding.Line, finding.Reason)
+	}
+	if display.Len() == 0 {
+		return nil
+	}
+	return output.RenderRaw(stdout, "text", strings.TrimSuffix(display.String(), "\n"))
 }

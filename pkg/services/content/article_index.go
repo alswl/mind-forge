@@ -80,7 +80,16 @@ func ScanArticleDocs(project string, config *model.MindConfig) ([]model.ScannedA
 	return scanArticleDocs(context.Background(), project, config)
 }
 
+// ScanArticleDocsStrict reports discovery errors that would make a read-only audit incomplete.
+func ScanArticleDocsStrict(project string, config *model.MindConfig) ([]model.ScannedArticle, error) {
+	return discoverArticleDocs(context.Background(), project, config, true)
+}
+
 func scanArticleDocs(ctx context.Context, project string, config *model.MindConfig) ([]model.ScannedArticle, error) {
+	return discoverArticleDocs(ctx, project, config, false)
+}
+
+func discoverArticleDocs(ctx context.Context, project string, config *model.MindConfig, strict bool) ([]model.ScannedArticle, error) {
 	layout, err := app.ResolveAndValidateLayout(project, config)
 	if err != nil {
 		return nil, err
@@ -108,6 +117,9 @@ func scanArticleDocs(ctx context.Context, project string, config *model.MindConf
 			if entry.IsDir() && !strings.HasPrefix(name, ".") {
 				children, err := os.ReadDir(filepath.Join(path, name))
 				if err != nil {
+					if strict {
+						return nil, err
+					}
 					continue
 				}
 				for _, child := range children {
@@ -139,6 +151,11 @@ func scanArticleDocs(ctx context.Context, project string, config *model.MindConf
 		path, err := store.CanonicalWithin(project, filepath.Join(project, dir))
 		if err != nil {
 			return nil, err
+		}
+		if strict {
+			if _, err := os.Stat(path); err != nil && !os.IsNotExist(err) {
+				return nil, err
+			}
 		}
 		if !isDirectory(path) {
 			continue

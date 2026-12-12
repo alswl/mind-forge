@@ -11,7 +11,7 @@ import (
 	output "github.com/alswl/mind-forge/pkg/common/outcome"
 )
 
-func scan(project, directory string) ([]string, error) {
+func scan(project, directory string, bounded bool) ([]string, error) {
 	files := map[string]bool{}
 	active := map[string]bool{}
 	var walk func(string) error
@@ -25,6 +25,15 @@ func scan(project, directory string) ([]string, error) {
 				return nil
 			}
 			return err
+		}
+		if bounded {
+			relative, err := filepath.Rel(project, canonical)
+			if err != nil {
+				return err
+			}
+			if relative == ".." || strings.HasPrefix(relative, ".."+string(filepath.Separator)) {
+				return output.Usage("asset scan leaves the project boundary: "+name, "inspect the asset symlink")
+			}
 		}
 		if active[canonical] {
 			return nil
@@ -111,7 +120,7 @@ func (service Service) Reconcile(project string, dryRun, refreshMetadata bool) (
 	if err != nil {
 		return report, err
 	}
-	paths, err := scan(canonical, filepath.Join(canonical, relativeDirectory))
+	paths, err := scan(canonical, filepath.Join(canonical, relativeDirectory), false)
 	if err != nil {
 		return report, err
 	}
