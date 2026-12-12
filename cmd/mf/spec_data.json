@@ -2251,6 +2251,19 @@
       "access": "write",
       "flags": [
         {
+          "name": "update-references",
+          "short": "",
+          "kind": "bool",
+          "repeat": false,
+          "required": false,
+          "hidden": false,
+          "value_name": "",
+          "help": "Rewrite incoming relative Markdown links in this repository",
+          "aliases": [],
+          "conflicts": [],
+          "requires": []
+        },
+        {
           "name": "force",
           "short": "f",
           "kind": "bool",
@@ -2291,8 +2304,8 @@
           "kind": "string"
         }
       ],
-      "help": "Rename an article\n\nUsage: mf article rename [OPTIONS] <OLD_PATH> <NEW_PATH>\n\nArguments:\n  <OLD_PATH>  Current article path (project-relative) or indexed title\n  <NEW_PATH>  New article slug (what name), without a path; title is unchanged\n\nOptions:\n  -f, --force                   Proceed despite safety checks: overwrite an\n                                existing target, or remove an entity referenced\n                                by others\n      --root <PATH>             Mind Repo root directory\n      --config <PATH>           Config file path\n  -n, --dry-run                 Preview changes without writing\n  -v, --verbose...              Verbose output\n  -q, --quiet                   Silence non-error output\n  -o, --output <FORMAT>         Output format [default: text] [possible values:\n                                text, json]\n      --json                    Shorthand for --output json\n      --no-color                Disable colored output\n  -p, --project <NAME_OR_PATH>  Project name or path (cwd-relative,\n                                repo-relative, or absolute)\n  -h, --help                    Print help\n  -V, --version                 Print version\n",
-      "help_default": "Rename an article\n\nUsage: mf article rename [OPTIONS] <OLD_PATH> <NEW_PATH>\n\nArguments:\n  <OLD_PATH>  Current article path (project-relative) or indexed title\n  <NEW_PATH>  New article slug (what name), without a path; title is unchanged\n\nOptions:\n  -f, --force                   Proceed despite safety checks: overwrite an existing target, or\n                                remove an entity referenced by others\n      --root <PATH>             Mind Repo root directory\n      --config <PATH>           Config file path\n  -n, --dry-run                 Preview changes without writing\n  -v, --verbose...              Verbose output\n  -q, --quiet                   Silence non-error output\n  -o, --output <FORMAT>         Output format [default: text] [possible values: text, json]\n      --json                    Shorthand for --output json\n      --no-color                Disable colored output\n  -p, --project <NAME_OR_PATH>  Project name or path (cwd-relative, repo-relative, or absolute)\n  -h, --help                    Print help\n  -V, --version                 Print version\n",
+      "help": "Rename an article\n\nUsage: mf article rename [OPTIONS] <OLD_PATH> <NEW_PATH>\n\nArguments:\n  <OLD_PATH>  Current article path (project-relative) or indexed title\n  <NEW_PATH>  New article slug (what name), without a path; title is unchanged\n\nOptions:\n  -f, --force                   Proceed despite safety checks: overwrite an\n                                existing target, or remove an entity referenced\n                                by others\n      --root <PATH>             Mind Repo root directory\n      --config <PATH>           Config file path\n  -n, --dry-run                 Preview changes without writing\n      --update-references       Rewrite incoming relative Markdown links in this repository\n  -v, --verbose...              Verbose output\n  -q, --quiet                   Silence non-error output\n  -o, --output <FORMAT>         Output format [default: text] [possible values:\n                                text, json]\n      --json                    Shorthand for --output json\n      --no-color                Disable colored output\n  -p, --project <NAME_OR_PATH>  Project name or path (cwd-relative,\n                                repo-relative, or absolute)\n  -h, --help                    Print help\n  -V, --version                 Print version\n",
+      "help_default": "Rename an article\n\nUsage: mf article rename [OPTIONS] <OLD_PATH> <NEW_PATH>\n\nArguments:\n  <OLD_PATH>  Current article path (project-relative) or indexed title\n  <NEW_PATH>  New article slug (what name), without a path; title is unchanged\n\nOptions:\n  -f, --force                   Proceed despite safety checks: overwrite an existing target, or\n                                remove an entity referenced by others\n      --root <PATH>             Mind Repo root directory\n      --config <PATH>           Config file path\n  -n, --dry-run                 Preview changes without writing\n      --update-references       Rewrite incoming relative Markdown links in this repository\n  -v, --verbose...              Verbose output\n  -q, --quiet                   Silence non-error output\n  -o, --output <FORMAT>         Output format [default: text] [possible values: text, json]\n      --json                    Shorthand for --output json\n      --no-color                Disable colored output\n  -p, --project <NAME_OR_PATH>  Project name or path (cwd-relative, repo-relative, or absolute)\n  -h, --help                    Print help\n  -V, --version                 Print version\n",
       "examples": [
         {
           "prerequisites": [
@@ -2300,8 +2313,8 @@
             "mf project new projects/lab --root .",
             "mf article new 'Synthetic note' --slug note -p lab --root ."
           ],
-          "command": "mf article rename note renamed -p lab --dry-run --root .",
-          "effect": "Preview article rename and reference maintenance."
+          "command": "mf article rename docs/note renamed -p lab --update-references --dry-run --root .",
+          "effect": "Preview the rename and planned inbound link edits."
         }
       ]
     },
@@ -2317,6 +2330,19 @@
       "repo_required": true,
       "access": "write",
       "flags": [
+        {
+          "name": "update-references",
+          "short": "",
+          "kind": "bool",
+          "repeat": false,
+          "required": false,
+          "hidden": false,
+          "value_name": "",
+          "help": "Rewrite incoming relative Markdown links in this repository",
+          "aliases": [],
+          "conflicts": [],
+          "requires": []
+        },
         {
           "name": "to-project",
           "short": "",
@@ -2352,8 +2378,8 @@
           "kind": "string"
         }
       ],
-      "help": "Move an article to another project\n\nUsage: mf article move [OPTIONS] --to-project <TO_PROJECT> <PATH>\n\nArguments:\n  <PATH>  Current article path, bare slug, or indexed title\n\nOptions:\n      --root <PATH>\n          Mind Repo root directory\n      --to-project <TO_PROJECT>\n          Destination project name or path (cwd-relative, repo-relative, or\n          absolute)\n      --config <PATH>\n          Config file path\n  -n, --dry-run\n          Preview changes without writing\n  -v, --verbose...\n          Verbose output\n  -q, --quiet\n          Silence non-error output\n  -o, --output <FORMAT>\n          Output format [default: text] [possible values: text, json]\n      --json\n          Shorthand for --output json\n      --no-color\n          Disable colored output\n  -p, --project <NAME_OR_PATH>\n          Project name or path (cwd-relative, repo-relative, or absolute)\n  -h, --help\n          Print help\n  -V, --version\n          Print version\n",
-      "help_default": "Move an article to another project\n\nUsage: mf article move [OPTIONS] --to-project <TO_PROJECT> <PATH>\n\nArguments:\n  <PATH>  Current article path, bare slug, or indexed title\n\nOptions:\n      --root <PATH>              Mind Repo root directory\n      --to-project <TO_PROJECT>  Destination project name or path (cwd-relative, repo-relative, or\n                                 absolute)\n      --config <PATH>            Config file path\n  -n, --dry-run                  Preview changes without writing\n  -v, --verbose...               Verbose output\n  -q, --quiet                    Silence non-error output\n  -o, --output <FORMAT>          Output format [default: text] [possible values: text, json]\n      --json                     Shorthand for --output json\n      --no-color                 Disable colored output\n  -p, --project <NAME_OR_PATH>   Project name or path (cwd-relative, repo-relative, or absolute)\n  -h, --help                     Print help\n  -V, --version                  Print version\n",
+      "help": "Move an article to another project\n\nUsage: mf article move [OPTIONS] --to-project <TO_PROJECT> <PATH>\n\nArguments:\n  <PATH>  Current article path, bare slug, or indexed title\n\nOptions:\n      --root <PATH>\n          Mind Repo root directory\n      --to-project <TO_PROJECT>\n          Destination project name or path (cwd-relative, repo-relative, or\n          absolute)\n      --config <PATH>\n          Config file path\n  -n, --dry-run\n          Preview changes without writing\n      --update-references\n          Rewrite incoming relative Markdown links in this repository\n  -v, --verbose...\n          Verbose output\n  -q, --quiet\n          Silence non-error output\n  -o, --output <FORMAT>\n          Output format [default: text] [possible values: text, json]\n      --json\n          Shorthand for --output json\n      --no-color\n          Disable colored output\n  -p, --project <NAME_OR_PATH>\n          Project name or path (cwd-relative, repo-relative, or absolute)\n  -h, --help\n          Print help\n  -V, --version\n          Print version\n",
+      "help_default": "Move an article to another project\n\nUsage: mf article move [OPTIONS] --to-project <TO_PROJECT> <PATH>\n\nArguments:\n  <PATH>  Current article path, bare slug, or indexed title\n\nOptions:\n      --root <PATH>              Mind Repo root directory\n      --to-project <TO_PROJECT>  Destination project name or path (cwd-relative, repo-relative, or\n                                 absolute)\n      --config <PATH>            Config file path\n  -n, --dry-run                  Preview changes without writing\n      --update-references        Rewrite incoming relative Markdown links in this repository\n      --update-references\n          Rewrite incoming relative Markdown links in this repository\n  -v, --verbose...               Verbose output\n  -q, --quiet                    Silence non-error output\n  -o, --output <FORMAT>          Output format [default: text] [possible values: text, json]\n      --json                     Shorthand for --output json\n      --no-color                 Disable colored output\n  -p, --project <NAME_OR_PATH>   Project name or path (cwd-relative, repo-relative, or absolute)\n  -h, --help                     Print help\n  -V, --version                  Print version\n",
       "examples": [
         {
           "prerequisites": [
@@ -2362,8 +2388,8 @@
             "mf article new 'Synthetic note' --slug note -p lab --root .",
             "mf project new projects/destination --root ."
           ],
-          "command": "mf article move docs/note --to-project destination -p lab --dry-run --root .",
-          "effect": "Preview moving the article to another synthetic project."
+          "command": "mf article move docs/note --to-project destination -p lab --update-references --dry-run --root .",
+          "effect": "Preview the move and planned inbound link edits."
         }
       ]
     },

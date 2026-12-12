@@ -1,8 +1,6 @@
 package content
 
 import (
-	"net/url"
-	"path"
 	"sort"
 	"strings"
 
@@ -67,20 +65,11 @@ func articleDriftLinks(source, origin string) []articleDriftLink {
 		if !located {
 			return ast.WalkContinue, nil
 		}
-		destination := util.ResolveNumericReferences(util.ResolveEntityNames(util.UnescapePunctuations(link.Destination)))
-		if target := articleDriftTarget(string(destination), origin); target != "" {
+		if target := markdown.RelativeLinkTarget(link.Destination, origin); target != "" {
 			line := firstLine + sort.SearchInts(lineStarts, offset+1) - 1
 			links = append(links, articleDriftLink{path: target, line: line})
 		}
 		return ast.WalkContinue, nil
 	})
 	return links
-}
-
-func articleDriftTarget(destination, origin string) string {
-	target, err := url.Parse(destination)
-	if err != nil || target.Scheme != "" || target.Host != "" || target.Path == "" || strings.HasPrefix(target.Path, "/") {
-		return ""
-	}
-	return path.Join(path.Dir(origin), target.Path)
 }

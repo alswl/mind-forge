@@ -724,6 +724,7 @@ Rename an article
 
 ###### **Options:**
 
+* `--update-references` — Rewrite incoming relative Markdown links in this repository
 * `-f`, `--force` — Proceed despite safety checks: overwrite an existing target, or remove an entity referenced by others
 * `-n`, `--dry-run` — Preview changes without writing
 
@@ -734,8 +735,8 @@ Examples (use a disposable directory for setup):
     mf project new projects/lab --root .
     mf article new 'Synthetic note' --slug note -p lab --root .
   Command:
-    mf article rename note renamed -p lab --dry-run --root .
-  Effect: Preview article rename and reference maintenance.
+    mf article rename docs/note renamed -p lab --update-references --dry-run --root .
+  Effect: Preview the rename and planned inbound link edits.
 ```
 
 
@@ -751,6 +752,7 @@ Move an article to another project
 
 ###### **Options:**
 
+* `--update-references` — Rewrite incoming relative Markdown links in this repository
 * `--to-project <TO_PROJECT>` — Destination project name or path (cwd-relative, repo-relative, or absolute)
 * `-n`, `--dry-run` — Preview changes without writing
 
@@ -762,8 +764,8 @@ Examples (use a disposable directory for setup):
     mf article new 'Synthetic note' --slug note -p lab --root .
     mf project new projects/destination --root .
   Command:
-    mf article move docs/note --to-project destination -p lab --dry-run --root .
-  Effect: Preview moving the article to another synthetic project.
+    mf article move docs/note --to-project destination -p lab --update-references --dry-run --root .
+  Effect: Preview the move and planned inbound link edits.
 ```
 
 

@@ -28,7 +28,7 @@ func exactArticle(index model.Index, selector, hint string) (model.Article, int,
 	return model.Article{}, -1, &output.Error{Kind: "not_found", Message: fmt.Sprintf("article '%s' not found", selector), Hint: &hint}
 }
 
-func PlanArticleRename(root, project, selector, newSlug string, force bool, now time.Time) (ContentMutation, error) {
+func PlanArticleRename(root, project, selector, newSlug string, force, updateReferences bool, now time.Time) (ContentMutation, error) {
 	inventory, err := readContentInventory(context.Background(), root)
 	if err != nil {
 		return ContentMutation{}, err
@@ -60,7 +60,7 @@ func PlanArticleRename(root, project, selector, newSlug string, force bool, now 
 	if entry.Kind != "directory" {
 		relative += ".md"
 	}
-	return planArticleRename(inventory, document, indexPath, project, position, source, relative, force, false, now)
+	return planArticleRename(inventory, document, indexPath, project, position, source, relative, force, false, updateReferences, now)
 }
 
 func planLintArticleRename(ctx context.Context, root, project, oldPath, newPath string) (ContentMutation, error) {
@@ -91,10 +91,10 @@ func planLintArticleRename(ctx context.Context, root, project, oldPath, newPath 
 	if err != nil {
 		return ContentMutation{}, err
 	}
-	return planArticleRename(inventory, document, indexPath, project, position, source, newPath, false, true, time.Time{})
+	return planArticleRename(inventory, document, indexPath, project, position, source, newPath, false, true, false, time.Time{})
 }
 
-func planArticleRename(inventory *contentInventory, document *store.IndexDocument, indexPath, project string, position int, source, relative string, force, keepBindings bool, now time.Time) (ContentMutation, error) {
+func planArticleRename(inventory *contentInventory, document *store.IndexDocument, indexPath, project string, position int, source, relative string, force, keepBindings, updateReferences bool, now time.Time) (ContentMutation, error) {
 	updated := document.Value
 	article := (*updated.Articles)[position]
 	_, sourceExists := inventory.before[source]
@@ -104,12 +104,22 @@ func planArticleRename(inventory *contentInventory, document *store.IndexDocumen
 		return ContentMutation{}, err
 	}
 	relocations := map[string]string{}
+	if updateReferences && source != target {
+		if _, exists := inventory.before[target]; exists {
+			return ContentMutation{}, articleReferenceConflict(target)
+		}
+		for _, candidate := range *updated.Articles {
+			if candidate.Path == relative {
+				return ContentMutation{}, articleReferenceConflict(target)
+			}
+		}
+	}
 	if article.Path != relative {
 		if !sourceExists {
 			hint := "the index may be out of date; try `mf article index`"
 			return ContentMutation{}, &output.Error{Kind: "not_found", Message: "article not found at " + filepath.Join(project, article.Path), Hint: &hint}
 		}
-		if err := inventory.relocate(source, target, force); err != nil {
+		if err := inventory.relocate(source, target, force && !updateReferences); err != nil {
 			return ContentMutation{}, err
 		}
 		for _, role := range []string{"prompts", "thinking"} {
@@ -121,6 +131,12 @@ func planArticleRename(inventory *contentInventory, document *store.IndexDocumen
 			newPath, err := inventory.projectPath(project, newRelative)
 			if err != nil {
 				return ContentMutation{}, err
+			}
+			if updateReferences && oldPath == newPath {
+				continue
+			}
+			if _, exists := inventory.before[newPath]; updateReferences && exists {
+				return ContentMutation{}, articleReferenceConflict(newPath)
 			}
 			if _, exists := inventory.after[oldPath]; !exists {
 				continue
@@ -144,7 +160,7 @@ func planArticleRename(inventory *contentInventory, document *store.IndexDocumen
 			}
 		}
 	}
-	if keepBindings {
+	if keepBindings || updateReferences {
 		prompts, err := inventory.projectPath(project, "prompts")
 		if err != nil {
 			return ContentMutation{}, err
@@ -171,6 +187,9 @@ func planArticleRename(inventory *contentInventory, document *store.IndexDocumen
 		return ContentMutation{}, err
 	}
 	result := output.VerbResult{Verb: output.Rename, Kind: "article", Identity: relative, OldIdentity: &oldPath, Path: &relative, Details: map[string]any{"old_title": article.Title, "new_title": article.Title}}
+	if updateReferences {
+		return inventory.finishArticleReferences("article rename", result, source, target, relocations)
+	}
 	return inventory.finish("article rename", result)
 }
 
@@ -320,7 +339,7 @@ func PlanArticleRemove(root, project, selector string, dryRun bool) (ContentMuta
 	return inventory.finish("article remove", result)
 }
 
-func PlanArticleMove(root, sourceProject, targetProject, selector string, dryRun bool) (ContentMutation, error) {
+func PlanArticleMove(root, sourceProject, targetProject, selector string, dryRun, updateReferences bool) (ContentMutation, error) {
 	if canonicalPath(sourceProject) == canonicalPath(targetProject) {
 		return ContentMutation{}, output.Usage("article source and destination projects must differ", "")
 	}
@@ -350,7 +369,7 @@ func PlanArticleMove(root, sourceProject, targetProject, selector string, dryRun
 	if err != nil {
 		return ContentMutation{}, err
 	}
-	if _, exists := inventory.before[source]; !dryRun && !exists {
+	if _, exists := inventory.before[source]; (!dryRun || updateReferences) && !exists {
 		hint := "run `mf article index` to refresh the source project"
 		return ContentMutation{}, &output.Error{Kind: "not_found", Message: "article path '" + filepath.Join(sourceProject, oldPath) + "' not found", Hint: &hint}
 	}
@@ -413,7 +432,7 @@ func PlanArticleMove(root, sourceProject, targetProject, selector string, dryRun
 		movedThinking = append(movedThinking, item.Path)
 	}
 	result := output.VerbResult{Verb: output.Move, Kind: "article", Identity: oldPath, OldIdentity: &oldPath, DryRun: dryRun, Details: map[string]any{"old_path": oldPath, "new_path": oldPath, "moved_prompts": movedPrompts, "moved_thinking": movedThinking, "moved_publish_records": len(records), "from_scope": sourceProject, "to_scope": targetProject}}
-	if dryRun {
+	if dryRun && !updateReferences {
 		return inventory.finish("article move", result)
 	}
 	result.Path = &oldPath
@@ -423,6 +442,7 @@ func PlanArticleMove(root, sourceProject, targetProject, selector string, dryRun
 	if err := inventory.relocate(source, target, false); err != nil {
 		return ContentMutation{}, err
 	}
+	relocations := map[string]string{}
 	for _, relative := range append(append([]string{}, movedPrompts...), movedThinking...) {
 		from, err := inventory.projectPath(sourceProject, relative)
 		if err != nil {
@@ -433,11 +453,18 @@ func PlanArticleMove(root, sourceProject, targetProject, selector string, dryRun
 			return ContentMutation{}, err
 		}
 		if _, exists := inventory.before[from]; !exists {
+			if updateReferences {
+				return ContentMutation{}, output.Usage("bound article file is missing: "+from, "refresh the source project index before moving")
+			}
 			continue
+		}
+		if _, exists := inventory.before[to]; updateReferences && exists {
+			return ContentMutation{}, articleReferenceConflict(to)
 		}
 		if err := inventory.relocate(from, to, false); err != nil {
 			return ContentMutation{}, err
 		}
+		relocations[to] = from
 	}
 	articles := append([]model.Article(nil), (*sourceIndex.Articles)...)
 	articles = append(articles[:position], articles[position+1:]...)
@@ -474,6 +501,9 @@ func PlanArticleMove(root, sourceProject, targetProject, selector string, dryRun
 	}
 	if err := inventory.setIndex(targetDocument, targetIndexPath, targetIndex); err != nil {
 		return ContentMutation{}, err
+	}
+	if updateReferences {
+		return inventory.finishArticleReferences("article move", result, source, target, relocations)
 	}
 	return inventory.finish("article move", result)
 }
