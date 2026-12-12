@@ -33,7 +33,7 @@ func roleMarkdownPaths(project, role string) ([]string, error) {
 	return paths, nil
 }
 
-func ParsePromptFrontMatter(content string) (string, *string) {
+func ParseRoleFrontMatter(content string) (string, *string) {
 	lines := strings.Split(strings.ReplaceAll(content, "\r\n", "\n"), "\n")
 	if len(lines) == 0 || lines[0] != "---" {
 		return "", nil
@@ -59,6 +59,10 @@ func ParsePromptFrontMatter(content string) (string, *string) {
 		}
 	}
 	return article, mode
+}
+
+func ParsePromptFrontMatter(content string) (string, *string) {
+	return ParseRoleFrontMatter(content)
 }
 
 func ReconcilePrompts(project string, dryRun bool) (model.PromptIndexReport, error) {
@@ -183,7 +187,15 @@ func reconcileThinking(project string, updated *model.Index, dryRun bool) (model
 		}
 		name := filepath.Base(relative)
 		key := strings.TrimSuffix(name, filepath.Ext(name))
-		entry := model.Thinking{Path: relative, Article: byKey[key], UpdatedAt: timestamp}
+		body, err := os.ReadFile(full)
+		if err != nil {
+			return report, err
+		}
+		article, _ := ParseRoleFrontMatter(string(body))
+		if article == "" {
+			article = byKey[key]
+		}
+		entry := model.Thinking{Path: relative, Article: article, UpdatedAt: timestamp}
 		if !kept {
 			report.Added = append(report.Added, entry)
 		}

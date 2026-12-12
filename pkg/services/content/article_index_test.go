@@ -101,7 +101,7 @@ func TestArticleIndexDiffPreviewAndRoleReconcile(t *testing.T) {
 	if err != nil {
 		t.Fatal(err)
 	}
-	if len(preview.Details["added"].([]model.ScannedArticle)) != 1 || len(preview.Details["removed"].([]model.Article)) != 1 {
+	if len(preview.Details["added"].([]map[string]any)) != 1 || len(preview.Details["removed"].([]model.Article)) != 1 {
 		t.Fatalf("preview %#v", preview)
 	}
 	if raw, _ := os.ReadFile(filepath.Join(root, "mind-index.yaml")); string(raw) != original {
@@ -149,6 +149,11 @@ func TestArticleIndexReportsLegacyRewriteAndAddedFile(t *testing.T) {
 	preview, _, err := IndexArticles(root, true, time.Time{})
 	require.NoError(t, err)
 	assert.Equal(t, []string{"articles", "thinking"}, preview.Details["rewritten_sections"])
+	addedPreview := preview.Details["added"].([]map[string]any)
+	assert.Equal(t, "docs/new-note.md", addedPreview[0]["identity"])
+	assert.Equal(t, "docs/new-note.md", addedPreview[0]["path"])
+	assert.Equal(t, "new note", addedPreview[0]["title"])
+	assert.Equal(t, "new-note", addedPreview[0]["filename"])
 	thinking := preview.Details["thinking"].(map[string]any)["added"].(model.JSONArray[model.Thinking])
 	assert.Equal(t, "docs/new-note.md", thinking[0].Article)
 	raw, err := os.ReadFile(path)
@@ -158,6 +163,8 @@ func TestArticleIndexReportsLegacyRewriteAndAddedFile(t *testing.T) {
 	applied, _, err := IndexArticles(root, false, time.Time{})
 	require.NoError(t, err)
 	assert.Equal(t, []map[string]any{{"identity": "docs/new-note.md", "path": "docs/new-note.md"}}, applied.Details["added"])
+	assert.Equal(t, addedPreview[0]["identity"], applied.Details["added"].([]map[string]any)[0]["identity"])
+	assert.Equal(t, addedPreview[0]["path"], applied.Details["added"].([]map[string]any)[0]["path"])
 	assert.Equal(t, preview.Details["rewritten_sections"], applied.Details["rewritten_sections"])
 	assert.Equal(t, preview.Details["thinking"], applied.Details["thinking"])
 	raw, err = os.ReadFile(path)
@@ -290,14 +297,15 @@ func TestArticleIndexReportsSupplementalAdditions(t *testing.T) {
 	require.NoError(t, err)
 	assert.Len(t, warnings, 1)
 	assert.Equal(t, 1, preview.Details["scanned_count"])
-	added := preview.Details["added"].([]model.ScannedArticle)
+	added := preview.Details["added"].([]map[string]any)
 	if assert.Len(t, added, 3) {
-		assert.Equal(t, "first-note", added[0].Filename)
-		assert.Nil(t, added[0].ArticlePath)
-		require.NotNil(t, added[1].ArticlePath)
-		require.NotNil(t, added[2].ArticlePath)
-		assert.Equal(t, "docs/ghost.md", *added[1].ArticlePath)
-		assert.Equal(t, "reports/2026-02-03.md", *added[2].ArticlePath)
+		assert.Equal(t, "first-note", added[0]["filename"])
+		assert.Equal(t, "docs/first-note.md", added[0]["identity"])
+		assert.Equal(t, "docs", added[0]["article_dir"])
+		assert.Equal(t, "first note", added[0]["title"])
+		assert.NotContains(t, added[0], "article_path")
+		assert.Equal(t, "docs/ghost.md", added[1]["article_path"])
+		assert.Equal(t, "reports/2026-02-03.md", added[2]["article_path"])
 	}
 	raw, err := os.ReadFile(filepath.Join(root, "mind-index.yaml"))
 	require.NoError(t, err)
