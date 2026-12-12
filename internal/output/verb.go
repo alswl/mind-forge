@@ -151,8 +151,13 @@ func renderLint(result VerbResult, options DisplayOptions) string {
 			if !ok {
 				issue = map[string]any{}
 			}
-			path := RenderPathLink(textField(issue, "path", ""), options)
-			if line := countField(issue, "line"); line > 0 {
+			location := textField(issue, "path", "")
+			line := countField(issue, "line")
+			if line > 0 {
+				location = textField(issue, "origin", location)
+			}
+			path := RenderPathLink(location, options)
+			if line > 0 {
 				path += fmt.Sprintf(":%d", line)
 			}
 			fmt.Fprintf(&text, "[%s] %s: %s (%s)\n", textField(issue, "severity", "unknown"), textField(issue, "kind", "unknown"), textField(issue, "message", ""), path)

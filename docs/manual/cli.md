@@ -375,6 +375,7 @@ Lint a project
 
 ###### **Options:**
 
+* `--article-drift` — Check one project for article drift without writing (exit 1 on findings)
 * `--fix` — Auto-fix issues that have a fixer
 * `--rule <RULE>` — Restrict to a specific lint rule kind
 * `--severity <LEVEL>` — Only emit issues at or above this severity (error|warning|info)
@@ -391,6 +392,12 @@ Examples (use a disposable directory for setup):
   Command:
     mf project lint -p lab --root .
   Effect: Check project configuration and derived inventory.
+  Prerequisites:
+    mf init .
+    mf project new projects/lab --root .
+  Command:
+    mf project lint --article-drift --project lab --root . --json
+  Effect: Check article registrations, Prompt and Thinking bindings, and broken links to missing registered articles. Exit 0 when clean, 1 on drift, or 2 on a check failure.
 ```
 
 

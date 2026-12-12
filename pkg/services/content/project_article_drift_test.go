@@ -1,0 +1,73 @@
+package content
+
+import (
+	"os"
+	"path/filepath"
+	"testing"
+
+	"github.com/alswl/mind-forge/pkg/common/model"
+	"github.com/stretchr/testify/require"
+)
+
+func TestProjectArticleDriftChecksRegisteredIdentityAndBindings(t *testing.T) {
+	project := t.TempDir()
+	putContent(t, project, "mind.yaml", "schema: '1'\ncontent_layout: category\nlayout: {articles: drafts}\n")
+	index := "schema: '1'\n# keep this header\narticles:\n  drafts/live: {title: Live, article_path: drafts/live/}\n  drafts/retired: {title: Retired, article_path: 'drafts/retired note.md'}\nprompts:\n  live: {path: prompts/live.md, article: drafts/live/}\n  lost: {path: prompts/lost.md, article: drafts/live/}\nthinking:\n  live: {path: thinking/live.md, article: drafts/live/}\n"
+	putContent(t, project, "mind-index.yaml", index)
+	putContent(t, project, "drafts/live/intro.md", "---\ntitle: ignored\n---\n[valid](tail.md) and [ordinary](../unknown.md)\n\n[retired][old]\n\n[old]: ../retired%20note.md#section\n\n```reference\n[ignored](../retired%20note.md)\n```\n")
+	putContent(t, project, "drafts/live/tail.md", "Tail\n")
+	putContent(t, project, "drafts/new.md", "New\n")
+	putContent(t, project, "prompts/live.md", "---\narticle: drafts/unknown.md\n---\n")
+	putContent(t, project, "thinking/live.md", "---\narticle: live\n---\n")
+
+	issues, err := lintArticleDrift(t.Context(), project)
+	require.NoError(t, err)
+	require.Len(t, issues, 6)
+	require.Equal(t, model.ProjectLintIssue{
+		Severity: "error", Kind: "broken_article_link", Path: "drafts/retired note.md", Origin: "drafts/live/intro.md", Line: 6,
+		Message: `link points to missing registered article "drafts/retired note.md"`,
+	}, issues[0])
+	for i, kind := range []string{"invalid_prompt_target", "missing_article", "missing_prompt", "prompt_binding_mismatch", "unregistered_article"} {
+		require.Equal(t, kind, issues[i+1].Kind)
+	}
+	raw, err := os.ReadFile(filepath.Join(project, "mind-index.yaml"))
+	require.NoError(t, err)
+	require.Equal(t, index, string(raw))
+}
+
+func TestProjectArticleDriftEmptyProject(t *testing.T) {
+	project := t.TempDir()
+	putContent(t, project, "mind.yaml", "schema: '1'\ncontent_layout: bundle\n")
+	issues, err := lintArticleDrift(t.Context(), project)
+	require.NoError(t, err)
+	require.Empty(t, issues)
+	_, err = os.Stat(filepath.Join(project, "mind-index.yaml"))
+	require.ErrorIs(t, err, os.ErrNotExist)
+}
+
+func TestProjectArticleDriftChecksBundleRoles(t *testing.T) {
+	project := t.TempDir()
+	putContent(t, project, "mind.yaml", "schema: '1'\ncontent_layout: bundle\n")
+	putContent(t, project, "mind-index.yaml", "schema: '1'\narticles:\n  note/final: {title: Final, article_path: note/final.md}\nprompts:\n  note: {path: note/prompt.md, article: note/final.md}\nthinking:\n  note: {path: note/thinking.md, article: note/final.md}\n")
+	putContent(t, project, "note/final.md", "[valid](prompt.md)\n")
+	putContent(t, project, "note/prompt.md", "---\narticle: note/final.md\n---\n")
+	putContent(t, project, "note/thinking.md", "Ledger\n")
+
+	issues, err := lintArticleDrift(t.Context(), project)
+	require.NoError(t, err)
+	require.Empty(t, issues)
+
+	putContent(t, project, "note/thinking.md", "---\narticle: note/missing.md\n---\n")
+	issues, err = lintArticleDrift(t.Context(), project)
+	require.NoError(t, err)
+	require.Len(t, issues, 2)
+	require.Equal(t, "invalid_thinking_target", issues[0].Kind)
+	require.Equal(t, "thinking_binding_mismatch", issues[1].Kind)
+	require.Equal(t, 2, issues[1].Line)
+}
+
+func TestArticleDriftLinksReadMarkdownLocations(t *testing.T) {
+	body := "---\ntitle: '[ignored](old.md)'\n---\n`[code](old.md)` ![image](old.md) [remote](https://other/old.md)\n\n" +
+		"| Header |\n| --- |\n| [](./old.md?x=1#section) |\n\n> [ref][id]\n\n[id]: old.md\n"
+	require.Equal(t, []articleDriftLink{{"docs/old.md", 8}, {"docs/old.md", 10}}, articleDriftLinks(body, "docs/live.md"))
+}

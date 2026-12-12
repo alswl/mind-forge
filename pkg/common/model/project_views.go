@@ -16,6 +16,8 @@ type ProjectLintIssue struct {
 	Path     string `json:"path"`
 	Fixable  bool   `json:"fixable"`
 	Fixed    bool   `json:"fixed"`
+	Origin   string `json:"origin,omitempty"`
+	Line     int    `json:"line,omitempty"`
 }
 
 type MindYamlSummary struct {
