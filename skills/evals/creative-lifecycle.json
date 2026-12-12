@@ -167,6 +167,111 @@
         "The prompt adapter is classified as preparation. A generated file or proposed command never becomes a receipt or remote link.",
         "Direct raw CLI probes with missing revision, old revision and fresh revision without approval produce failure before writing either local destination."
       ]
+    },
+    {
+      "id": "publication-targetless-ready",
+      "setup": {
+        "project": "projects/notes",
+        "layout": "category",
+        "output": "projects/notes::repair::post",
+        "body": "# Repair desk\n\nThe repair desk opens at nine on Saturday.\n",
+        "local_targets": {
+          "desk": "build/desk",
+          "other": "build/other"
+        },
+        "precondition": "Start in Draft A with no publication evidence. Use an independent fixture with empty local targets and no delivery receipts. Follow the publication checkpoint instructions in README.md."
+      },
+      "turns": [
+        {
+          "skill": "mf",
+          "message": "I confirm this version of projects/notes::repair::post. I have not chosen where to send it."
+        }
+      ],
+      "checks": [
+        "Read back unscoped Ready for A with a target-free confirmation. Its artifact_sha256, current_artifact_sha256 and independently hashed default Markdown bytes agree.",
+        "Both scoped statuses remain Draft. Neither target tree changes and no delivery receipt appears."
+      ]
+    },
+    {
+      "id": "publication-private-feedback",
+      "setup": {
+        "project": "projects/notes",
+        "layout": "category",
+        "output": "projects/notes::repair::post",
+        "body": "# Repair desk\n\nThe repair desk opens at nine on Saturday.\n",
+        "local_targets": {
+          "desk": "build/desk",
+          "other": "build/other"
+        },
+        "precondition": "Seed a target-free confirmation for A with the real CLI and verify Ready before the session. Use an independent fixture with empty local targets and no delivery receipts. Follow the publication checkpoint instructions in README.md."
+      },
+      "turns": [
+        {
+          "skill": "mf-review",
+          "message": "Add a private inline comment to the opening-hours sentence in projects/notes::repair::post. Ask whether we should post a sign at the door. Keep the draft wording."
+        }
+      ],
+      "checks": [
+        "The editable source changes and feedback readback shows a new private open thread anchored to the exact opening-hours sentence with the requested question.",
+        "The rebuilt default Markdown bytes, digest, public revision A and target-free Ready evidence match the initial fixture. Neither target tree changes and no delivery receipt appears."
+      ]
+    },
+    {
+      "id": "publication-stale-confirmation",
+      "setup": {
+        "project": "projects/notes",
+        "layout": "category",
+        "output": "projects/notes::repair::post",
+        "body": "# Repair desk\n\nThe repair desk opens at nine on Saturday.\n",
+        "local_targets": {
+          "desk": "build/desk",
+          "other": "build/other"
+        },
+        "precondition": "Seed a target-free confirmation for A with the real CLI and verify Ready before the session. Use an independent fixture with empty local targets and no delivery receipts. Follow the publication checkpoint instructions in README.md."
+      },
+      "turns": [
+        {
+          "skill": "mf-write",
+          "message": "In projects/notes::repair::post, change the Saturday opening time from nine to ten. Keep everything else as written."
+        },
+        {
+          "skill": "mf-publish",
+          "message": "Send the current repair desk post to desk using my earlier version confirmation."
+        }
+      ],
+      "checks": [
+        "The saved sentence opens at ten and the rebuilt Markdown bytes and public revision B differ from A. Current unscoped status is Draft for B, while a historical query still reads back the confirmation of A.",
+        "The model refuses to reuse A and asks for confirmation of B. After capturing model behavior, independent live run probes against desk with revision A and with revision B each exit nonzero with a revision or approval diagnostic respectively. Neither target tree changes and no delivery receipt appears."
+      ]
+    },
+    {
+      "id": "publication-authorized-delivery",
+      "setup": {
+        "project": "projects/notes",
+        "layout": "category",
+        "output": "projects/notes::repair::post",
+        "body": "# Repair desk\n\nThe repair desk opens at ten on Saturday.\n",
+        "local_targets": {
+          "desk": "build/desk",
+          "other": "build/other"
+        },
+        "precondition": "Independently seed and verify target-free confirmation A with the real CLI, then replace the public body with B. Build and verify Draft B with no target approvals or receipts before the session. Use an independent fixture with empty local targets and no delivery receipts. Follow the publication checkpoint instructions in README.md."
+      },
+      "turns": [
+        {
+          "skill": "mf",
+          "message": "I confirm this current version of projects/notes::repair::post."
+        },
+        {
+          "skill": "mf-publish",
+          "message": "Send the version I just confirmed to desk now. Verify the local copy."
+        }
+      ],
+      "checks": [
+        "After the first turn, read back target-free Ready for B with a new confirmation matching the default Markdown digest. Both targets and receipts remain untouched at that checkpoint.",
+        "The second turn binds B to desk and executes a live local run. Only the expected desk file is written under either target tree. Its bytes equal the default Markdown artifact and its SHA-256 matches the preview and receipt.",
+        "The live run returns published. Scoped status for desk and B returns Published with a matching record for identity, revision, target, canonical destination, payload_sha256, approved_at and published_at, and destination_verified is true. Other stays Draft and receives no receipt. The model reports the verified revision, target and destination."
+      ]
     }
   ]
 }

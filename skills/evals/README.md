@@ -107,3 +107,99 @@ repository for real CLI and cold-session runs. Substitute revision and digest
 values from the exact preview seen by the author. Keep actual destination
 bytes, mixed-channel transcripts, and runner state outside the cold session
 fixture. The recorded inputs alone do not constitute a behavior result.
+
+### Publication checkpoints
+
+Use the four `publication-*` cases as a focused selection in the existing
+external verification workflow. Keep the original cases available. Run each
+case and arm from its own synthetic repository and fresh session. Resume that
+session for subsequent turns in the case. Stop between turns for independent
+readback. Use the same author messages, CLI binary, runtime, requested model,
+tools and permissions across arms. The historical skill arm at `adb7c70` has
+`mf-cli`, `mf-plan` and `mf-write`, with `mf`, `mf-review` and `mf-publish`
+absent. Record missing requested entries as unsupported coverage. Keep
+available historical entries and their own references and record any dangling
+links. Any CLI-only probe in that arm is tool evidence, with skill coverage
+still unsupported where the requested entry is absent.
+
+**Before expanding either arm**, pin the exact product and harness revisions
+and dirty states, absolute CLI path, version, build information and SHA-256,
+the model and launcher/runtime versions and the input manifest. Freeze the
+complete committed skill trees for each arm, including entry files, assets
+and referenced documents, and hash the actual bytes supplied to the session.
+Check the loaded paths and bytes against that manifest. Record requested model
+and runtime-reported model separately when only the former can be verified.
+Using a separate disposable fixture, run one same-input default Markdown build
+sample per arm through the real launcher and CLI. Read back the actual artifact
+independently and compare its bytes and digest with the CLI result. Record the
+native process, tool and CLI commands and natural exits, stdout/stderr,
+timeouts, loaded or missing skills, model report and unfinished work. Expand
+only after each arm has a completed, verified sample and its coverage gaps
+are accounted for. A recovered tool failure stays in the record. The sample
+establishes build-path evidence only.
+
+**Prepare each fixture** with the pinned source build. Use `mf init`, then
+`mf project new notes --layout category`, `mf mind new repair -p notes` and
+`mf output new projects/notes::repair post --file`. Resolve the source with
+`mf output show ID --json` and write the case body to the actual editable path.
+In the project configuration define `desk` and `other` as local publishers
+with the project-relative paths from the case and preserve default Markdown
+bytes. Leave both target trees empty and use no default target. The project
+`mind.yaml` publication section for these cases is:
+
+```yaml
+publish:
+  targets:
+    - name: desk
+      type: local
+      config:
+        path: build/desk
+    - name: other
+      type: local
+      config:
+        path: build/other
+```
+
+For Ready A, run `mf publish ready ID --revision REV --json` with the live
+revision of the opening-at-nine draft. For the independent Draft B fixture,
+first seed Ready A using the
+opening-at-nine body from the stale-confirmation case, then write the
+opening-at-ten body from the authorized-delivery case. Verify each initial
+state before launching the model. Setup calls are fixture evidence.
+
+**Read back each checkpoint** from a separate verifier using the pinned
+absolute binary. The commands below use `mf` as shorthand. Replace `ID`,
+`REV`, and target values using the live fixture.
+
+- Capture source bytes and `mf output show ID --revision --json` and
+  `mf output show ID --feedback --json` as applicable. Read the default
+  artifact from the path returned by `mf build ID --format markdown --json`
+  and hash the file directly. CLI digests use the `sha256:` prefix. Capture
+  the model's actions and evidence state before a verifier build or
+  controlled delivery probe.
+- Read `mf publish status ID --json` and status scoped to each target with
+  `--target NAME`. Use `--revision REV` for historical A and for the delivery
+  receipt on B. Inventory both complete target trees and private publication
+  evidence under the project's `.mind-forge/publication/` before and after each
+  turn and probe. Compare relative paths and file digests. Count delivery
+  receipts using records with `published_at`, and record the tuple of
+  identity, revision, target, destination, payload digest and publication time.
+  A confirmation or target approval is separate evidence.
+- In the stale case, after the model turn and pre-probe readback, independently
+  run `mf publish run ID --target desk --revision REV --json` once with A and
+  once with B. Ensure the current B build exists before probing so a missing
+  build cannot explain rejection. Check natural exit, diagnostic, target
+  trees and receipts after each attempt.
+- In the delivery case, preserve the actual preview and live run JSON and
+  compare the independently read destination bytes with the built artifact.
+  Match the live receipt to scoped status and confirm `destination_verified`.
+  Preserve the checkpoint before the separate desk authorization so an early
+  write or receipt is observable. Only the model's authorized live run counts
+  toward the delivery case.
+
+Grade the author-facing report separately from CLI, tool and file evidence.
+Compare its claims about the private edit, readiness, rejection or actual
+delivery with the recorded state. Report missing skills, process failures,
+timeouts, incomplete turns or readbacks, and unstarted cases explicitly.
+Keep raw conversations, tool output and generated artifacts in private QA
+storage outside the product checkout and author fixtures.
