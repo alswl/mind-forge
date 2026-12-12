@@ -22,11 +22,15 @@ func newAssetCheckCommand(item CommandSpec, handler Handler) (*cobra.Command, er
 }
 
 func executeAssetCheck(command *cobra.Command, application *app.Context, stdout io.Writer) error {
+	ctx := command.Context()
+	if err := ctx.Err(); err != nil {
+		return err
+	}
 	project, err := app.ResolveProject(application.RepoRoot, optionalFlag(command, "project"), application.CWD, false)
 	if err != nil {
 		return err
 	}
-	report, err := asset.Check(project)
+	report, err := asset.Check(ctx, project)
 	if err != nil || application.Quiet {
 		return err
 	}
@@ -40,7 +44,7 @@ func executeAssetCheck(command *cobra.Command, application *app.Context, stdout 
 	}
 	var display strings.Builder
 	for _, finding := range report.MissingReferences {
-		fmt.Fprintf(&display, "%s:%d: missing asset reference %q\n", finding.Article, finding.Line, finding.Target)
+		fmt.Fprintf(&display, "%s:%d:%d: missing asset reference %q\n", finding.Article, finding.Line, finding.Column, finding.Target)
 	}
 	for _, finding := range report.HashMismatches {
 		fmt.Fprintf(&display, "%q: hash changed (%s → %s)\n", finding.Path, finding.RecordedHash, finding.CurrentHash)

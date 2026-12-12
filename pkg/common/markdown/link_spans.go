@@ -1,6 +1,8 @@
 package markdown
 
 import (
+	"context"
+
 	"github.com/yuin/goldmark"
 	"github.com/yuin/goldmark/ast"
 	"github.com/yuin/goldmark/extension"
@@ -15,10 +17,18 @@ type LinkSpan struct {
 
 // LinkDestinations returns the Markdown body and source spans of parsed destinations.
 func LinkDestinations(source string, includeUnusedDefinitions bool) (string, map[int]LinkSpan) {
+	body, spans, _ := LinkDestinationsContext(context.Background(), source, includeUnusedDefinitions)
+	return body, spans
+}
+
+func LinkDestinationsContext(ctx context.Context, source string, includeUnusedDefinitions bool) (string, map[int]LinkSpan, error) {
+	if err := ctx.Err(); err != nil {
+		return "", nil, err
+	}
 	_, body, _, _ := InitialFrontMatter(source)
 	data := []byte(body)
-	context := parser.NewContext()
-	document := goldmark.New(goldmark.WithExtensions(extension.Table)).Parser().Parse(text.NewReader(data), parser.WithContext(context))
+	parseContext := parser.NewContext()
+	document := goldmark.New(goldmark.WithExtensions(extension.Table)).Parser().Parse(text.NewReader(data), parser.WithContext(parseContext))
 	ranges := map[int]LinkSpan{}
 	collect := func(destination []byte, image bool) {
 		if len(destination) == 0 {
@@ -32,11 +42,14 @@ func LinkDestinations(source string, includeUnusedDefinitions bool) (string, map
 		}
 	}
 	if includeUnusedDefinitions {
-		for _, reference := range context.References() {
+		for _, reference := range parseContext.References() {
 			collect(reference.Destination(), false)
 		}
 	}
-	_ = ast.Walk(document, func(node ast.Node, entering bool) (ast.WalkStatus, error) {
+	err := ast.Walk(document, func(node ast.Node, entering bool) (ast.WalkStatus, error) {
+		if err := ctx.Err(); err != nil {
+			return ast.WalkStop, err
+		}
 		if entering {
 			switch link := node.(type) {
 			case *ast.Link:
@@ -47,5 +60,5 @@ func LinkDestinations(source string, includeUnusedDefinitions bool) (string, map
 		}
 		return ast.WalkContinue, nil
 	})
-	return body, ranges
+	return body, ranges, err
 }

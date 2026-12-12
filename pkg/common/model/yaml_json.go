@@ -308,7 +308,16 @@ func flattenYAML(value any, extra YAMLFields) (*yaml.Node, error) {
 // metadata edit, so modifying an alias never changes its original anchor.
 func CloneYAMLValue(node *yaml.Node) (*yaml.Node, error) { return expandedYAML(node) }
 
+// CloneAuthoredYAML expands aliases while retaining YAML-specific tags.
+func CloneAuthoredYAML(node *yaml.Node) (*yaml.Node, error) {
+	return cloneExpandedYAML(node, true)
+}
+
 func expandedYAML(node *yaml.Node) (*yaml.Node, error) {
+	return cloneExpandedYAML(node, false)
+}
+
+func cloneExpandedYAML(node *yaml.Node, retainTags bool) (*yaml.Node, error) {
 	if err := validateNodeGraph(node); err != nil {
 		return nil, err
 	}
@@ -325,7 +334,7 @@ func expandedYAML(node *yaml.Node) (*yaml.Node, error) {
 		copy.Anchor = ""
 		copy.Alias = nil
 		copies[node] = &copy
-		if copy.Tag == "!!merge" || copy.Tag == "!!binary" {
+		if !retainTags && (copy.Tag == "!!merge" || copy.Tag == "!!binary") {
 			copy.Tag = "!!str"
 		}
 		copy.Content = make([]*yaml.Node, len(node.Content))

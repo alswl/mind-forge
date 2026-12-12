@@ -2,11 +2,13 @@ package main
 
 import (
 	"bytes"
+	"context"
 	"encoding/json"
 	"os"
 	"path/filepath"
 	"testing"
 
+	app "github.com/alswl/mind-forge/pkg/config"
 	"github.com/stretchr/testify/require"
 )
 
@@ -33,7 +35,7 @@ func TestAssetIntegrityCommandDispatch(t *testing.T) {
 	}
 	report := run("check", "--json")
 	require.Contains(t, report, "assets/missing.png")
-	require.Contains(t, run("check"), "docs/article.md:5: missing asset reference")
+	require.Contains(t, run("check"), "docs/article.md:5:12: missing asset reference")
 	preview := run("rename", "logo", "assets/renamed.png", "--dry-run", "--json")
 	require.NotContains(t, preview, "synthetic private prose")
 	require.NoDirExists(t, filepath.Join(root, ".mind-forge"))
@@ -57,4 +59,16 @@ func TestAssetIntegrityCommandDispatch(t *testing.T) {
 	require.NoError(t, err)
 	require.Contains(t, string(raw), "![Public](../assets/renamed.png)")
 	require.Contains(t, string(raw), "![Private](../assets/renamed.png)")
+}
+
+func TestAssetCommandsHonorCanceledContext(t *testing.T) {
+	ctx, cancel := context.WithCancel(t.Context())
+	cancel()
+	command := parserCommand(t, []string{"asset", "check"})
+	command.SetContext(ctx)
+	var stdout bytes.Buffer
+	root := t.TempDir()
+	application := &app.Context{RepoRoot: root, CWD: root, Format: "json"}
+	require.ErrorIs(t, executeAssetCheck(command, application, &stdout), context.Canceled)
+	require.Empty(t, stdout.String())
 }

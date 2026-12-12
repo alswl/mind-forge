@@ -10,7 +10,10 @@ import (
 	"path"
 	"path/filepath"
 	"slices"
+	"strconv"
 	"strings"
+	"unicode"
+	"unicode/utf8"
 
 	"github.com/alswl/mind-forge/pkg/common/markdown"
 	"github.com/alswl/mind-forge/pkg/common/model"
@@ -43,7 +46,7 @@ type RenamePlan struct {
 }
 
 func (service Service) Rename(project, oldPath, newPath string, force bool) error {
-	plan, err := PlanRename(project, project, oldPath, newPath, force)
+	plan, err := PlanRename(context.Background(), project, project, oldPath, newPath, force)
 	if err != nil {
 		return err
 	}
@@ -71,8 +74,11 @@ func renameSelection(items []model.Asset, selector string) (int, error) {
 	return -1, notFound(selector)
 }
 
-func PlanRename(root, project, selector, target string, force bool) (RenamePlan, error) {
+func PlanRename(ctx context.Context, root, project, selector, target string, force bool) (RenamePlan, error) {
 	result := RenamePlan{Replacements: []replacement{}, ManualReview: []manualReview{}}
+	if err := ctx.Err(); err != nil {
+		return result, err
+	}
 	if selector == "" || target == "" {
 		return result, output.Usage("asset paths must not be empty", "")
 	}
@@ -102,7 +108,7 @@ func PlanRename(root, project, selector, target string, force bool) (RenamePlan,
 	if err := CheckRenameRecovery(root); err != nil {
 		return result, err
 	}
-	index, err := lifecycle.SnapshotFiles(project, []string{indexName})
+	index, err := lifecycle.SnapshotFilesContext(ctx, project, []string{indexName})
 	if err != nil {
 		return result, err
 	}
@@ -125,7 +131,7 @@ func PlanRename(root, project, selector, target string, force bool) (RenamePlan,
 	}
 	result.OldPath, result.NewPath = old, newPath
 	result.index = document.Value
-	articles, err := articleFiles(project, document.Value)
+	articles, err := articleFiles(ctx, project, document.Value)
 	if err != nil {
 		return result, err
 	}
@@ -154,44 +160,45 @@ func PlanRename(root, project, selector, target string, force bool) (RenamePlan,
 	}
 	slices.Sort(watches)
 	watches = slices.Compact(watches)
-	before, err := lifecycle.SnapshotFiles(project, watches)
+	before, err := lifecycle.SnapshotFilesContext(ctx, project, watches)
 	if err != nil {
 		return result, err
 	}
 	if !slices.Equal(index[indexName].Bytes, before[indexName].Bytes) {
 		return result, &output.Error{Kind: "stale_plan", Message: "asset index changed during rename planning", Lifecycle: true}
 	}
+	source, exists := before[old]
+	if !exists {
+		hint := "restore the registered file or reconcile with mf asset index"
+		return result, &output.Error{Kind: "not_found", Message: "registered asset file missing: " + old, Hint: &hint}
+	}
+	if source.Kind != "file" {
+		return result, output.Usage("asset source is not a regular file: "+old, "")
+	}
 	after := make(lifecycle.Snapshot, len(before)+len(parents)+1)
 	for name, entry := range before {
 		after[name] = entry
 	}
 	if old != newPath {
-		if err := result.relocate(before, after, parents, force); err != nil {
+		if err := result.relocate(ctx, before, after, parents, force); err != nil {
 			return result, err
 		}
-		selected := items[position]
-		selected.Name, selected.Path = RenameName(newPath), newPath
-		updatedItems := make([]model.Asset, 0, len(items))
+		name := RenameName(newPath)
+		var replaced []int
 		for i, item := range items {
-			switch {
-			case i == position:
-				updatedItems = append(updatedItems, selected)
-			case path.Clean(item.Path) != newPath:
-				updatedItems = append(updatedItems, item)
-			case !force:
-				return result, output.Usage("an asset at '"+newPath+"' already exists", "use --force to overwrite")
+			if i == position {
+				continue
+			}
+			if path.Clean(item.Path) == newPath {
+				if !force {
+					return result, output.Usage("an asset at '"+newPath+"' already exists", "use --force to overwrite")
+				}
+				replaced = append(replaced, i)
+			} else if item.Name == name {
+				return result, output.Usage("duplicate asset name: "+name, "choose a unique destination name")
 			}
 		}
-		names := make(map[string]bool, len(updatedItems))
-		for _, item := range updatedItems {
-			if names[item.Name] {
-				return result, output.Usage("duplicate asset name: "+item.Name, "choose a unique destination name or resolve duplicate registrations")
-			}
-			names[item.Name] = true
-		}
-		updated := document.Value
-		updated.Assets = &updatedItems
-		raw, err := document.Render(updated)
+		raw, err := document.RenameAsset(position, name, newPath, replaced)
 		if err != nil {
 			return result, err
 		}
@@ -207,8 +214,11 @@ func PlanRename(root, project, selector, target string, force bool) (RenamePlan,
 	for i, watch := range watches {
 		watches[i] = path.Join(prefix, watch)
 	}
+	if err := ctx.Err(); err != nil {
+		return result, err
+	}
 	result.transaction, err = lifecycle.NewPlan(root, "asset rename", watches, prefixSnapshot(prefix, before), prefixSnapshot(prefix, after))
-	return result, err
+	return result, errors.Join(err, ctx.Err())
 }
 
 func prefixSnapshot(prefix string, input lifecycle.Snapshot) lifecycle.Snapshot {
@@ -231,31 +241,23 @@ func projectRelative(project, input string) (string, error) {
 	return filepath.ToSlash(relative), err
 }
 
-func (plan *RenamePlan) relocate(before, after lifecycle.Snapshot, parents []string, force bool) error {
+func (plan *RenamePlan) relocate(ctx context.Context, before, after lifecycle.Snapshot, parents []string, force bool) error {
 	old, newPath := plan.OldPath, plan.NewPath
-	entry, exists := before[old]
-	if exists && entry.Kind != "file" {
-		return output.Usage("asset source is not a regular file: "+old, "")
+	if target, occupied := before[newPath]; occupied && (target.Kind != "file" || !force) {
+		return fileExists(newPath)
 	}
-	if target, occupied := before[newPath]; occupied {
-		if target.Kind != "file" || !force || !exists {
-			return fileExists(newPath)
-		}
+	for _, parent := range parents {
+		after[parent] = lifecycle.Entry{Kind: "directory", Mode: 0755}
 	}
-	if exists {
-		for _, parent := range parents {
-			after[parent] = lifecycle.Entry{Kind: "directory", Mode: 0755}
-		}
-		delete(after, old)
-		after[newPath] = entry
-	}
+	delete(after, old)
+	after[newPath] = before[old]
 	for _, article := range plan.articles {
 		document, exists := before[article]
 		if !exists || document.Kind != "file" {
 			return &output.Error{Kind: "stale_plan", Message: "article changed during rename planning: " + article, Lifecycle: true}
 		}
 		source := string(document.Bytes)
-		rewritten, err := plan.rewrite(source, article)
+		rewritten, err := plan.rewrite(ctx, source, article)
 		if err != nil {
 			return err
 		}
@@ -267,11 +269,17 @@ func (plan *RenamePlan) relocate(before, after lifecycle.Snapshot, parents []str
 	return nil
 }
 
-func (plan *RenamePlan) rewrite(source, article string) (string, error) {
+func (plan *RenamePlan) rewrite(ctx context.Context, source, article string) (string, error) {
 	var updated strings.Builder
 	cursor, scanned := 0, 0
-	for _, link := range articleDestinations(source, article) {
-		plan.manualMentions(source, article, scanned, link.start)
+	destinations, err := articleDestinations(ctx, source, article)
+	if err != nil {
+		return "", err
+	}
+	for _, link := range destinations {
+		if err := plan.manualMentions(ctx, source, article, scanned, link.start); err != nil {
+			return "", err
+		}
 		scanned = link.end
 		if link.target != plan.OldPath {
 			continue
@@ -288,7 +296,9 @@ func (plan *RenamePlan) rewrite(source, article string) (string, error) {
 		cursor = link.end
 		plan.Replacements = append(plan.Replacements, replacement{locationAt(source, article, link.start), old, newDestination})
 	}
-	plan.manualMentions(source, article, scanned, len(source))
+	if err := plan.manualMentions(ctx, source, article, scanned, len(source)); err != nil {
+		return "", err
+	}
 	if cursor == 0 {
 		return source, nil
 	}
@@ -324,27 +334,56 @@ func encodeDestination(original, relative string) string {
 	return strings.Join(parts, "/")
 }
 
-func (plan *RenamePlan) manualMentions(source, article string, start, end int) {
+func (plan *RenamePlan) manualMentions(ctx context.Context, source, article string, start, end int) error {
 	name := path.Base(plan.OldPath)
-	for start < end {
-		offset := strings.Index(source[start:end], name)
-		if offset < 0 {
+	chunk := source[start:end]
+	var offsets []int
+	if strings.Contains(chunk, "%") {
+		var decoded strings.Builder
+		for i := 0; i < len(chunk); i++ {
+			if i%4096 == 0 {
+				if err := ctx.Err(); err != nil {
+					return err
+				}
+			}
+			offsets = append(offsets, i)
+			if chunk[i] == '%' && i+2 < len(chunk) {
+				if b, err := strconv.ParseUint(chunk[i+1:i+3], 16, 8); err == nil {
+					decoded.WriteByte(byte(b))
+					i += 2
+					continue
+				}
+			}
+			decoded.WriteByte(chunk[i])
+		}
+		chunk = decoded.String()
+	}
+	for cursor := 0; cursor < len(chunk); {
+		if err := ctx.Err(); err != nil {
+			return err
+		}
+		match := strings.Index(chunk[cursor:], name)
+		if match < 0 {
 			break
 		}
-		offset += start
-		start = offset + len(name)
-		if offset > 0 && filenameByte(source[offset-1]) || start < len(source) && filenameByte(source[start]) {
+		match += cursor
+		cursor = match + len(name)
+		before, _ := utf8.DecodeLastRuneInString(chunk[:match])
+		after, _ := utf8.DecodeRuneInString(chunk[cursor:])
+		if filenameRune(before) || filenameRune(after) {
 			continue
 		}
-		location := locationAt(source, article, offset)
-		if n := len(plan.ManualReview); n == 0 || plan.ManualReview[n-1].Location != location {
-			plan.ManualReview = append(plan.ManualReview, manualReview{location, "possible asset mention outside a supported link destination"})
+		if offsets != nil {
+			match = offsets[match]
 		}
+		location := locationAt(source, article, start+match)
+		plan.ManualReview = append(plan.ManualReview, manualReview{location, "possible asset mention outside a supported link destination"})
 	}
+	return ctx.Err()
 }
 
-func filenameByte(b byte) bool {
-	return b >= 128 || b >= 'a' && b <= 'z' || b >= 'A' && b <= 'Z' || b >= '0' && b <= '9' || b == '_' || b == '-'
+func filenameRune(r rune) bool {
+	return unicode.IsLetter(r) || unicode.IsDigit(r) || unicode.IsMark(r) || r == '_' || r == '-'
 }
 
 func (service Service) ApplyRename(ctx context.Context, plan RenamePlan) error {
@@ -363,7 +402,7 @@ func (service Service) ApplyRenameWithHeldLock(ctx context.Context, plan RenameP
 
 func (service Service) applyRename(ctx context.Context, plan RenamePlan, engine lifecycle.Engine) error {
 	root := plan.transaction.Root
-	articles, err := articleFiles(plan.project, plan.index)
+	articles, err := articleFiles(ctx, plan.project, plan.index)
 	if err != nil {
 		return err
 	}
@@ -384,25 +423,10 @@ func (service Service) applyRename(ctx context.Context, plan RenamePlan, engine 
 	if service.WriteIndex != nil {
 		engine.Filesystem = renameIndexWriter{Filesystem: lifecycle.OSFilesystem{}, project: plan.project, write: service.WriteIndex}
 	}
-	if _, err := engine.Apply(root, plan.transaction); err != nil {
-		var recovery lifecycle.Engine
-		recovery.AcquireLock = engine.AcquireLock
-		journal, readErr := recovery.ReadJournal(root)
-		if readErr != nil {
-			recovered, rollbackErr := recovery.RecoverUnpublished(root, true)
-			if recovered && rollbackErr == nil {
-				return err
-			}
-			return renameRecoveryError(root, errors.Join(err, readErr, rollbackErr))
-		}
-		if journal != nil && journal.Plan.Digest == plan.transaction.Digest && journal.Phase == "prepared" {
-			if _, rollbackErr := recovery.Recover(root, true); rollbackErr != nil {
-				return renameRecoveryError(root, errors.Join(err, rollbackErr))
-			}
-		} else if journal == nil || journal.Phase != "complete" || journal.Plan.Digest != plan.transaction.Digest {
-			if _, rollbackErr := recovery.RecoverUnpublished(root, true); rollbackErr != nil {
-				return renameRecoveryError(root, errors.Join(err, rollbackErr))
-			}
+	if err := engine.ApplyWithRollback(root, plan.transaction); err != nil {
+		var failure *output.Error
+		if errors.As(err, &failure) && failure.Kind == "recovery_required" {
+			return renameRecoveryError(root, err)
 		}
 		return err
 	}

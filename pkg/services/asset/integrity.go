@@ -1,6 +1,7 @@
 package asset
 
 import (
+	"context"
 	"errors"
 	"fmt"
 	"os"
@@ -8,6 +9,7 @@ import (
 	"path/filepath"
 	"slices"
 	"strings"
+	"unicode/utf8"
 
 	"github.com/alswl/mind-forge/pkg/common/markdown"
 	"github.com/alswl/mind-forge/pkg/common/model"
@@ -19,6 +21,7 @@ import (
 type Location struct {
 	Article string `json:"article"`
 	Line    int    `json:"line"`
+	Column  int    `json:"column"`
 }
 
 type missingReference struct {
@@ -40,7 +43,10 @@ type IntegrityReport struct {
 	UnregisteredFiles []string           `json:"unregistered_files"`
 }
 
-func articleFiles(project string, index model.Index) ([]string, error) {
+func articleFiles(ctx context.Context, project string, index model.Index) ([]string, error) {
+	if err := ctx.Err(); err != nil {
+		return nil, err
+	}
 	config, err := app.LoadProjectConfig(project, project)
 	if err != nil {
 		return nil, err
@@ -49,7 +55,7 @@ func articleFiles(project string, index model.Index) ([]string, error) {
 		defaults := model.DefaultMindConfig()
 		config = &defaults
 	}
-	scanned, err := content.ScanArticleDocsStrict(project, config)
+	scanned, err := content.ScanArticleDocsStrict(ctx, project, config)
 	if err != nil {
 		return nil, err
 	}
@@ -70,6 +76,9 @@ func articleFiles(project string, index model.Index) ([]string, error) {
 	}
 	files := map[string]bool{}
 	for name := range candidates {
+		if err := ctx.Err(); err != nil {
+			return nil, err
+		}
 		name, err := projectRelative(project, name)
 		if err != nil {
 			return nil, err
@@ -93,6 +102,9 @@ func articleFiles(project string, index model.Index) ([]string, error) {
 			return nil, err
 		}
 		for _, entry := range entries {
+			if err := ctx.Err(); err != nil {
+				return nil, err
+			}
 			if entry.Type().IsRegular() && filepath.Ext(entry.Name()) == ".md" {
 				files[path.Join(name, entry.Name())] = true
 			}
@@ -112,23 +124,31 @@ type destination struct {
 	image      bool
 }
 
-func articleDestinations(source, article string) []destination {
-	body, spans := markdown.LinkDestinations(source, false)
+func articleDestinations(ctx context.Context, source, article string) ([]destination, error) {
+	body, spans, err := markdown.LinkDestinationsContext(ctx, source, false)
+	if err != nil {
+		return nil, err
+	}
 	prefix := len(source) - len(body)
 	result := make([]destination, 0, len(spans))
 	for start, span := range spans {
 		result = append(result, destination{prefix + start, prefix + start + len(span.Raw), markdown.RelativeLinkTarget(span.Raw, article), span.Image})
 	}
 	slices.SortFunc(result, func(a, b destination) int { return a.start - b.start })
-	return result
+	return result, ctx.Err()
 }
 
 func locationAt(source, article string, offset int) Location {
-	return Location{Article: article, Line: 1 + strings.Count(source[:offset], "\n")}
+	prefix := source[:offset]
+	start := strings.LastIndexByte(prefix, '\n') + 1
+	return Location{Article: article, Line: 1 + strings.Count(prefix, "\n"), Column: 1 + utf8.RuneCountInString(prefix[start:])}
 }
 
-func Check(project string) (IntegrityReport, error) {
+func Check(ctx context.Context, project string) (IntegrityReport, error) {
 	report := IntegrityReport{[]missingReference{}, []string{}, []hashMismatch{}, []string{}, []string{}}
+	if err := ctx.Err(); err != nil {
+		return report, err
+	}
 	canonical, err := filepath.EvalSymlinks(project)
 	if err != nil {
 		return report, err
@@ -141,7 +161,7 @@ func Check(project string) (IntegrityReport, error) {
 	if err != nil {
 		return report, err
 	}
-	document, err := readIndex(project)
+	document, err := store.ReadIndexContext(ctx, joinPath(project, indexName), false)
 	if err != nil {
 		return report, err
 	}
@@ -151,18 +171,25 @@ func Check(project string) (IntegrityReport, error) {
 	for _, item := range items {
 		indexed[path.Clean(item.Path)] = true
 	}
-	articles, err := articleFiles(project, document.Value)
+	articles, err := articleFiles(ctx, project, document.Value)
 	if err != nil {
 		return report, err
 	}
 	referenced := map[string]bool{}
 	for _, article := range articles {
-		raw, err := os.ReadFile(joinPath(project, article))
+		raw, err := store.ReadFileContext(ctx, joinPath(project, article))
 		if err != nil {
 			return report, err
 		}
 		source := string(raw)
-		for _, link := range articleDestinations(source, article) {
+		destinations, err := articleDestinations(ctx, source, article)
+		if err != nil {
+			return report, err
+		}
+		for _, link := range destinations {
+			if err := ctx.Err(); err != nil {
+				return report, err
+			}
 			target := link.target
 			if target == "" || target == ".." || strings.HasPrefix(target, "../") || (!link.image && !indexed[target] && !strings.HasPrefix(target, path.Clean(layout.Assets)+"/")) {
 				continue
@@ -182,6 +209,9 @@ func Check(project string) (IntegrityReport, error) {
 		}
 	}
 	for _, item := range items {
+		if err := ctx.Err(); err != nil {
+			return report, err
+		}
 		name := path.Clean(item.Path)
 		full := joinPath(project, name)
 		if _, err := store.CanonicalWithin(project, full); err != nil {
@@ -202,7 +232,7 @@ func Check(project string) (IntegrityReport, error) {
 			report.UnusedAssets = append(report.UnusedAssets, name)
 		}
 		if item.Hash != "" {
-			_, hash, err := Metadata(full)
+			hash, err := store.FileSHA256(ctx, full)
 			if err != nil {
 				return report, err
 			}
@@ -211,7 +241,7 @@ func Check(project string) (IntegrityReport, error) {
 			}
 		}
 	}
-	files, err := scan(project, joinPath(project, layout.Assets), true)
+	files, err := scan(ctx, project, joinPath(project, layout.Assets), true)
 	if err != nil {
 		return report, err
 	}
@@ -220,5 +250,5 @@ func Check(project string) (IntegrityReport, error) {
 			report.UnregisteredFiles = append(report.UnregisteredFiles, name)
 		}
 	}
-	return report, nil
+	return report, ctx.Err()
 }

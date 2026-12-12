@@ -81,8 +81,8 @@ func ScanArticleDocs(project string, config *model.MindConfig) ([]model.ScannedA
 }
 
 // ScanArticleDocsStrict reports discovery errors that would make a read-only audit incomplete.
-func ScanArticleDocsStrict(project string, config *model.MindConfig) ([]model.ScannedArticle, error) {
-	return discoverArticleDocs(context.Background(), project, config, true)
+func ScanArticleDocsStrict(ctx context.Context, project string, config *model.MindConfig) ([]model.ScannedArticle, error) {
+	return discoverArticleDocs(ctx, project, config, true)
 }
 
 func scanArticleDocs(ctx context.Context, project string, config *model.MindConfig) ([]model.ScannedArticle, error) {
@@ -90,6 +90,9 @@ func scanArticleDocs(ctx context.Context, project string, config *model.MindConf
 }
 
 func discoverArticleDocs(ctx context.Context, project string, config *model.MindConfig, strict bool) ([]model.ScannedArticle, error) {
+	if err := ctx.Err(); err != nil {
+		return nil, err
+	}
 	layout, err := app.ResolveAndValidateLayout(project, config)
 	if err != nil {
 		return nil, err
@@ -123,6 +126,9 @@ func discoverArticleDocs(ctx context.Context, project string, config *model.Mind
 					continue
 				}
 				for _, child := range children {
+					if err := ctx.Err(); err != nil {
+						return nil, err
+					}
 					if child.Type().IsRegular() && filepath.Ext(child.Name()) == ".md" {
 						dir := layout.Articles + "/" + name
 						scanned = append(scanned, model.ScannedArticle{Title: strings.ReplaceAll(name, "-", " "), Filename: name, ArticleDir: &dir, ArticlePath: &dir})

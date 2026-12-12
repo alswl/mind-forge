@@ -23,6 +23,10 @@ func newAssetRenameCommand(item CommandSpec, handler Handler) (*cobra.Command, e
 }
 
 func executeAssetRename(command *cobra.Command, application *app.Context, args []string, stdout, stderr io.Writer) error {
+	ctx := command.Context()
+	if err := ctx.Err(); err != nil {
+		return err
+	}
 	project, err := app.ResolveProject(application.RepoRoot, optionalFlag(command, "project"), application.CWD, false)
 	if err != nil {
 		return err
@@ -30,7 +34,7 @@ func executeAssetRename(command *cobra.Command, application *app.Context, args [
 	view := *application
 	view.RepoRoot = project
 	dryRun := boolFlag(command, "dry-run")
-	plan, err := asset.PlanRename(application.RepoRoot, project, args[0], args[1], boolFlag(command, "force"))
+	plan, err := asset.PlanRename(ctx, application.RepoRoot, project, args[0], args[1], boolFlag(command, "force"))
 	if err != nil {
 		return err
 	}
@@ -39,7 +43,7 @@ func executeAssetRename(command *cobra.Command, application *app.Context, args [
 		Details: map[string]any{"replacements": plan.Replacements, "manual_review": plan.ManualReview},
 	}
 	if !dryRun {
-		if err := (asset.Service{}).ApplyRenameWithHeldLock(command.Context(), plan); err != nil {
+		if err := (asset.Service{}).ApplyRenameWithHeldLock(ctx, plan); err != nil {
 			return err
 		}
 		result.Path = &plan.NewPath
@@ -49,10 +53,10 @@ func executeAssetRename(command *cobra.Command, application *app.Context, args [
 	}
 	var display strings.Builder
 	for _, edit := range plan.Replacements {
-		fmt.Fprintf(&display, "%s:%d: %q → %q\n", edit.Article, edit.Line, edit.Old, edit.New)
+		fmt.Fprintf(&display, "%s:%d:%d: %q → %q\n", edit.Article, edit.Line, edit.Column, edit.Old, edit.New)
 	}
 	for _, finding := range plan.ManualReview {
-		fmt.Fprintf(&display, "%s:%d: manual review: %s\n", finding.Article, finding.Line, finding.Reason)
+		fmt.Fprintf(&display, "%s:%d:%d: manual review: %s\n", finding.Article, finding.Line, finding.Column, finding.Reason)
 	}
 	if display.Len() == 0 {
 		return nil

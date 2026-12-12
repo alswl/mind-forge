@@ -243,9 +243,6 @@ func (engine Engine) Apply(root string, plan Plan) (Journal, error) {
 		return Journal{}, err
 	}
 	if previous != nil {
-		if previous.Plan.Digest == plan.Digest && previous.Phase == "complete" {
-			return *previous, nil
-		}
 		if previous.Phase == "prepared" {
 			return Journal{}, rejected("recovery_required", previous.Plan.Digest)
 		}
@@ -253,6 +250,13 @@ func (engine Engine) Apply(root string, plan Plan) (Journal, error) {
 	current, err := engine.Inventory(root, plan.Watches)
 	if err != nil {
 		return Journal{}, err
+	}
+	if previous != nil && previous.Plan.Digest == plan.Digest && previous.Phase == "complete" {
+		if (Plan{Before: plan.After}).VerifyBefore(current) == nil {
+			return *previous, nil
+		}
+		// A caller may have restored the entire original inventory. Continue
+		// through normal stale-plan validation before publishing again.
 	}
 	if err := plan.VerifyBefore(current); err != nil {
 		return Journal{}, err

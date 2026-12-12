@@ -5454,7 +5454,7 @@
             "mf project new projects/lab --root ."
           ],
           "command": "mf asset check -p lab --root .",
-          "effect": "Report missing references, unused registrations and file differences without writing."
+          "effect": "Report missing references as article:line:column and list unused registrations and file differences without writing."
         }
       ]
     },
@@ -5696,7 +5696,7 @@
             "mf asset new ./diagram.svg --name diagram -p lab --root ."
           ],
           "command": "mf asset rename diagram renamed -p lab --dry-run --root .",
-          "effect": "Preview link replacements and manual review locations without writing."
+          "effect": "Preview link replacements and manual review locations as article:line:column without writing."
         }
       ]
     },

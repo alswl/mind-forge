@@ -2461,7 +2461,7 @@ Examples (use a disposable directory for setup):
     mf project new projects/lab --root .
   Command:
     mf asset check -p lab --root .
-  Effect: Report missing references, unused registrations and file differences without writing.
+  Effect: Report missing references as article:line:column and list unused registrations and file differences without writing.
 ```
 
 
@@ -2568,7 +2568,7 @@ Examples (use a disposable directory for setup):
     mf asset new ./diagram.svg --name diagram -p lab --root .
   Command:
     mf asset rename diagram renamed -p lab --dry-run --root .
-  Effect: Preview link replacements and manual review locations without writing.
+  Effect: Preview link replacements and manual review locations as article:line:column without writing.
 ```
 
 
