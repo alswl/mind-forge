@@ -59,12 +59,26 @@ func articleBindings(index model.Index) (map[string]*ArticlePromptView, map[stri
 	thinking := map[string]*ArticleThinkingView{}
 	if index.Thinking != nil {
 		for _, item := range *index.Thinking {
-			base := filepath.Base(item.Path)
-			key := strings.TrimSuffix(base, filepath.Ext(base))
+			key := "article:" + model.NormalizeArticlePath(item.Article)
+			if item.Article == "" {
+				key = "stem:" + legacyThinkingStem(item.Path)
+			}
 			thinking[key] = &ArticleThinkingView{Path: item.Path, UpdatedAt: item.UpdatedAt}
 		}
 	}
 	return prompts, thinking
+}
+
+func legacyThinkingStem(path string) string {
+	base := filepath.Base(path)
+	return strings.TrimSuffix(base, filepath.Ext(base))
+}
+
+func articleThinkingView(thinking map[string]*ArticleThinkingView, articlePath string) *ArticleThinkingView {
+	if view := thinking["article:"+model.NormalizeArticlePath(articlePath)]; view != nil {
+		return view
+	}
+	return thinking["stem:"+legacyThinkingStem(ArticleOutputStem(articlePath))]
 }
 
 func EffectiveArticleDir(config *model.MindConfig, article model.Article) string {
@@ -197,7 +211,7 @@ func listArticleItems(project string, status *string) ([]ArticleListItem, []stri
 			}
 		}
 		mtime := ArticleFileMtime(project, article.Path)
-		prompt, thought := prompts[article.Path], thinking[ArticleOutputStem(article.Path)]
+		prompt, thought := prompts[article.Path], articleThinkingView(thinking, article.Path)
 		data["article_dir"], data["id"] = EffectiveArticleDir(config, article), strings.TrimRight(strings.TrimSuffix(article.Path, ".md"), "/")
 		data["origin"], data["article_present"], data["content_kind"] = origin, ArticleContentKind(project, article.Path) != "missing", ArticleContentKind(project, article.Path)
 		identity := articleViewIdentity(project, article.Path, paths)
@@ -234,17 +248,8 @@ func ShowArticle(project, selector string) (ArticleListItem, []string, error) {
 		}
 		return ArticleListItem{}, warnings, err
 	}
-	prompts, _ := articleBindings(document.Value)
-	var thought *ArticleThinkingView
-	if document.Value.Thinking != nil {
-		for _, item := range *document.Value.Thinking {
-			base := filepath.Base(item.Path)
-			if strings.TrimSuffix(base, filepath.Ext(base)) == ArticleOutputStem(selected.article.Path) {
-				thought = &ArticleThinkingView{Path: item.Path, UpdatedAt: item.UpdatedAt}
-				break
-			}
-		}
-	}
+	prompts, thinking := articleBindings(document.Value)
+	thought := articleThinkingView(thinking, selected.article.Path)
 	path := selected.article.Path
 	identity := articleViewIdentity(project, path, articleViewPaths(*discovered.Articles))
 	return ArticleListItem{Article: selected.article, Identity: identity, Prompt: prompts[path], Thinking: thought, Project: project}, warnings, nil

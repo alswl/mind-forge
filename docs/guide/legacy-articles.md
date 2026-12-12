@@ -47,12 +47,33 @@ must re-emit a flow-style mapping or expand an alias that depends on an
 updated section, `rewritten_sections` also lists the affected keys. Prompt
 and Thinking projections can be rewritten as their Markdown changes.
 
-In apply JSON, both `identity` and `path` for an added article contain its
-registered project-relative path, for example `docs/first-note.md`. Preview
-keeps the existing scan-entry shape and includes `article_path` for additions
-found only through declarations or generated templates. Its `kept_count`
-counts retained registrations, while apply counts the resulting registry.
-`scanned_count` counts distinct paths found by the article scanner in either mode.
+In both preview and apply JSON, an added article includes `identity` and `path`
+with its registered project-relative path, for example `docs/first-note.md`.
+Preview also keeps its existing `title`, `filename`, `article_dir` and optional
+`article_path` fields. Its `kept_count` counts retained registrations, while
+apply counts the resulting registry. `scanned_count` counts distinct paths
+found by the article scanner in either mode.
+
+For a newly discovered file, the default title comes from its filename stem:
+hyphens become spaces, and the Markdown H1 is not used. Directory articles use
+the directory name. Existing indexed titles remain unchanged. To set or correct
+the registered title explicitly, use
+`mf article update docs/first-note.md --title "Reference" --project notes`;
+this changes metadata without renaming
+the source file. Check the source's H1 separately when the visible heading
+should match the registered title.
+
+Prompt and Thinking entries with no resolved article keep an empty `article`
+value in the index and show no article association. For Thinking, this means
+there was no `article` in front matter and no indexed article with the same
+output stem. Prompt files can declare their target in opening YAML front matter
+with `article: docs/first-note.md`; without it, the Prompt has no target.
+Thinking files can use the same declaration. Without it, Thinking keeps the
+legacy fallback: a file named `thinking/first-note.md` binds to the indexed
+article whose output stem is `first-note`. Use an explicit `article` value when
+the filenames differ or when the intended target needs to be clear; check the
+result with `mf article show docs/first-note.md --project notes` and
+`mf thinking list --project notes`.
 
 The file `docs/report.md` and directory `docs/report/` are distinct articles
 that share a YAML mapping key. Both can appear in read-only listing and

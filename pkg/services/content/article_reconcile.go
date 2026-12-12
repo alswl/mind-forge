@@ -220,7 +220,22 @@ func IndexArticles(project string, dryRun bool, now time.Time) (output.VerbResul
 		"thinking":           roleIndexDetails(thinking.Added, thinking.Removed, thinking.KeptCount),
 	}
 	if dryRun {
-		details["added"], details["removed"] = []model.ScannedArticle(diff.Added), []model.Article(diff.Removed)
+		addedJSON := make([]map[string]any, 0, len(diff.Added))
+		for _, item := range diff.Added {
+			entry := map[string]any{
+				"title": item.Title, "filename": item.Filename,
+				"identity": scannedArticlePath(item, layout.Articles),
+				"path":     scannedArticlePath(item, layout.Articles),
+			}
+			if item.ArticleDir != nil {
+				entry["article_dir"] = *item.ArticleDir
+			}
+			if item.ArticlePath != nil {
+				entry["article_path"] = *item.ArticlePath
+			}
+			addedJSON = append(addedJSON, entry)
+		}
+		details["added"], details["removed"] = addedJSON, []model.Article(diff.Removed)
 	} else {
 		addedJSON := make([]map[string]any, 0, len(diff.Added))
 		for _, item := range diff.Added {
