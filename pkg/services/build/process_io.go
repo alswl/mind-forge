@@ -21,8 +21,13 @@ type ProcessIO struct {
 }
 
 func NewPipelineRunner(ctx context.Context, streams ProcessIO) PipelineRunner {
+	return pipelineRunnerIn(ctx, streams, "")
+}
+
+func pipelineRunnerIn(ctx context.Context, streams ProcessIO, dir string) PipelineRunner {
 	return func(command, _, _ string) error {
 		cmd := task.Command(ctx, "sh", "-c", command)
+		cmd.Dir = dir
 		cmd.Stdin = streams.Stdin
 		cmd.Stdout = streams.Stdout
 		cmd.Stderr = streams.Stderr

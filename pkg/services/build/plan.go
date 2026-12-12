@@ -326,18 +326,7 @@ func (p *Prepared) RenderWithRevision() (string, string, []string, error) {
 		return "", "", warnings, err
 	}
 	revision := markdown.BodyRevision(body)
-	if p.Location != nil {
-		body = strings.TrimRight(body, "\r\n") + "\n"
-	}
-	outDir := filepath.Dir(p.Plan.OutputPath)
-	body = rewriteRelativePaths(body, p.sourceDir, outDir, &warnings)
-
-	if p.Plan.StripFirstH1 {
-		body = stripFirstH1(body)
-	}
-	if p.banner != "" {
-		body = insertBanner(body, p.banner)
-	}
+	body = p.decorateBody(body, &warnings)
 	if err := task.Context(p.Context).Err(); err != nil {
 		return "", "", warnings, err
 	}
@@ -345,6 +334,22 @@ func (p *Prepared) RenderWithRevision() (string, string, []string, error) {
 		body, err = RenderHTML(body, p.Plan.Article, p.template)
 	}
 	return body, revision, warnings, err
+}
+
+func (p *Prepared) decorateBody(body string, warnings *[]string) string {
+	if p.Location != nil {
+		body = strings.TrimRight(body, "\r\n") + "\n"
+	}
+	outDir := filepath.Dir(p.Plan.OutputPath)
+	body = rewriteRelativePaths(body, p.sourceDir, outDir, warnings)
+
+	if p.Plan.StripFirstH1 {
+		body = stripFirstH1(body)
+	}
+	if p.banner != "" {
+		body = insertBanner(body, p.banner)
+	}
+	return body
 }
 
 // Revision reads the current public body independently of an artifact on disk.
@@ -357,21 +362,29 @@ func (p *Prepared) Revision() (string, error) {
 }
 
 func (p *Prepared) publicBody() (string, []string, error) {
-	task.Notify(p.Context, task.Stage{Operation: "build", Name: "assembling content"})
-	blocks := make([]Block, 0, len(p.files))
-	for i, path := range p.files {
-		if err := task.Context(p.Context).Err(); err != nil {
-			return "", nil, err
-		}
-		body, err := readText(path)
-		if err != nil {
-			return "", nil, err
-		}
-		blocks = append(blocks, Block{Path: p.Plan.InputFiles[i].Path, Content: body})
+	blocks, err := p.readBlocks()
+	if err != nil {
+		return "", nil, err
 	}
 	body, warnings, err := AssembleBlocks(blocks, false, "")
 	if err != nil {
 		return "", nil, output.Usage(err.Error(), "")
 	}
 	return body, warnings, nil
+}
+
+func (p *Prepared) readBlocks() ([]Block, error) {
+	task.Notify(p.Context, task.Stage{Operation: "build", Name: "assembling content"})
+	blocks := make([]Block, 0, len(p.files))
+	for i, path := range p.files {
+		if err := task.Context(p.Context).Err(); err != nil {
+			return nil, err
+		}
+		body, err := readText(path)
+		if err != nil {
+			return nil, err
+		}
+		blocks = append(blocks, Block{Path: p.Plan.InputFiles[i].Path, Content: body})
+	}
+	return blocks, nil
 }
