@@ -56,7 +56,9 @@ func RenderErrorText(writer io.Writer, failure *Error, errorLabel, hintLabel, he
 			fmt.Fprintln(&text, line)
 		}
 	}
-	if failure.Hint != nil {
+	if failure.Display != nil && failure.Display.Hint != "" {
+		fmt.Fprintf(&text, "\n%s %s\n", hintLabel, failure.Display.Hint)
+	} else if failure.Hint != nil {
 		fmt.Fprintf(&text, "\n%s %s\n", hintLabel, *failure.Hint)
 	}
 	fmt.Fprintf(&text, "\n%s\n", help)

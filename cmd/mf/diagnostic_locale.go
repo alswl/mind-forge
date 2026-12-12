@@ -17,7 +17,9 @@ func renderCommandError(command *cobra.Command, stderr io.Writer, format string,
 		if printer.Chinese() {
 			localized := *failure
 			display := failure.Display
-			localized.Message = printer.Text(display.MessageKey, display.Values...)
+			if display.MessageKey != "" {
+				localized.Message = printer.Text(display.MessageKey, display.Values...)
+			}
 			if display.HintKey != "" {
 				hint := printer.Text(display.HintKey)
 				localized.Hint = &hint

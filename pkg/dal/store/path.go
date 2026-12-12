@@ -10,6 +10,8 @@ import (
 	output "github.com/alswl/mind-forge/pkg/common/outcome"
 )
 
+var ErrOutsideBoundary = errors.New("path is outside the boundary root")
+
 func RejectTraversal(input, scope string) error {
 	for _, component := range strings.FieldsFunc(input, func(char rune) bool { return char == '/' || char == '\\' }) {
 		if component == ".." {
@@ -60,7 +62,9 @@ func CanonicalWithin(root, target string) (string, error) {
 	}
 	relative, err := filepath.Rel(canonicalRoot, resolved)
 	if err != nil || relative == ".." || strings.HasPrefix(relative, ".."+string(filepath.Separator)) {
-		return "", output.Usage(fmt.Sprintf("path '%s' is outside the boundary root '%s'", target, canonicalRoot), "use a path under the repo root")
+		failure := output.Usage(fmt.Sprintf("path '%s' is outside the boundary root '%s'", target, canonicalRoot), "use a path under the repo root")
+		failure.Cause = ErrOutsideBoundary
+		return "", failure
 	}
 	return resolved, nil
 }

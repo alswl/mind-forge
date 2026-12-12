@@ -198,7 +198,7 @@ mind-forge: a local-first knowledge management CLI
 
 * `--json` — Shorthand for --output json
 * `--no-color` — Disable colored output
-* `-p`, `--project <NAME_OR_PATH>` — Project name or path (cwd-relative, repo-relative, or absolute)
+* `-p`, `--project <NAME_OR_PATH>` — Project name, absolute path, or path relative to the current directory (e.g. ./projects/lab). Use repo-relative paths from the repo root.
 
 ```text
 Examples (use a disposable directory for setup):
