@@ -20,7 +20,7 @@ func TestProjectArticleDriftChecksRegisteredIdentityAndBindings(t *testing.T) {
 	putContent(t, project, "prompts/live.md", "---\narticle: drafts/unknown.md\n---\n")
 	putContent(t, project, "thinking/live.md", "---\narticle: live\n---\n")
 
-	issues, err := lintArticleDrift(t.Context(), project)
+	issues, err := lintArticleDrift(t.Context(), project, project)
 	require.NoError(t, err)
 	require.Len(t, issues, 6)
 	require.Equal(t, model.ProjectLintIssue{
@@ -38,7 +38,7 @@ func TestProjectArticleDriftChecksRegisteredIdentityAndBindings(t *testing.T) {
 func TestProjectArticleDriftEmptyProject(t *testing.T) {
 	project := t.TempDir()
 	putContent(t, project, "mind.yaml", "schema: '1'\ncontent_layout: bundle\n")
-	issues, err := lintArticleDrift(t.Context(), project)
+	issues, err := lintArticleDrift(t.Context(), project, project)
 	require.NoError(t, err)
 	require.Empty(t, issues)
 	_, err = os.Stat(filepath.Join(project, "mind-index.yaml"))
@@ -53,12 +53,12 @@ func TestProjectArticleDriftChecksBundleRoles(t *testing.T) {
 	putContent(t, project, "note/prompt.md", "---\narticle: note/final.md\n---\n")
 	putContent(t, project, "note/thinking.md", "Ledger\n")
 
-	issues, err := lintArticleDrift(t.Context(), project)
+	issues, err := lintArticleDrift(t.Context(), project, project)
 	require.NoError(t, err)
 	require.Empty(t, issues)
 
 	putContent(t, project, "note/thinking.md", "---\narticle: note/missing.md\n---\n")
-	issues, err = lintArticleDrift(t.Context(), project)
+	issues, err = lintArticleDrift(t.Context(), project, project)
 	require.NoError(t, err)
 	require.Len(t, issues, 2)
 	require.Equal(t, "invalid_thinking_target", issues[0].Kind)
@@ -91,7 +91,7 @@ func TestProjectArticleDriftRequiresPromptTargets(t *testing.T) {
 			putContent(t, project, "prompts/live.md", tc.body)
 			putContent(t, project, "thinking/standalone.md", "Ledger\n")
 
-			issues, err := lintArticleDrift(t.Context(), project)
+			issues, err := lintArticleDrift(t.Context(), project, project)
 			require.NoError(t, err)
 			require.Len(t, issues, tc.count)
 			require.Equal(t, model.ProjectLintIssue{
@@ -112,11 +112,75 @@ func TestProjectArticleDriftKeepsExplicitThinkingTargetWhenStemDoesNotResolve(t 
 	putContent(t, project, "docs/live.md", "Live\n")
 	putContent(t, project, "thinking/standalone.md", "---\narticle: standalone\n---\nLedger\n")
 
-	issues, err := lintArticleDrift(t.Context(), project)
+	issues, err := lintArticleDrift(t.Context(), project, project)
 	require.NoError(t, err)
 	require.Len(t, issues, 2)
 	require.Equal(t, "invalid_thinking_target", issues[0].Kind)
 	require.Equal(t, "thinking/standalone.md", issues[0].Origin)
 	require.Equal(t, 2, issues[0].Line)
 	require.Equal(t, "thinking_binding_mismatch", issues[1].Kind)
+}
+
+func TestProjectArticleDriftChecksRoleFilesWithAndWithoutProjection(t *testing.T) {
+	for _, layout := range []string{"legacy", "category", "bundle"} {
+		t.Run(layout, func(t *testing.T) {
+			project := t.TempDir()
+			config := "schema: '1'\nlayout: {templates: blueprints}\n"
+			if layout != "legacy" {
+				config += "content_layout: " + layout + "\n"
+			}
+			putContent(t, project, "mind.yaml", config)
+			putContent(t, project, "docs/live.md", "Live\n")
+			putContent(t, project, "blueprints/thinking.md", "---\narticle: missing.md\n---\n")
+			putContent(t, project, ".hidden/thinking.md", "---\narticle: missing.md\n---\n")
+			putContent(t, project, "notes/readme.md", "---\narticle: missing.md\n---\n")
+			putContent(t, project, "prompts/.hidden.md", "---\narticle: missing.md\n---\n")
+			putContent(t, project, "prompts/templates/sample.md", "---\narticle: missing.md\n---\n")
+			thinking, prompt, independent := "thinking/ledger.md", "prompts/live.md", "thinking/independent.md"
+			if layout == "bundle" {
+				thinking, prompt, independent = "ledger/thinking.md", "live/prompt.md", "independent/thinking.md"
+			}
+			putContent(t, project, thinking, "---\narticle: ledger\n---\nLedger\n")
+			putContent(t, project, prompt, "---\narticle: 'docs/live.md' # explicit target\n---\nPrompt\n")
+			putContent(t, project, independent, "---\narticle: # no target yet\n---\nStandalone ledger\n")
+			baseIndex := "schema: '1'\narticles:\n  docs/live: {title: Live, article_path: docs/live.md}\n"
+			putContent(t, project, "mind-index.yaml", baseIndex+
+				"prompts:\n  live: {path: "+prompt+", article: docs/live.md}\n"+
+				"thinking:\n  ledger: {path: "+thinking+"}\n")
+			issues, err := lintArticleDrift(t.Context(), project, project)
+			require.NoError(t, err)
+			require.Len(t, issues, 2)
+			require.Equal(t, "invalid_thinking_target", issues[0].Kind)
+			require.Equal(t, thinking, issues[0].Origin)
+			require.Equal(t, 2, issues[0].Line)
+
+			putContent(t, project, "mind-index.yaml", baseIndex)
+			issues, err = lintArticleDrift(t.Context(), project, project)
+			require.NoError(t, err)
+			require.Len(t, issues, 3)
+			require.Equal(t, "invalid_thinking_target", issues[0].Kind)
+			require.Equal(t, thinking, issues[0].Origin)
+			require.Equal(t, 2, issues[0].Line)
+			require.Equal(t, "unregistered_prompt_binding", issues[1].Kind)
+			require.Equal(t, prompt, issues[1].Origin)
+			require.Equal(t, 2, issues[1].Line)
+			require.Equal(t, "unregistered_thinking_binding", issues[2].Kind)
+
+			putContent(t, project, prompt, "---\narticle: docs/missing.md\n---\nPrompt\n")
+			putContent(t, project, thinking, "Standalone ledger\n")
+			issues, err = lintArticleDrift(t.Context(), project, project)
+			require.NoError(t, err)
+			require.Len(t, issues, 2)
+			require.Equal(t, "invalid_prompt_target", issues[0].Kind)
+			require.Equal(t, prompt, issues[0].Origin)
+			require.Equal(t, 2, issues[0].Line)
+			require.Equal(t, "unregistered_prompt_binding", issues[1].Kind)
+
+			putContent(t, project, prompt, "---\narticle: docs/missing.md\nNo closing front matter\n")
+			putContent(t, project, thinking, "Standalone ledger\n")
+			issues, err = lintArticleDrift(t.Context(), project, project)
+			require.NoError(t, err)
+			require.Empty(t, issues)
+		})
+	}
 }

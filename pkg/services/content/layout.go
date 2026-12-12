@@ -102,6 +102,18 @@ func markdownStem(name string) string {
 	return name
 }
 
+func mindDiscoveryExclusions(root, project string, config *model.MindConfig) (map[string]bool, error) {
+	excluded := reserved(config)
+	childRoots, err := ChildProjectRoots(root, project)
+	if err != nil {
+		return nil, err
+	}
+	for name := range childRoots {
+		excluded[name] = true
+	}
+	return excluded, nil
+}
+
 func Discover(root, project string) ([]model.Mind, error) {
 	config, err := ConfigFor(project)
 	if err != nil {
@@ -129,13 +141,9 @@ func Discover(root, project string) ([]model.Mind, error) {
 	for name := range config.Minds {
 		names[name] = true
 	}
-	excluded := reserved(config)
-	childRoots, err := ChildProjectRoots(root, project)
+	excluded, err := mindDiscoveryExclusions(root, project, config)
 	if err != nil {
 		return nil, err
-	}
-	for name := range childRoots {
-		excluded[name] = true
 	}
 	if mode == "bundle" {
 		entries, err := children(project, "", excluded)

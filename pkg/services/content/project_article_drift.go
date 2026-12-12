@@ -20,7 +20,7 @@ func LintArticleDriftRequest(ctx context.Context, root, cwd string, selector *st
 	project, err := app.ResolveProject(root, selector, cwd, false)
 	var issues []model.ProjectLintIssue
 	if err == nil {
-		issues, err = lintArticleDrift(ctx, project)
+		issues, err = lintArticleDrift(ctx, root, project)
 	}
 	if err != nil {
 		var failure *outcome.Error
@@ -47,7 +47,7 @@ func LintArticleDriftRequest(ctx context.Context, root, cwd string, selector *st
 
 const driftIndex = "mind-index.yaml"
 
-func lintArticleDrift(ctx context.Context, project string) ([]model.ProjectLintIssue, error) {
+func lintArticleDrift(ctx context.Context, root, project string) ([]model.ProjectLintIssue, error) {
 	config, err := ConfigFor(project)
 	if err != nil {
 		return nil, err
@@ -125,57 +125,8 @@ func lintArticleDrift(ctx context.Context, project string) ([]model.ProjectLintI
 			}
 		}
 	}
-	checkBinding := func(role, path, target string) error {
-		path = model.NormalizeArticlePath(path)
-		full, info, err := driftStat(project, path)
-		if err != nil {
-			return err
-		}
-		target = model.NormalizeArticlePath(target)
-		checkTarget := func(value, origin string, line int) {
-			if value == "" {
-				if role == "prompt" {
-					add("invalid_prompt_target", path, origin, "prompt has no article binding target", line)
-				}
-			} else if !registered[value] || missing[value] {
-				add("invalid_"+role+"_target", path, origin, fmt.Sprintf("binding target %q is not an available registered article", value), line)
-			}
-		}
-		checkTarget(target, driftIndex, 0)
-		if info == nil || !info.Mode().IsRegular() {
-			add("missing_"+role, path, driftIndex, "registered "+role+" file is missing", 0)
-			return nil
-		}
-		body, err := os.ReadFile(full)
-		if err != nil {
-			return err
-		}
-		actual, _ := ParsePromptFrontMatter(string(body))
-		line := bindingLine(string(body))
-		if role == "thinking" {
-			bundle := config.ContentLayout != nil && *config.ContentLayout == "bundle"
-			actual = driftThinkingTarget(registered, path, target, actual, line, bundle)
-		}
-		actual = model.NormalizeArticlePath(actual)
-		if target != actual {
-			checkTarget(actual, path, line)
-			add(role+"_binding_mismatch", path, path, fmt.Sprintf("index binding %q differs from file binding %q", target, actual), line)
-		}
-		return nil
-	}
-	if index.Prompts != nil {
-		for _, entry := range *index.Prompts {
-			if err := checkBinding("prompt", entry.Path, entry.Article); err != nil {
-				return nil, err
-			}
-		}
-	}
-	if index.Thinking != nil {
-		for _, entry := range *index.Thinking {
-			if err := checkBinding("thinking", entry.Path, entry.Article); err != nil {
-				return nil, err
-			}
-		}
+	if err := checkArticleRoleBindings(ctx, root, project, config, index, registered, missing, add); err != nil {
+		return nil, err
 	}
 	if len(missing) > 0 {
 		for origin := range origins {
@@ -220,54 +171,4 @@ func driftStat(project, relative string) (string, os.FileInfo, error) {
 		return full, nil, nil
 	}
 	return full, info, err
-}
-
-// Legacy Thinking projections use the ledger stem. Bundle ledgers belong to
-// their containing mind and may serve several articles.
-func driftThinkingTarget(registered map[string]bool, path, indexed, declared string, line int, bundle bool) string {
-	stem := strings.TrimSuffix(filepath.Base(path), ".md")
-	prefix := ""
-	if bundle && filepath.Base(path) == "thinking.md" {
-		directory := filepath.Dir(path)
-		stem = filepath.Base(directory)
-		prefix = filepath.ToSlash(directory) + "/"
-	}
-	if line > 0 && declared != stem {
-		return declared
-	}
-	inBundle := func(article string) bool { return prefix != "" && strings.HasPrefix(article, prefix) }
-	if registered[indexed] && inBundle(indexed) {
-		return indexed
-	}
-	match := ""
-	for article := range registered {
-		key := ArticleOutputStem(article)
-		if inBundle(article) || key == stem || indexed == article && filepath.Base(key) == stem {
-			if match != "" {
-				return declared
-			}
-			match = article
-		}
-	}
-	if match == "" {
-		return declared
-	}
-	return match
-}
-
-func bindingLine(body string) int {
-	lines := strings.Split(body, "\n")
-	if strings.TrimSuffix(lines[0], "\r") != "---" {
-		return 0
-	}
-	line := 0
-	for i, text := range lines[1:] {
-		if strings.TrimSpace(text) == "---" {
-			break
-		}
-		if strings.HasPrefix(text, "article:") {
-			line = i + 2
-		}
-	}
-	return line
 }
