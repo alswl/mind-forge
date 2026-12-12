@@ -25,16 +25,21 @@ func executeArticleMove(command *cobra.Command, application *app.Context, args [
 	if err != nil {
 		return err
 	}
-	dryRun, _ := boolFlag(command, "dry-run"), boolFlag(command, "force")
+	dryRun := boolFlag(command, "dry-run")
+	updateReferences := boolFlag(command, "update-references")
 	view := *application
 	view.RepoRoot = project
-	var mutation content.ContentMutation
 
 	target, resolveErr := app.ResolveProject(root, optionalFlag(command, "to-project"), application.CWD, false)
 	if resolveErr != nil {
 		return resolveErr
 	}
-	mutation, err = content.PlanArticleMove(root, project, target, args[0], dryRun)
+	if updateReferences {
+		if err := checkArticleLayout(application, &target); err != nil {
+			return err
+		}
+	}
+	mutation, err := content.PlanArticleMove(root, project, target, args[0], dryRun, updateReferences)
 	view.RepoRoot = root
 
 	if err != nil {
@@ -45,5 +50,5 @@ func executeArticleMove(command *cobra.Command, application *app.Context, args [
 			return err
 		}
 	}
-	return renderProjectVerb(stdout, &view, mutation.Result)
+	return renderArticleRelocation(stdout, &view, mutation.Result)
 }

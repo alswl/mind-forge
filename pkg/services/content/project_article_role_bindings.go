@@ -163,25 +163,29 @@ func roleArticleDeclaration(body string) (target string, line int, parsed bool) 
 	if !complete {
 		return "", 0, false
 	}
+	field, line, parsed := roleArticleField(front)
+	if field == nil || field.Tag != "!!str" {
+		return "", line, parsed
+	}
+	return strings.TrimSpace(field.Value), line, parsed
+}
+
+func roleArticleField(front string) (field *yaml.Node, line int, parsed bool) {
 	document, err := store.ParseYAML([]byte(front))
 	if err != nil {
-		return "", 0, false
+		return nil, 0, false
 	}
 	if len(document.Root.Content) == 0 || document.Root.Content[0].Kind != yaml.MappingNode {
-		return "", 0, true
+		return nil, 0, true
 	}
 	fields := document.Root.Content[0].Content
 	for i := 0; i+1 < len(fields); i += 2 {
 		key, value := fields[i], fields[i+1]
 		if key.Value == "article" && (value.Tag == "!!str" || value.Tag == "!!null") {
-			line = key.Line + 1
-			target = ""
-			if value.Tag == "!!str" {
-				target = strings.TrimSpace(value.Value)
-			}
+			field, line = value, key.Line+1
 		}
 	}
-	return target, line, true
+	return field, line, true
 }
 
 // Legacy Thinking projections use the ledger stem. Bundle ledgers belong to

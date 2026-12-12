@@ -28,9 +28,9 @@ func executeArticleRename(command *cobra.Command, application *app.Context, args
 		return err
 	}
 	dryRun, force := boolFlag(command, "dry-run"), boolFlag(command, "force")
+	updateReferences := boolFlag(command, "update-references")
 	view := *application
 	view.RepoRoot = project
-	var mutation content.ContentMutation
 
 	if err := content.ValidateArticleArgument(project, args[0]); err != nil {
 		return err
@@ -38,19 +38,19 @@ func executeArticleRename(command *cobra.Command, application *app.Context, args
 	if err := content.ValidateArticleArgument(project, args[1]); err != nil {
 		return err
 	}
-	if dryRun {
+	if dryRun && !updateReferences {
 		old := args[0]
 		return renderProjectVerb(stdout, &view, output.VerbResult{Verb: output.Rename, Kind: "article", Identity: args[1], OldIdentity: &old, DryRun: true, Details: map[string]any{}})
 	}
-	mutation, err = content.PlanArticleRename(root, project, args[0], args[1], force, time.Time{})
-
+	mutation, err := content.PlanArticleRename(root, project, args[0], args[1], force, updateReferences, time.Time{})
 	if err != nil {
 		return err
 	}
+	mutation.Result.DryRun = dryRun
 	if !dryRun {
 		if err := content.ApplyMutation(command.Context(), root, mutation); err != nil {
 			return err
 		}
 	}
-	return renderProjectVerb(stdout, &view, mutation.Result)
+	return renderArticleRelocation(stdout, &view, mutation.Result)
 }

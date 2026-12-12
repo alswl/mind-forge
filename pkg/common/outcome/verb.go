@@ -21,3 +21,9 @@ type VerbResult struct {
 	DryRun         bool
 	Details        map[string]any
 }
+
+type ReferenceChange struct {
+	File string `json:"file"`
+	Old  string `json:"old"`
+	New  string `json:"new"`
+}

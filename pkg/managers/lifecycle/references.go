@@ -85,9 +85,17 @@ func referenceReplacement(origin, newOrigin, value string, offset int, moves map
 	if mapped == target && origin == newOrigin {
 		return "", false, nil
 	}
-	relative, err := filepath.Rel(path.Dir(newOrigin), mapped)
+	relative, err := rebaseReference(newOrigin, mapped, raw, suffix)
 	if err != nil {
 		return fail("cannot rebase destination")
+	}
+	return relative, true, nil
+}
+
+func rebaseReference(newOrigin, mapped, raw, suffix string) (string, error) {
+	relative, err := filepath.Rel(path.Dir(newOrigin), mapped)
+	if err != nil {
+		return "", err
 	}
 	relative = filepath.ToSlash(relative)
 	if strings.HasSuffix(raw, "/") && !strings.HasSuffix(relative, "/") {
@@ -101,7 +109,7 @@ func referenceReplacement(origin, newOrigin, value string, offset int, moves map
 			encoded.WriteRune(char)
 		}
 	}
-	return encoded.String() + suffix, true, nil
+	return encoded.String() + suffix, nil
 }
 
 func asciiSpace(b byte) bool {

@@ -26,7 +26,7 @@ func TestArticleRenamePlansAuthorAndRoleChangesTogether(t *testing.T) {
 	putContent(t, project, "prompts/old.md", "---\narticle: docs/old\nmode: research\n---\nbody\n")
 	putContent(t, project, "thinking/old.md", "private thought")
 	putContent(t, project, "mind-index.yaml", "schema: '1'\narticles:\n  docs/old:\n    title: Original title\n    article_path: docs/old\n    created_at: first\n    updated_at: previous\nopaque: [keep] # literal\n")
-	mutation, err := PlanArticleRename(root, project, "docs/old", "New Slug", false, time.Date(2026, 2, 3, 4, 5, 6, 0, time.UTC))
+	mutation, err := PlanArticleRename(root, project, "docs/old", "New Slug", false, false, time.Date(2026, 2, 3, 4, 5, 6, 0, time.UTC))
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -66,7 +66,7 @@ func TestArticleMovePlansBothIndicesAndBoundFiles(t *testing.T) {
 	putContent(t, source, "docs/post.md", "# Post\n")
 	putContent(t, source, "prompts/control.md", "---\narticle: docs/post.md\n---\n")
 	putContent(t, source, "mind-index.yaml", "schema: '1'\narticles:\n  docs/post:\n    title: Post\n    project: source\n    article_path: docs/post.md\n    created_at: first\nprompts:\n  control: {path: prompts/control.md, article: docs/post.md, updated_at: old}\npublish_records:\n  - {path: docs/post.md, target_name: local, status: published}\nopaque: [keep] # literal\n")
-	mutation, err := PlanArticleMove(root, source, target, "Post", false)
+	mutation, err := PlanArticleMove(root, source, target, "Post", false, false)
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -122,10 +122,10 @@ func TestArticlePlansRefuseCollisionsAndLeaveDryMoveReadOnly(t *testing.T) {
 	putContent(t, source, "docs/post.md", "source")
 	putContent(t, source, "docs/taken.md", "target")
 	putContent(t, source, "mind-index.yaml", "schema: '1'\narticles:\n  docs/post: {title: Post, article_path: docs/post.md}\n")
-	if _, err := PlanArticleRename(root, source, "Post", "taken", false, time.Time{}); err == nil {
+	if _, err := PlanArticleRename(root, source, "Post", "taken", false, false, time.Time{}); err == nil {
 		t.Fatal("rename collision accepted")
 	}
-	forced, err := PlanArticleRename(root, source, "Post", "taken", true, time.Time{})
+	forced, err := PlanArticleRename(root, source, "Post", "taken", true, false, time.Time{})
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -133,10 +133,10 @@ func TestArticlePlansRefuseCollisionsAndLeaveDryMoveReadOnly(t *testing.T) {
 		t.Fatal("force did not replace target in plan")
 	}
 	putContent(t, target, "docs/post.md", "occupied")
-	if _, err := PlanArticleMove(root, source, target, "Post", false); err == nil {
+	if _, err := PlanArticleMove(root, source, target, "Post", false, false); err == nil {
 		t.Fatal("move collision accepted")
 	}
-	preview, err := PlanArticleMove(root, source, target, "Post", true)
+	preview, err := PlanArticleMove(root, source, target, "Post", true, false)
 	if err != nil {
 		t.Fatal(err)
 	}
