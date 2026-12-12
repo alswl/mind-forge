@@ -1331,6 +1331,19 @@
       "access": "read",
       "flags": [
         {
+          "name": "article-drift",
+          "short": "",
+          "kind": "bool",
+          "repeat": false,
+          "required": false,
+          "hidden": false,
+          "value_name": "",
+          "help": " Check one project for article drift without writing (exit 1 on findings)",
+          "aliases": [],
+          "conflicts": [],
+          "requires": []
+        },
+        {
           "name": "fix",
           "short": "",
           "kind": "bool",
@@ -1425,8 +1438,8 @@
         }
       ],
       "arguments": [],
-      "help": "Lint a project\n\nUsage: mf project lint [OPTIONS]\n\nOptions:\n      --fix\n          Auto-fix issues that have a fixer\n      --root <PATH>\n          Mind Repo root directory\n      --config <PATH>\n          Config file path\n      --rule <RULE>\n          Restrict to a specific lint rule kind\n      --severity <LEVEL>\n          Only emit issues at or above this severity (error|warning|info)\n  -v, --verbose...\n          Verbose output\n      --max-warnings <N>\n          Exit 1 when warnings exceed this count\n  -q, --quiet\n          Silence non-error output\n  -n, --dry-run\n          Preview fixes without writing (only with --fix)\n  -o, --output <FORMAT>\n          Output format [default: text] [possible values: text, json]\n      --include-suggested\n          Apply all corrections including suggested\n      --json\n          Shorthand for --output json\n      --min-confidence <0.0..1.0>\n          Apply suggested corrections at or above this confidence\n      --no-color\n          Disable colored output\n  -p, --project <NAME_OR_PATH>\n          Project name or path (cwd-relative, repo-relative, or absolute)\n  -h, --help\n          Print help\n  -V, --version\n          Print version\n",
-      "help_default": "Lint a project\n\nUsage: mf project lint [OPTIONS]\n\nOptions:\n      --fix                        Auto-fix issues that have a fixer\n      --root <PATH>                Mind Repo root directory\n      --config <PATH>              Config file path\n      --rule <RULE>                Restrict to a specific lint rule kind\n      --severity <LEVEL>           Only emit issues at or above this severity (error|warning|info)\n  -v, --verbose...                 Verbose output\n      --max-warnings <N>           Exit 1 when warnings exceed this count\n  -q, --quiet                      Silence non-error output\n  -n, --dry-run                    Preview fixes without writing (only with --fix)\n  -o, --output <FORMAT>            Output format [default: text] [possible values: text, json]\n      --include-suggested          Apply all corrections including suggested\n      --json                       Shorthand for --output json\n      --min-confidence <0.0..1.0>  Apply suggested corrections at or above this confidence\n      --no-color                   Disable colored output\n  -p, --project <NAME_OR_PATH>     Project name or path (cwd-relative, repo-relative, or absolute)\n  -h, --help                       Print help\n  -V, --version                    Print version\n",
+      "help": "Lint a project\n\nUsage: mf project lint [OPTIONS]\n\nOptions:\n      --article-drift\n          Check one project for article drift without writing (exit 1 on findings)\n      --fix\n          Auto-fix issues that have a fixer\n      --root <PATH>\n          Mind Repo root directory\n      --config <PATH>\n          Config file path\n      --rule <RULE>\n          Restrict to a specific lint rule kind\n      --severity <LEVEL>\n          Only emit issues at or above this severity (error|warning|info)\n  -v, --verbose...\n          Verbose output\n      --max-warnings <N>\n          Exit 1 when warnings exceed this count\n  -q, --quiet\n          Silence non-error output\n  -n, --dry-run\n          Preview fixes without writing (only with --fix)\n  -o, --output <FORMAT>\n          Output format [default: text] [possible values: text, json]\n      --include-suggested\n          Apply all corrections including suggested\n      --json\n          Shorthand for --output json\n      --min-confidence <0.0..1.0>\n          Apply suggested corrections at or above this confidence\n      --no-color\n          Disable colored output\n  -p, --project <NAME_OR_PATH>\n          Project name or path (cwd-relative, repo-relative, or absolute)\n  -h, --help\n          Print help\n  -V, --version\n          Print version\n",
+      "help_default": "Lint a project\n\nUsage: mf project lint [OPTIONS]\n\nOptions:\n      --article-drift\n          Check one project for article drift without writing (exit 1 on findings)\n      --fix                        Auto-fix issues that have a fixer\n      --root <PATH>                Mind Repo root directory\n      --config <PATH>              Config file path\n      --rule <RULE>                Restrict to a specific lint rule kind\n      --severity <LEVEL>           Only emit issues at or above this severity (error|warning|info)\n  -v, --verbose...                 Verbose output\n      --max-warnings <N>           Exit 1 when warnings exceed this count\n  -q, --quiet                      Silence non-error output\n  -n, --dry-run                    Preview fixes without writing (only with --fix)\n  -o, --output <FORMAT>            Output format [default: text] [possible values: text, json]\n      --include-suggested          Apply all corrections including suggested\n      --json                       Shorthand for --output json\n      --min-confidence <0.0..1.0>  Apply suggested corrections at or above this confidence\n      --no-color                   Disable colored output\n  -p, --project <NAME_OR_PATH>     Project name or path (cwd-relative, repo-relative, or absolute)\n  -h, --help                       Print help\n  -V, --version                    Print version\n",
       "examples": [
         {
           "prerequisites": [
@@ -1435,6 +1448,14 @@
           ],
           "command": "mf project lint -p lab --root .",
           "effect": "Check project configuration and derived inventory."
+        },
+        {
+          "prerequisites": [
+            "mf init .",
+            "mf project new projects/lab --root ."
+          ],
+          "command": "mf project lint --article-drift --project lab --root . --json",
+          "effect": "Check article registrations, Prompt and Thinking bindings, and broken links to missing registered articles. Exit 0 when clean, 1 on drift, or 2 on a check failure."
         }
       ]
     },

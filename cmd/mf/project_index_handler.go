@@ -5,6 +5,7 @@ import (
 	"time"
 
 	"github.com/alswl/mind-forge/internal/output"
+	"github.com/alswl/mind-forge/pkg/common/outcome"
 	app "github.com/alswl/mind-forge/pkg/config"
 	"github.com/alswl/mind-forge/pkg/services/content"
 	"github.com/spf13/cobra"
@@ -36,9 +37,22 @@ func projectIndexCommand(command *cobra.Command, application *app.Context, stdou
 }
 
 func projectLintCommand(command *cobra.Command, application *app.Context, stdout io.Writer) error {
-	rules, _ := command.Flags().GetStringArray("rule")
 	dryRun := boolFlag(command, "dry-run")
-	objects, summary, err := content.LintProjectRequest(application.RepoRoot, application.CWD, optionalFlag(command, "project"), rules, boolFlag(command, "fix") && !dryRun, optionalFlag(command, "severity"))
+	drift := boolFlag(command, "article-drift")
+	var objects []map[string]any
+	var summary content.ProjectLintSummary
+	var err error
+	if drift {
+		for _, flag := range []string{"fix", "dry-run", "rule", "severity", "max-warnings", "include-suggested", "min-confidence"} {
+			if flagPresent(command, flag) {
+				return outcome.Usage("--article-drift cannot be combined with --"+flag, "")
+			}
+		}
+		objects, summary, err = content.LintArticleDriftRequest(command.Context(), application.RepoRoot, application.CWD, optionalFlag(command, "project"))
+	} else {
+		rules, _ := command.Flags().GetStringArray("rule")
+		objects, summary, err = content.LintProjectRequest(application.RepoRoot, application.CWD, optionalFlag(command, "project"), rules, boolFlag(command, "fix") && !dryRun, optionalFlag(command, "severity"))
+	}
 	if err != nil {
 		return err
 	}
