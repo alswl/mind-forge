@@ -133,7 +133,11 @@ func lintArticleDrift(ctx context.Context, project string) ([]model.ProjectLintI
 		}
 		target = model.NormalizeArticlePath(target)
 		checkTarget := func(value, origin string, line int) {
-			if value != "" && (!registered[value] || missing[value]) {
+			if value == "" {
+				if role == "prompt" {
+					add("invalid_prompt_target", path, origin, "prompt has no article binding target", line)
+				}
+			} else if !registered[value] || missing[value] {
 				add("invalid_"+role+"_target", path, origin, fmt.Sprintf("binding target %q is not an available registered article", value), line)
 			}
 		}
@@ -240,10 +244,13 @@ func driftThinkingTarget(registered map[string]bool, path, indexed, declared str
 		key := ArticleOutputStem(article)
 		if inBundle(article) || key == stem || indexed == article && filepath.Base(key) == stem {
 			if match != "" {
-				return ""
+				return declared
 			}
 			match = article
 		}
+	}
+	if match == "" {
+		return declared
 	}
 	return match
 }

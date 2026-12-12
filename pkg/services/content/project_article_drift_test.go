@@ -71,3 +71,52 @@ func TestArticleDriftLinksReadMarkdownLocations(t *testing.T) {
 		"| Header |\n| --- |\n| [](./old.md?x=1#section) |\n\n> [ref][id]\n\n[id]: old.md\n"
 	require.Equal(t, []articleDriftLink{{"docs/old.md", 8}, {"docs/old.md", 10}}, articleDriftLinks(body, "docs/live.md"))
 }
+
+func TestProjectArticleDriftRequiresPromptTargets(t *testing.T) {
+	for _, tc := range []struct {
+		name, indexTarget, body, origin string
+		line, count                     int
+	}{
+		{"empty on both sides", ", article: ''", "---\narticle: ''\n---\n", "mind-index.yaml", 0, 1},
+		{"omitted on both sides", "", "Prompt\n", "mind-index.yaml", 0, 1},
+		{"missing in index only", "", "---\narticle: docs/live.md\n---\n", "mind-index.yaml", 0, 2},
+		{"empty in file only", ", article: docs/live.md", "---\narticle: ''\n---\n", "prompts/live.md", 2, 2},
+		{"omitted in file only", ", article: docs/live.md", "Prompt\n", "prompts/live.md", 0, 2},
+	} {
+		t.Run(tc.name, func(t *testing.T) {
+			project := t.TempDir()
+			putContent(t, project, "mind.yaml", "schema: '1'\n")
+			putContent(t, project, "mind-index.yaml", "schema: '1'\narticles:\n  docs/live: {title: Live, article_path: docs/live.md}\nprompts:\n  live: {path: prompts/live.md"+tc.indexTarget+"}\nthinking:\n  standalone: {path: thinking/standalone.md, article: ''}\n")
+			putContent(t, project, "docs/live.md", "Live\n")
+			putContent(t, project, "prompts/live.md", tc.body)
+			putContent(t, project, "thinking/standalone.md", "Ledger\n")
+
+			issues, err := lintArticleDrift(t.Context(), project)
+			require.NoError(t, err)
+			require.Len(t, issues, tc.count)
+			require.Equal(t, model.ProjectLintIssue{
+				Severity: "error", Kind: "invalid_prompt_target", Path: "prompts/live.md",
+				Origin: tc.origin, Line: tc.line, Message: "prompt has no article binding target",
+			}, issues[0])
+			if tc.count == 2 {
+				require.Equal(t, "prompt_binding_mismatch", issues[1].Kind)
+			}
+		})
+	}
+}
+
+func TestProjectArticleDriftKeepsExplicitThinkingTargetWhenStemDoesNotResolve(t *testing.T) {
+	project := t.TempDir()
+	putContent(t, project, "mind.yaml", "schema: '1'\n")
+	putContent(t, project, "mind-index.yaml", "schema: '1'\narticles:\n  docs/live: {title: Live, article_path: docs/live.md}\nthinking:\n  standalone: {path: thinking/standalone.md}\n")
+	putContent(t, project, "docs/live.md", "Live\n")
+	putContent(t, project, "thinking/standalone.md", "---\narticle: standalone\n---\nLedger\n")
+
+	issues, err := lintArticleDrift(t.Context(), project)
+	require.NoError(t, err)
+	require.Len(t, issues, 2)
+	require.Equal(t, "invalid_thinking_target", issues[0].Kind)
+	require.Equal(t, "thinking/standalone.md", issues[0].Origin)
+	require.Equal(t, 2, issues[0].Line)
+	require.Equal(t, "thinking_binding_mismatch", issues[1].Kind)
+}
