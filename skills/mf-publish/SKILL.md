@@ -15,8 +15,17 @@ same turn, even if the author has yet to choose a target.
 
 ## Confirm the version
 
-Read `mf output show ID --revision --json` and check that it identifies the
-text the author confirmed. Then run `mf publish ready ID --revision REV --json`.
+Use the same full Output identity for each read-only query. Pass exactly one
+projection flag per command.
+
+```sh
+mf output show projects/notes::brief::design --handoff --json
+mf output show projects/notes::brief::design --feedback --json
+mf output show projects/notes::brief::design --revision --json
+```
+
+Check that `data.revision` identifies the text the author confirmed. Then run
+`mf publish ready ID --revision REV --json`.
 No build file is needed. The command records the exact default Markdown
 digest as `artifact_sha256`. When the author confirmed an artifact you
 already inspected, pass its digest using `--payload-sha256`. Read back
