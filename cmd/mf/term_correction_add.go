@@ -1,8 +1,10 @@
 package main
 
 import (
+	"errors"
 	"fmt"
 	"io"
+	"strings"
 
 	"github.com/alswl/mind-forge/internal/output"
 	"github.com/alswl/mind-forge/pkg/common/model"
@@ -69,7 +71,7 @@ func executeTermCorrectionAddDetails(c *cobra.Command, a *app.Context, args []st
 	}
 	corr, created, warning, err := scope.AddCorrection(name, corr, dry)
 	if err != nil {
-		return err
+		return correctionAddError(c, a.RepoRoot, args, err)
 	}
 	warnings := []string{}
 	if warning != "" {
@@ -86,4 +88,35 @@ func executeTermCorrectionAddDetails(c *cobra.Command, a *app.Context, args []st
 		text = fmt.Sprintf("correction \"%s\" → \"%s\" already exists on term \"%s\", skipped", corr.Original, corr.Correct, name)
 	}
 	return renderCorrection(a, stdout, stderr, data, text, warnings)
+}
+
+func correctionAddError(c *cobra.Command, root string, args []string, err error) error {
+	var failure *output.Error
+	if !termMissing(err) || !errors.As(err, &failure) {
+		return err
+	}
+	quote := func(value string) string {
+		return "'" + strings.ReplaceAll(value, "'", "'\\''") + "'"
+	}
+	location := " --root=" + quote(root)
+	if settings, ok := runtimeFromCommand(c); ok && settings.Present["config"] {
+		location += " --config=" + quote(settings.Config)
+	}
+	location += " --project=" + quote(stringFlag(c, "project"))
+
+	create := "mf term new" + location + " -- " + quote(args[0])
+	retry := "mf term correction add" + location
+	for _, flag := range []string{"match", "fix", "boundary", "pinyin"} {
+		if value := optionalFlag(c, flag); value != nil {
+			retry += " --" + flag + "=" + quote(*value)
+		}
+	}
+	if boolFlag(c, "dry-run") {
+		retry += " --dry-run"
+	}
+	retry += " -- " + quote(args[0]) + " " + quote(args[1]) + " " + quote(args[2])
+	hint := "Create the term (writes to the selected scope), then retry the correction.\n" + create + "\n" + retry
+	result := *failure
+	result.Hint = &hint
+	return &result
 }
