@@ -102,3 +102,8 @@ A collection whose descriptor is missing is reported as missing and retained
 by `source index`. `source clean` preserves the collection registration.
 When an unregistered file would reuse an existing Source name, the index
 reports the conflict and skips the file.
+
+After an interruption during collection registration, rename, or removal,
+repeat the original command. Recovery checks the committed index and the
+recorded bundle before restoring the previous path or finishing cleanup.
+Keep any files reported as changed or unrecognized for inspection.

@@ -27,7 +27,7 @@ type AddOutcome struct {
 
 func (service Service) Add(ctx context.Context, root, project, cwd, input string, options AddOptions) (AddOutcome, error) {
 	if options.Collection {
-		return service.addCollection(root, project, cwd, input, options)
+		return service.addCollection(ctx, root, project, cwd, input, options)
 	}
 	if options.RegisterOnly {
 		if options.Link {

@@ -174,5 +174,16 @@
   {
     "key": "term.remove.preview",
     "text": "[dry-run] 将删除术语：%[1]s"
-  }
+  },
+  {"key": "collection.header.entry", "text": "条目"},
+  {"key": "collection.header.kind", "text": "类别"},
+  {"key": "collection.header.label", "text": "标签"},
+  {"key": "collection.header.status", "text": "状态"},
+  {"key": "collection.header.severity", "text": "级别"},
+  {"key": "collection.header.detail", "text": "详情"},
+  {"key": "collection.reason", "text": "原因：%[1]s"},
+  {"key": "collection.range", "text": "此集合的 %[1]s 必须在 1 到 %[2]s 之间"},
+  {"key": "collection.select", "text": "请选择一个来源集合和有效的条目序号"},
+  {"key": "help.source.verify.about", "text": "核验已审阅的集合 URL 的页面响应，不保存正文"},
+  {"key": "help.source.snapshot.about", "text": "保存已审阅的集合 URL 返回的原始字节"}
 ]

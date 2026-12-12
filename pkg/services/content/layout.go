@@ -1,6 +1,7 @@
 package content
 
 import (
+	"context"
 	"fmt"
 	"os"
 	"path/filepath"
@@ -62,6 +63,10 @@ type child struct {
 }
 
 func children(project, relative string, excluded map[string]bool) ([]child, error) {
+	return childrenContext(context.Background(), project, relative, excluded)
+}
+
+func childrenContext(ctx context.Context, project, relative string, excluded map[string]bool) ([]child, error) {
 	path, err := CheckedPath(project, relative)
 	if err != nil {
 		return nil, err
@@ -75,6 +80,9 @@ func children(project, relative string, excluded map[string]bool) ([]child, erro
 	}
 	var result []child
 	for _, entry := range entries {
+		if err := ctx.Err(); err != nil {
+			return nil, err
+		}
 		name := strings.ToValidUTF8(entry.Name(), "\ufffd")
 		if strings.HasPrefix(name, ".") || excluded[name] {
 			continue
@@ -115,6 +123,14 @@ func mindDiscoveryExclusions(root, project string, config *model.MindConfig) (ma
 }
 
 func Discover(root, project string) ([]model.Mind, error) {
+	return DiscoverContext(context.Background(), root, project)
+}
+
+func DiscoverContext(ctx context.Context, root, project string) ([]model.Mind, error) {
+	if err := ctx.Err(); err != nil {
+		return nil, err
+	}
+
 	config, err := ConfigFor(project)
 	if err != nil {
 		return nil, err
@@ -146,7 +162,7 @@ func Discover(root, project string) ([]model.Mind, error) {
 		return nil, err
 	}
 	if mode == "bundle" {
-		entries, err := children(project, "", excluded)
+		entries, err := childrenContext(ctx, project, "", excluded)
 		if err != nil {
 			return nil, err
 		}
@@ -157,7 +173,7 @@ func Discover(root, project string) ([]model.Mind, error) {
 		}
 	} else {
 		for _, role := range []string{"outputs", "prompts", "thinking", "sources", "assets"} {
-			entries, err := children(project, role, nil)
+			entries, err := childrenContext(ctx, project, role, nil)
 			if err != nil {
 				return nil, err
 			}
@@ -178,6 +194,9 @@ func Discover(root, project string) ([]model.Mind, error) {
 	folded := map[string]bool{}
 	result := make([]model.Mind, 0, len(ordered))
 	for _, name := range ordered {
+		if err := ctx.Err(); err != nil {
+			return nil, err
+		}
 		if err := ValidateName(name); err != nil {
 			return nil, err
 		}
@@ -200,7 +219,7 @@ func Discover(root, project string) ([]model.Mind, error) {
 		}
 		mind := model.Mind{Identity: identity, ProjectIdentity: projectIdentity, MindIdentity: identity, Name: name, Title: title, DefaultOutput: registration.DefaultOutput, Roles: model.JSONObject[string]{}, Outputs: model.JSONArray[model.Output]{}}
 		outputRoot := OutputRoot(mode, name)
-		entries, err := children(project, outputRoot, nil)
+		entries, err := childrenContext(ctx, project, outputRoot, nil)
 		if err != nil {
 			return nil, err
 		}
@@ -218,7 +237,7 @@ func Discover(root, project string) ([]model.Mind, error) {
 			}
 			path := outputRoot + "/" + entry.name
 			if entry.directory {
-				if _, err := children(project, path, nil); err != nil {
+				if _, err := childrenContext(ctx, project, path, nil); err != nil {
 					return nil, err
 				}
 			}

@@ -11,7 +11,10 @@ import (
 	"github.com/alswl/mind-forge/pkg/services/content"
 )
 
-func collectionReferences(project string, item model.Source, articles *[]model.Article) ([]model.Reference, error) {
+func collectionReferences(ctx context.Context, project string, item model.Source, articles *[]model.Article) ([]model.Reference, error) {
+	if err := ctx.Err(); err != nil {
+		return nil, err
+	}
 	if item.Path == nil {
 		return nil, nil
 	}
@@ -24,11 +27,14 @@ func collectionReferences(project string, item model.Source, articles *[]model.A
 	var refs []model.Reference
 	seen := map[string]bool{}
 	check := func(kind, identity string, view model.Output) error {
-		files, err := content.ReadOutputSources(context.Background(), project, view)
+		files, err := content.ReadOutputSources(ctx, project, view)
 		if err != nil {
 			return err
 		}
 		for _, file := range files {
+			if err := ctx.Err(); err != nil {
+				return err
+			}
 			if !seen[file.Path] && lifecycle.HasInboundMarkdownLink(file.Content, file.Path, targets) {
 				seen[file.Path] = true
 				refs = append(refs, model.Reference{FromKind: kind, FromID: identity, FromPath: &file.Path, Kind: "markdown"})
@@ -41,7 +47,7 @@ func collectionReferences(project string, item model.Source, articles *[]model.A
 		return nil, err
 	}
 	if config.ContentLayout != nil {
-		minds, err := content.Discover(project, project)
+		minds, err := content.DiscoverContext(ctx, project, project)
 		if err != nil {
 			return nil, err
 		}

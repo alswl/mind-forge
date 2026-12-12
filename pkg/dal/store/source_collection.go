@@ -1,6 +1,7 @@
 package store
 
 import (
+	"context"
 	"crypto/sha256"
 	"encoding/hex"
 	"errors"
@@ -129,4 +130,41 @@ func ValidateCollectionSnapshot(project, descriptor string, entry int, snapshot 
 		return errors.New("snapshot digest does not match the index")
 	}
 	return nil
+}
+
+func ValidateCollectionBundle(ctx context.Context, project, sources string, item model.Source) error {
+	if err := ValidateCollection(project, sources, item); err != nil {
+		return err
+	}
+	descriptor := *item.Path
+	bundle := filepath.Dir(filepath.Join(project, descriptor))
+	owned := map[string]bool{CollectionDescriptor: true, "snapshots": true}
+	for i, entry := range item.Collection.Entries {
+		if entry.Snapshot == nil {
+			continue
+		}
+		if err := ValidateCollectionSnapshot(project, descriptor, i+1, *entry.Snapshot); err != nil {
+			return err
+		}
+		owned[entry.Snapshot.File] = true
+	}
+	return filepath.WalkDir(bundle, func(path string, d os.DirEntry, err error) error {
+		if err != nil || path == bundle {
+			return err
+		}
+		if err := ctx.Err(); err != nil {
+			return err
+		}
+		rel, err := filepath.Rel(bundle, path)
+		if err != nil {
+			return err
+		}
+		if !owned[filepath.ToSlash(rel)] || d.Type()&os.ModeSymlink != 0 || d.IsDir() != (rel == "snapshots") {
+			if rel == SnapshotTransaction && d.IsDir() {
+				return fmt.Errorf("snapshot recovery is pending; retry source snapshot before changing the bundle")
+			}
+			return fmt.Errorf("unrecognized content in managed bundle: %s", rel)
+		}
+		return nil
+	})
 }

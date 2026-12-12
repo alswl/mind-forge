@@ -3,6 +3,7 @@ package source
 import (
 	"context"
 	"errors"
+	"fmt"
 	"io"
 	"net/http"
 	"os"
@@ -194,4 +195,156 @@ func TestCollectionDuplicateNameCannotSelectWrongRegistration(t *testing.T) {
 	require.ErrorContains(t, err, "multiple registrations")
 	require.FileExists(t, joinPath(project, descriptor))
 	require.FileExists(t, joinPath(project, legacy))
+}
+
+func TestCollectionNetworkRejectsDescriptorEditBeforeCommit(t *testing.T) {
+	for _, snapshot := range []bool{false, true} {
+		t.Run(fmt.Sprint(snapshot), func(t *testing.T) {
+			project := sourceProject(t)
+			service := fixedService()
+			descriptor := registerCollection(t, service, project)
+			index := filepath.Join(project, "mind-index.yaml")
+			before, err := os.ReadFile(index)
+			require.NoError(t, err)
+			service.collectionTransport = roundTripFunc(func(*http.Request) (*http.Response, error) {
+				require.NoError(t, os.WriteFile(joinPath(project, descriptor), []byte("edited"), 0o600))
+				return &http.Response{StatusCode: 200, ContentLength: -1, Body: io.NopCloser(strings.NewReader("body"))}, nil
+			})
+			batch, err := service.RunCollection(context.Background(), project, "evidence", 1, snapshot, false)
+			require.NoError(t, err)
+			require.True(t, batch.Failed())
+			require.False(t, batch.Results[0].Changed)
+			after, err := os.ReadFile(index)
+			require.NoError(t, err)
+			require.Equal(t, before, after)
+		})
+	}
+}
+
+func TestCollectionProbeClassifiesLocalWriteFailure(t *testing.T) {
+	client := &http.Client{Transport: roundTripFunc(func(*http.Request) (*http.Response, error) {
+		return &http.Response{StatusCode: 200, ContentLength: -1, Body: io.NopCloser(strings.NewReader("body"))}, nil
+	})}
+	result := CollectionResult{URL: "https://example.test/"}
+	probeCollection(context.Background(), client, &result, failedCollectionWriter{}, 20)
+	require.Equal(t, "snapshot_staging_failed", result.Reason)
+}
+
+type failedCollectionWriter struct{}
+
+func (failedCollectionWriter) Write([]byte) (int, error) { return 0, errors.New("local write failed") }
+
+func TestCollectionLocalRecoveryAtBothCommitBoundaries(t *testing.T) {
+	for _, operation := range []string{"register", "rename", "update", "remove"} {
+		for _, phase := range []string{"bundle-moved", "index-committed"} {
+			t.Run(operation+"/"+phase, func(t *testing.T) {
+				project := sourceProject(t)
+				service := fixedService()
+				name := "evidence"
+				input := putSource(t, t.TempDir(), "collection.md", "[Item](https://example.test/#L1) Evidence.\n")
+				options := AddOptions{Name: &name, Collection: true}
+				ctx := context.Background()
+				if operation != "register" {
+					registerCollection(t, service, project)
+				}
+				target := joinPath(project, "sources/.mf-collections/renamed/entries.md")
+				newName := "renamed"
+				run := func() error {
+					switch operation {
+					case "register":
+						_, err := service.Add(ctx, project, project, project, input, options)
+						return err
+					case "rename":
+						_, err := service.RenameContext(ctx, project, project, name, target, false, false)
+						return err
+					case "update":
+						_, err := service.UpdateContext(ctx, project, name, &newName, nil)
+						return err
+					default:
+						_, err := service.RemoveContext(ctx, project, name, false, false, false)
+						return err
+					}
+				}
+				service.collectionCheckpoint = func(got string) error {
+					if got == phase {
+						return errors.New("interrupted at checkpoint")
+					}
+					return nil
+				}
+				require.ErrorContains(t, run(), "interrupted at checkpoint")
+				require.FileExists(t, joinPath(project, "sources/.mf-collections/.local-evidence.json"))
+				service.collectionCheckpoint = nil
+				require.NoError(t, run())
+				require.NoFileExists(t, joinPath(project, "sources/.mf-collections/.local-evidence.json"))
+				items, err := List(project, nil, nil)
+				require.NoError(t, err)
+				if operation == "remove" {
+					require.Empty(t, items)
+					require.NoDirExists(t, joinPath(project, "sources/.mf-collections/evidence"))
+				} else {
+					require.Len(t, items, 1)
+					require.FileExists(t, joinPath(project, *items[0].Path))
+					if operation != "register" {
+						require.Equal(t, newName, items[0].Name)
+					}
+				}
+			})
+		}
+	}
+}
+
+func TestCollectionLocalCancellationRollsBackBeforeIndex(t *testing.T) {
+	project := sourceProject(t)
+	service := fixedService()
+	old := registerCollection(t, service, project)
+	index := filepath.Join(project, "mind-index.yaml")
+	before, err := os.ReadFile(index)
+	require.NoError(t, err)
+	ctx, cancel := context.WithCancel(context.Background())
+	defer cancel()
+	service.collectionCheckpoint = func(string) error { cancel(); return nil }
+	_, err = service.RenameContext(ctx, project, project, "evidence", joinPath(project, "sources/.mf-collections/renamed/entries.md"), false, false)
+	require.ErrorIs(t, err, context.Canceled)
+	after, err := os.ReadFile(index)
+	require.NoError(t, err)
+	require.Equal(t, before, after)
+	require.FileExists(t, joinPath(project, old))
+	_, err = service.RemoveContext(ctx, project, "evidence", false, true, false)
+	require.ErrorIs(t, err, context.Canceled)
+	require.FileExists(t, joinPath(project, old))
+}
+
+func TestCollectionStagingFailureSkipsRemainingRequests(t *testing.T) {
+	project := sourceProject(t)
+	service := fixedService()
+	registerCollection(t, service, project)
+	requests := 0
+	service.collectionTransport = roundTripFunc(func(*http.Request) (*http.Response, error) {
+		requests++
+		return &http.Response{StatusCode: 200, ContentLength: -1, Body: io.NopCloser(strings.NewReader("response"))}, nil
+	})
+	service.wrapSnapshotStage = func(io.Writer) io.Writer { return failedCollectionWriter{} }
+	batch, err := service.RunCollection(context.Background(), project, "evidence", 0, true, false)
+	require.NoError(t, err)
+	require.Equal(t, 1, requests)
+	require.Len(t, batch.Results, 2)
+	require.Equal(t, "failed", batch.Results[0].Status)
+	require.Equal(t, "snapshot_staging_failed", batch.Results[0].Reason)
+	require.Equal(t, "skipped", batch.Results[1].Status)
+}
+
+func TestCollectionRecoveryRefusesFilesChangedAfterRemovalWasStaged(t *testing.T) {
+	project := sourceProject(t)
+	service := fixedService()
+	registerCollection(t, service, project)
+	service.collectionCheckpoint = func(string) error { return errors.New("interrupted") }
+	_, err := service.RemoveContext(context.Background(), project, "evidence", false, false, false)
+	require.ErrorContains(t, err, "interrupted")
+	stage := joinPath(project, "sources/.mf-collections/.local-evidence.stage")
+	unknown := putSource(t, stage, "unknown.md", "external bytes")
+	service.collectionCheckpoint = nil
+	_, err = service.RemoveContext(context.Background(), project, "evidence", false, false, false)
+	require.ErrorContains(t, err, "bundle has changed")
+	require.FileExists(t, unknown)
+	require.FileExists(t, filepath.Join(stage, "entries.md"))
 }

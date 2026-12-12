@@ -1,4 +1,4 @@
-package source
+package lifecycle
 
 import (
 	"encoding/json"
@@ -6,15 +6,12 @@ import (
 	"fmt"
 	"os"
 	"path/filepath"
-	"syscall"
 
 	"github.com/alswl/mind-forge/pkg/common/model"
 	"github.com/alswl/mind-forge/pkg/dal/store"
 )
 
-const snapshotTransaction = ".snapshot-transaction"
-
-type snapshotJournal struct {
+type SnapshotJournal struct {
 	Descriptor string
 	Entry      int
 	Device     uint64
@@ -24,35 +21,32 @@ type snapshotJournal struct {
 }
 
 func snapshotWorkDir(project, descriptor string) (string, error) {
-	return store.CollectionPath(project, filepath.ToSlash(filepath.Join(filepath.Dir(descriptor), snapshotTransaction)))
+	return store.CollectionPath(project, filepath.ToSlash(filepath.Join(filepath.Dir(descriptor), store.SnapshotTransaction)))
 }
 
-func startSnapshot(project string, item model.Source, ordinal int) (*os.File, snapshotJournal, error) {
+func StartSnapshot(project string, item model.Source, ordinal int) (*os.File, SnapshotJournal, error) {
 	dir, err := snapshotWorkDir(project, *item.Path)
 	if err != nil {
-		return nil, snapshotJournal{}, err
+		return nil, SnapshotJournal{}, err
 	}
-	if err := os.Mkdir(dir, 0o700); err != nil {
-		return nil, snapshotJournal{}, err
+	if err := store.PrepareCollectionDirectory(dir); err != nil {
+		return nil, SnapshotJournal{}, err
 	}
-	if err := (store.OSFilesystem{}).SyncDir(filepath.Dir(dir)); err != nil {
-		return nil, snapshotJournal{}, err
-	}
-	journal := snapshotJournal{
+	journal := SnapshotJournal{
 		Descriptor: item.Collection.DescriptorSHA256, Entry: ordinal,
 		Prior: item.Collection.Entries[ordinal-1].Snapshot,
 	}
-	if err := writeSnapshotJournal(dir, journal); err != nil {
+	if err := WriteSnapshotJournal(dir, journal); err != nil {
 		return nil, journal, err
 	}
-	f, err := os.OpenFile(filepath.Join(dir, "stage.body"), os.O_CREATE|os.O_EXCL|os.O_WRONLY, 0o600)
+	f, err := store.CreateSnapshotStage(dir)
 	if err != nil {
 		return nil, journal, err
 	}
 	info, err := f.Stat()
 	if err == nil {
-		journal.Device, journal.Inode = snapshotIdentity(info)
-		err = writeSnapshotJournal(dir, journal)
+		journal.Device, journal.Inode = store.CollectionFileIdentity(info)
+		err = WriteSnapshotJournal(dir, journal)
 	}
 	if err != nil {
 		return nil, journal, errors.Join(err, f.Close())
@@ -60,19 +54,12 @@ func startSnapshot(project string, item model.Source, ordinal int) (*os.File, sn
 	return f, journal, nil
 }
 
-func writeSnapshotJournal(dir string, journal snapshotJournal) error {
+func WriteSnapshotJournal(dir string, journal SnapshotJournal) error {
 	raw, err := json.Marshal(journal)
 	if err != nil {
 		return err
 	}
-	return (store.AtomicWriter{}).Write(filepath.Join(dir, "intent.json"), raw, 0o600)
-}
-
-func snapshotIdentity(info os.FileInfo) (uint64, uint64) {
-	if stat, ok := info.Sys().(*syscall.Stat_t); ok {
-		return uint64(stat.Dev), stat.Ino
-	}
-	return 0, 0
+	return store.WriteCollectionJournal(filepath.Join(dir, "intent.json"), raw)
 }
 
 func sameSnapshot(left, right *model.SourceCollectionSnapshot) bool {
@@ -84,7 +71,7 @@ func sameSnapshot(left, right *model.SourceCollectionSnapshot) bool {
 
 // recoverSnapshot uses the committed index as the decision record. It never
 // adopts or removes unrecorded files, even when their names look managed.
-func (service Service) recoverSnapshot(project string, item model.Source) error {
+func RecoverSnapshot(project string, item model.Source, remove func(string) error) error {
 	dir, err := snapshotWorkDir(project, *item.Path)
 	if err != nil {
 		return err
@@ -97,7 +84,7 @@ func (service Service) recoverSnapshot(project string, item model.Source) error 
 		return err
 	}
 	if len(files) == 0 {
-		return os.Remove(dir)
+		return (store.OSFilesystem{}).Remove(dir)
 	}
 	for _, file := range files {
 		if file.Name() != "intent.json" && file.Name() != "stage.body" || !file.Type().IsRegular() {
@@ -105,11 +92,11 @@ func (service Service) recoverSnapshot(project string, item model.Source) error 
 		}
 	}
 	intent := filepath.Join(dir, "intent.json")
-	raw, err := os.ReadFile(intent)
+	raw, err := store.ReadCollectionJournal(intent)
 	if err != nil {
 		return err
 	}
-	var journal snapshotJournal
+	var journal SnapshotJournal
 	if err := json.Unmarshal(raw, &journal); err != nil {
 		return err
 	}
@@ -117,12 +104,12 @@ func (service Service) recoverSnapshot(project string, item model.Source) error 
 		return errors.New("snapshot recovery does not match the registered collection")
 	}
 	staged := filepath.Join(dir, "stage.body")
-	stage, err := os.Lstat(staged)
+	stage, err := (store.OSFilesystem{}).Lstat(staged)
 	if err != nil && !os.IsNotExist(err) {
 		return err
 	}
 	if stage != nil {
-		device, inode := snapshotIdentity(stage)
+		device, inode := store.CollectionFileIdentity(stage)
 		if inode == 0 || device != journal.Device || inode != journal.Inode || !stage.Mode().IsRegular() {
 			return errors.New("snapshot recovery staging file identity has changed")
 		}
@@ -134,7 +121,7 @@ func (service Service) recoverSnapshot(project string, item model.Source) error 
 			return err
 		}
 		if journal.Prior != nil {
-			if err := service.retireSnapshot(project, *item.Path, journal.Entry, *journal.Prior); err != nil {
+			if err := retireSnapshot(project, *item.Path, journal.Entry, *journal.Prior, remove); err != nil {
 				return err
 			}
 		}
@@ -150,7 +137,7 @@ func (service Service) recoverSnapshot(project string, item model.Source) error 
 			if err != nil {
 				return err
 			}
-			published, err := os.Lstat(destination)
+			published, err := (store.OSFilesystem{}).Lstat(destination)
 			if err == nil {
 				if stage == nil || !os.SameFile(stage, published) {
 					return errors.New("snapshot recovery refused to remove a different destination file")
@@ -158,7 +145,7 @@ func (service Service) recoverSnapshot(project string, item model.Source) error 
 				if err := store.ValidateCollectionSnapshot(project, *item.Path, journal.Entry, *journal.Next); err != nil {
 					return err
 				}
-				if err := os.Remove(destination); err != nil {
+				if err := (store.OSFilesystem{}).Remove(destination); err != nil {
 					return err
 				}
 			} else if !os.IsNotExist(err) {
@@ -169,17 +156,17 @@ func (service Service) recoverSnapshot(project string, item model.Source) error 
 		return errors.New("snapshot recovery conflicts with newer indexed data")
 	}
 	if stage != nil {
-		if err := os.Remove(staged); err != nil {
+		if err := (store.OSFilesystem{}).Remove(staged); err != nil {
 			return err
 		}
 	}
-	if err := os.Remove(intent); err != nil {
+	if err := store.RemoveCollectionJournal(intent); err != nil {
 		return err
 	}
-	return os.Remove(dir)
+	return (store.OSFilesystem{}).Remove(dir)
 }
 
-func (service Service) retireSnapshot(project, descriptor string, entry int, prior model.SourceCollectionSnapshot) error {
+func retireSnapshot(project, descriptor string, entry int, prior model.SourceCollectionSnapshot, remove func(string) error) error {
 	// Validate the metadata and bytes before deleting anything. A missing file
 	// means the prior attempt already removed it.
 	if err := store.ValidateCollectionSnapshot(project, descriptor, entry, prior); err != nil {
@@ -193,8 +180,8 @@ func (service Service) retireSnapshot(project, descriptor string, entry int, pri
 	if err != nil {
 		return err
 	}
-	if service.removeSnapshotFile != nil {
-		return service.removeSnapshotFile(file)
+	if remove != nil {
+		return remove(file)
 	}
-	return os.Remove(file)
+	return (store.OSFilesystem{}).Remove(file)
 }

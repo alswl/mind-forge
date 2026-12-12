@@ -1,6 +1,7 @@
 package source
 
 import (
+	"context"
 	"errors"
 	"io/fs"
 	"os"
@@ -12,11 +13,12 @@ import (
 	"github.com/alswl/mind-forge/pkg/common/model"
 	output "github.com/alswl/mind-forge/pkg/common/outcome"
 	"github.com/alswl/mind-forge/pkg/dal/store"
+	"github.com/alswl/mind-forge/pkg/managers/lifecycle"
 )
 
 var collectionName = regexp.MustCompile(`^[A-Za-z0-9][A-Za-z0-9._-]{0,127}$`)
 
-func (service Service) addCollection(root, project, cwd, input string, options AddOptions) (AddOutcome, error) {
+func (service Service) addCollection(ctx context.Context, root, project, cwd, input string, options AddOptions) (AddOutcome, error) {
 	if options.Name == nil || !collectionName.MatchString(*options.Name) ||
 		options.Force || options.RegisterOnly || options.Link || options.Kind != nil || options.SourceKind != nil ||
 		ClassifyInput(input) == URLInput {
@@ -38,11 +40,14 @@ func (service Service) addCollection(root, project, cwd, input string, options A
 	if err != nil {
 		return AddOutcome{}, output.Usage(err.Error(), "use one labeled Markdown link and description per line")
 	}
+	name := *options.Name
+	if _, err := recoverLocalCollection(ctx, project, layout.Sources, name, "register", "", options.DryRun); err != nil {
+		return AddOutcome{}, err
+	}
 	doc, err := readIndex(project)
 	if err != nil {
 		return AddOutcome{}, err
 	}
-	name := *options.Name
 	prefix := filepath.ToSlash(filepath.Join(layout.Sources, store.CollectionDirectory)) + "/"
 	relative := prefix + name + "/" + store.CollectionDescriptor
 	destination, err := store.CollectionPath(project, relative)
@@ -97,20 +102,41 @@ func (service Service) addCollection(root, project, cwd, input string, options A
 	if options.DryRun {
 		return result, nil
 	}
-	bundle := filepath.Dir(destination)
-	if err := os.MkdirAll(filepath.Dir(bundle), 0o700); err != nil {
-		return AddOutcome{}, err
-	}
-	if err := os.Mkdir(bundle, 0o700); err != nil {
-		return AddOutcome{}, err
-	}
-	err = store.PublishNewFile(destination, raw, 0o600, func() (bool, error) { return service.saveCollection(project, doc, updated) })
-	if _, statErr := os.Lstat(destination); errors.Is(statErr, fs.ErrNotExist) && err != nil {
-		err = errors.Join(err, os.Remove(bundle))
-	}
+	err = service.applyLocalCollection(ctx, project, layout.Sources, lifecycle.CollectionChange{Operation: "register", Name: name}, doc, updated, raw)
 	return result, err
 }
 
 func (service Service) saveCollection(project string, document *store.IndexDocument, updated model.Index) (bool, error) {
 	return store.CommitUnchangedIndex(filepath.Join(project, "mind-index.yaml"), document, func() ([]byte, error) { return document.Render(updated) }, service.WriteIndex)
+}
+
+func (service Service) applyLocalCollection(ctx context.Context, project, sources string, change lifecycle.CollectionChange, doc *store.IndexDocument, updated model.Index, descriptor []byte) error {
+	var err error
+	change.Before, change.After, err = doc.CollectionIndexDigests(func() ([]byte, error) { return doc.Render(updated) })
+	if err != nil {
+		return err
+	}
+	return lifecycle.ApplyCollectionChange(ctx, project, sources, change, descriptor, func() (bool, error) {
+		if err := ctx.Err(); err != nil {
+			return false, err
+		}
+		return service.saveCollection(project, doc, updated)
+	}, service.collectionCheckpoint)
+}
+
+func recoverLocalCollection(ctx context.Context, project, sources, selector, operation, newName string, dryRun bool) (bool, error) {
+	if dryRun {
+		return false, ctx.Err()
+	}
+	name := selector
+	if filepath.Base(selector) == store.CollectionDescriptor {
+		name = filepath.Base(filepath.Dir(selector))
+		if selector != collectionLocation(sources, name) {
+			return false, nil
+		}
+	}
+	if !collectionName.MatchString(name) {
+		return false, nil
+	}
+	return lifecycle.RecoverCollectionChange(ctx, project, sources, name, operation, newName)
 }

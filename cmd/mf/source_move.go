@@ -44,7 +44,7 @@ func executeSourceMove(command *cobra.Command, application *app.Context, args []
 			if err != nil {
 				return err
 			}
-			report, err := service.Move(project, target, args[0], dryRun)
+			report, err := service.MoveContext(command.Context(), project, target, args[0], dryRun)
 			if err != nil {
 				return err
 			}

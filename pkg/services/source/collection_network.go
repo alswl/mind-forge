@@ -11,7 +11,6 @@ import (
 	"io"
 	"net/http"
 	"net/url"
-	"os"
 	"path/filepath"
 	"strings"
 	"time"
@@ -19,6 +18,7 @@ import (
 	"github.com/alswl/mind-forge/pkg/common/model"
 	output "github.com/alswl/mind-forge/pkg/common/outcome"
 	"github.com/alswl/mind-forge/pkg/dal/store"
+	"github.com/alswl/mind-forge/pkg/managers/lifecycle"
 )
 
 const collectionMaxBody = 64 << 20
@@ -74,8 +74,16 @@ func (service Service) RunCollection(ctx context.Context, project, selector stri
 		pos++
 	}
 	item := items[pos]
-	if item.Collection == nil || ordinal < 0 || ordinal > len(item.Collection.Entries) {
-		return batch, output.Usage("select a Source collection and a valid entry ordinal", "")
+	if item.Collection == nil {
+		err := output.Usage("select a Source collection and a valid entry ordinal", "")
+		err.Display = &output.DiagnosticText{MessageKey: "collection.select"}
+		return batch, err
+	}
+	if ordinal < 0 || ordinal > len(item.Collection.Entries) {
+		maximum := fmt.Sprint(len(item.Collection.Entries))
+		err := output.Usage("--entry must be between 1 and "+maximum+" for this collection", "")
+		err.Display = &output.DiagnosticText{MessageKey: "collection.range", Values: []string{"--entry", maximum}}
+		return batch, err
 	}
 	if err := store.ValidateCollection(project, layout.Sources, item); err != nil {
 		return batch, err
@@ -93,7 +101,7 @@ func (service Service) RunCollection(ctx context.Context, project, selector stri
 		return batch, nil
 	}
 	if snapshot {
-		if err := service.recoverSnapshot(project, item); err != nil {
+		if err := lifecycle.RecoverSnapshot(project, item, service.removeSnapshotFile); err != nil {
 			return batch, fmt.Errorf("recover prior snapshot: %w", err)
 		}
 	}
@@ -131,9 +139,9 @@ func (service Service) RunCollection(ctx context.Context, project, selector stri
 		}
 		var next model.SourceCollectionSnapshot
 		var staged string
-		var journal snapshotJournal
+		var journal lifecycle.SnapshotJournal
 		if snapshot {
-			file, intent, err := startSnapshot(project, items[pos], result.Entry)
+			file, intent, err := lifecycle.StartSnapshot(project, items[pos], result.Entry)
 			journal = intent
 			if err != nil {
 				result.Status, result.Severity, result.Reason = "failed", "error", "snapshot_staging_failed"
@@ -142,7 +150,11 @@ func (service Service) RunCollection(ctx context.Context, project, selector stri
 			}
 			staged = file.Name()
 			digest := sha256.New()
-			next.Size = probeCollection(bounded, client, result, io.MultiWriter(file, digest), min(collectionMaxBody, remaining))
+			destination := io.MultiWriter(file, digest)
+			if service.wrapSnapshotStage != nil {
+				destination = service.wrapSnapshotStage(destination)
+			}
+			next.Size = probeCollection(bounded, client, result, destination, min(collectionMaxBody, remaining))
 			remaining -= min(next.Size, remaining)
 			next.SHA256 = hex.EncodeToString(digest.Sum(nil))
 			var syncErr error
@@ -163,6 +175,9 @@ func (service Service) RunCollection(ctx context.Context, project, selector stri
 			continue
 		}
 		if result.Status != "valid" {
+			if result.Reason == "snapshot_staging_failed" {
+				stop = result.Reason
+			}
 			service.finishSnapshot(project, items[pos], result)
 			continue
 		}
@@ -170,6 +185,20 @@ func (service Service) RunCollection(ctx context.Context, project, selector stri
 			result.Status, result.Severity, result.Reason = "skipped", "error", "interrupted"
 			service.finishSnapshot(project, items[pos], result)
 			continue
+		}
+		if err := store.ValidateCollection(project, layout.Sources, item); err != nil {
+			result.Status, result.Severity, result.Reason = "failed", "error", "publication_failed"
+			stop = result.Reason
+			service.finishSnapshot(project, items[pos], result)
+			continue
+		}
+		if entry.Snapshot != nil {
+			if err := store.ValidateCollectionSnapshot(project, *item.Path, result.Entry, *entry.Snapshot); err != nil {
+				result.Status, result.Severity, result.Reason = "failed", "error", "invalid_snapshot"
+				stop = result.Reason
+				service.finishSnapshot(project, items[pos], result)
+				continue
+			}
 		}
 		next.File = fmt.Sprintf("snapshots/%d-%s.body", result.Entry, next.SHA256)
 		result.Snapshot = &next
@@ -179,7 +208,7 @@ func (service Service) RunCollection(ctx context.Context, project, selector stri
 			continue
 		}
 		journal.Next = &next
-		if err := writeSnapshotJournal(filepath.Dir(staged), journal); err != nil {
+		if err := lifecycle.WriteSnapshotJournal(filepath.Dir(staged), journal); err != nil {
 			result.Status, result.Severity, result.Reason = "failed", "error", "snapshot_journal_failed"
 			stop = result.Reason
 			service.finishSnapshot(project, items[pos], result)
@@ -192,10 +221,21 @@ func (service Service) RunCollection(ctx context.Context, project, selector stri
 		relative := filepath.ToSlash(filepath.Join(filepath.Dir(*item.Path), next.File))
 		path, err := store.CollectionPath(project, relative)
 		if err == nil {
-			err = os.MkdirAll(filepath.Dir(path), 0o700)
+			err = store.EnsureCollectionParent(path)
 		}
 		if err == nil {
 			err = store.PublishStagedFile(staged, path, func() (bool, error) {
+				if err := bounded.Err(); err != nil {
+					return false, err
+				}
+				if err := store.ValidateCollection(project, layout.Sources, item); err != nil {
+					return false, err
+				}
+				if prior != nil {
+					if err := store.ValidateCollectionSnapshot(project, *item.Path, result.Entry, *prior); err != nil {
+						return false, err
+					}
+				}
 				var saveErr error
 				published, saveErr = service.saveCollection(project, doc, updated)
 				return published, saveErr
@@ -240,7 +280,10 @@ func (service Service) RunCollection(ctx context.Context, project, selector stri
 			items[pos].UpdatedAt = service.timestamp()
 			published := false
 			var err error
-			if ctx.Err() == nil {
+			if err = ctx.Err(); err == nil {
+				err = store.ValidateCollection(project, layout.Sources, item)
+			}
+			if err == nil {
 				published, err = service.saveCollection(project, doc, updated)
 			}
 			if !published || err != nil {
@@ -317,9 +360,15 @@ func probeCollection(ctx context.Context, client *http.Client, result *Collectio
 				result.Status, result.Severity, result.Reason = "failed", "error", "size_limit"
 				return 0
 			}
-			n, err := io.Copy(destination, io.LimitReader(response.Body, limit+1))
+			n, err := io.Copy(collectionStageWriter{destination}, io.LimitReader(response.Body, limit+1))
 			if err != nil {
-				result.Status, result.Severity, result.Reason = "failed", "error", "transport"
+				reason := "transport"
+				if errors.Is(err, errCollectionStageWrite) {
+					reason = "snapshot_staging_failed"
+				} else if errors.Is(err, context.DeadlineExceeded) {
+					reason = "timeout"
+				}
+				result.Status, result.Severity, result.Reason = "failed", "error", reason
 			} else if n > limit {
 				result.Status, result.Severity, result.Reason = "failed", "error", "size_limit"
 			}
@@ -337,7 +386,7 @@ func (service Service) finishSnapshot(project string, item model.Source, result 
 		err = errors.New("collection changed during snapshot publication")
 		for _, current := range sourceEntries(doc.Value) {
 			if current.Name == item.Name && current.Collection != nil && current.Path != nil && *current.Path == *item.Path {
-				err = service.recoverSnapshot(project, current)
+				err = lifecycle.RecoverSnapshot(project, current, service.removeSnapshotFile)
 				break
 			}
 		}
@@ -348,4 +397,19 @@ func (service Service) finishSnapshot(project string, item model.Source, result 
 			result.Reason = "cleanup_failed"
 		}
 	}
+}
+
+var errCollectionStageWrite = errors.New("collection snapshot stage write failed")
+
+type collectionStageWriter struct{ io.Writer }
+
+func (w collectionStageWriter) Write(p []byte) (int, error) {
+	n, err := w.Writer.Write(p)
+	if err != nil {
+		return n, errors.Join(errCollectionStageWrite, err)
+	}
+	if n != len(p) {
+		return n, errors.Join(errCollectionStageWrite, io.ErrShortWrite)
+	}
+	return n, nil
 }

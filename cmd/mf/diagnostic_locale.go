@@ -13,7 +13,7 @@ func renderCommandError(command *cobra.Command, stderr io.Writer, format string,
 	}
 	printer := commandPrinter(command)
 	switch command.CommandPath() {
-	case "mf mind list", "mf mind show", "mf term list", "mf term remove":
+	case "mf mind list", "mf mind show", "mf term list", "mf term remove", "mf source verify", "mf source snapshot":
 		if printer.Chinese() {
 			localized := *failure
 			display := failure.Display

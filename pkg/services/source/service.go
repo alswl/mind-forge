@@ -3,6 +3,7 @@ package source
 import (
 	"context"
 	"fmt"
+	"io"
 	"net/http"
 	"os"
 	"path/filepath"
@@ -18,11 +19,13 @@ import (
 )
 
 type Service struct {
-	Now                 func() time.Time
-	Acquire             func(context.Context, string, AcquisitionOptions) ([]byte, error)
-	WriteIndex          func(string, []byte) error
-	collectionTransport http.RoundTripper
-	removeSnapshotFile  func(string) error
+	Now                  func() time.Time
+	Acquire              func(context.Context, string, AcquisitionOptions) ([]byte, error)
+	WriteIndex           func(string, []byte) error
+	collectionTransport  http.RoundTripper
+	removeSnapshotFile   func(string) error
+	collectionCheckpoint func(string) error
+	wrapSnapshotStage    func(io.Writer) io.Writer
 }
 
 func (service Service) timestamp() string {
@@ -59,6 +62,13 @@ func sourceEntries(index model.Index) []model.Source {
 
 func (service Service) save(project string, document *store.IndexDocument, updated model.Index) (bool, error) {
 	return store.CommitIndex(filepath.Join(project, "mind-index.yaml"), func() ([]byte, error) { return document.Render(updated) }, service.WriteIndex)
+}
+
+func (service Service) saveWithContext(ctx context.Context, project string, document *store.IndexDocument, updated model.Index) (bool, error) {
+	if err := ctx.Err(); err != nil {
+		return false, err
+	}
+	return service.save(project, document, updated)
 }
 
 func List(project string, filter, kind *string) ([]model.Source, error) {
@@ -123,14 +133,39 @@ func relativePath(project, name string) (string, error) {
 }
 
 func (service Service) Update(project, name string, rename, url *string) (model.Source, error) {
+	return service.UpdateContext(context.Background(), project, name, rename, url)
+}
+
+func (service Service) UpdateContext(ctx context.Context, project, name string, rename, url *string) (model.Source, error) {
+	if err := ctx.Err(); err != nil {
+		return model.Source{}, err
+	}
+
 	if rename == nil && url == nil {
 		return model.Source{}, output.Usage("nothing to update: use --rename or --url", "pass --rename <NAME> or --url <URL> to modify the source")
+	}
+	if rename != nil && url == nil && collectionName.MatchString(*rename) {
+		layout, err := projectLayout(project)
+		if err == nil {
+			committed, err := recoverLocalCollection(ctx, project, layout.Sources, name, "rename", *rename, false)
+			if err != nil {
+				return model.Source{}, err
+			}
+			if committed {
+				name = *rename
+				rename = nil
+			}
+		}
 	}
 	document, err := readIndex(project)
 	if err != nil {
 		return model.Source{}, err
 	}
 	items := sourceEntries(document.Value)
+	name, err = ResolveSelector(items, name)
+	if err != nil {
+		return model.Source{}, err
+	}
 	pos := -1
 	for i, item := range items {
 		if item.Name == name {
@@ -142,6 +177,9 @@ func (service Service) Update(project, name string, rename, url *string) (model.
 		return model.Source{}, output.Usage("source '"+name+"' not found", "use `mf source list` to see available sources")
 	}
 	if items[pos].Collection != nil {
+		if rename == nil && url == nil {
+			return items[pos], nil
+		}
 		if url != nil {
 			return model.Source{}, output.Usage("a collection does not have a parent URL", "")
 		}
@@ -153,7 +191,7 @@ func (service Service) Update(project, name string, rename, url *string) (model.
 			return model.Source{}, output.Usage("invalid collection name", "")
 		}
 		target := joinPath(project, collectionLocation(layout.Sources, *rename))
-		result, err := service.renameCollection(project, project, target, document, items, pos, false, false)
+		result, err := service.renameCollection(ctx, project, project, target, document, items, pos, false, false)
 		return result.After, err
 	}
 	if rename != nil && *rename != name {
@@ -179,6 +217,6 @@ func (service Service) Update(project, name string, rename, url *string) (model.
 	sort.SliceStable(items, func(i, j int) bool { return items[i].Name < items[j].Name })
 	updated := document.Value
 	updated.Sources = &items
-	_, err = service.save(project, document, updated)
+	_, err = service.saveWithContext(ctx, project, document, updated)
 	return result, err
 }
