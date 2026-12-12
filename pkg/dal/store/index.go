@@ -2,9 +2,10 @@ package store
 
 import (
 	"bytes"
+	"context"
 	"errors"
 	"fmt"
-	"os"
+	"io/fs"
 	"path/filepath"
 	"reflect"
 	"slices"
@@ -51,8 +52,12 @@ func ValidateSchema(version, path string) error {
 }
 
 func ReadIndex(path string, strict bool) (*IndexDocument, error) {
-	raw, err := os.ReadFile(path)
-	if errors.Is(err, os.ErrNotExist) {
+	return ReadIndexContext(context.Background(), path, strict)
+}
+
+func ReadIndexContext(ctx context.Context, path string, strict bool) (*IndexDocument, error) {
+	raw, err := ReadFileContext(ctx, path)
+	if errors.Is(err, fs.ErrNotExist) {
 		document, _ := ParseYAML(nil)
 		index := &IndexDocument{Value: model.DefaultIndex(), document: document}
 		return index, index.capture()

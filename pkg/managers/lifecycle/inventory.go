@@ -11,6 +11,7 @@ import (
 	"unicode/utf8"
 
 	output "github.com/alswl/mind-forge/pkg/common/outcome"
+	"github.com/alswl/mind-forge/pkg/dal/store"
 )
 
 func rejected(kind string, reason any) error {
@@ -60,6 +61,9 @@ func SnapshotFiles(root string, watches []string) (Snapshot, error) {
 }
 
 func SnapshotFilesContext(ctx context.Context, root string, watches []string) (Snapshot, error) {
+	if err := ctx.Err(); err != nil {
+		return nil, err
+	}
 	root = filepath.Clean(root)
 	rootInfo, err := os.Stat(root)
 	if err != nil {
@@ -71,6 +75,9 @@ func SnapshotFilesContext(ctx context.Context, root string, watches []string) (S
 	}
 	result := Snapshot{}
 	for _, watch := range watches {
+		if err := ctx.Err(); err != nil {
+			return nil, err
+		}
 		start := root
 		if watch != "." {
 			start, err = safePath(root, watch)
@@ -127,7 +134,7 @@ func SnapshotFilesContext(ctx context.Context, root string, watches []string) (S
 					return rejected("unsafe_path", "hardlinked file "+relative)
 				}
 				value.Kind = "file"
-				value.Bytes, err = os.ReadFile(path)
+				value.Bytes, err = store.ReadFileContext(ctx, path)
 				if err != nil {
 					return err
 				}

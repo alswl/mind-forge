@@ -86,6 +86,7 @@ This document contains the help content for the `mf` command-line program.
 * [`mf asset list`↴](#mf-asset-list)
 * [`mf asset new`↴](#mf-asset-new)
 * [`mf asset update`↴](#mf-asset-update)
+* [`mf asset check`↴](#mf-asset-check)
 * [`mf asset index`↴](#mf-asset-index)
 * [`mf asset clean`↴](#mf-asset-clean)
 * [`mf asset remove`↴](#mf-asset-remove)
@@ -2332,6 +2333,7 @@ Manage project assets
 * `list` — List assets
 * `new` — Create an asset
 * `update` — Update assets
+* `check` — Check asset references and registered files
 * `index` — Index assets
 * `clean` — Clean stale asset index entries
 * `remove` — Remove an asset
@@ -2446,6 +2448,23 @@ Examples (use a disposable directory for setup):
 ```
 
 
+## `mf asset check`
+
+Check asset references and registered files
+
+**Usage:** `mf asset check`
+
+```text
+Examples (use a disposable directory for setup):
+  Prerequisites:
+    mf init .
+    mf project new projects/lab --root .
+  Command:
+    mf asset check -p lab --root .
+  Effect: Report missing references as article:line:column and list unused registrations and file differences without writing.
+```
+
+
 ## `mf asset index`
 
 Index assets
@@ -2549,7 +2568,7 @@ Examples (use a disposable directory for setup):
     mf asset new ./diagram.svg --name diagram -p lab --root .
   Command:
     mf asset rename diagram renamed -p lab --dry-run --root .
-  Effect: Preview renaming the synthetic asset.
+  Effect: Preview link replacements and manual review locations as article:line:column without writing.
 ```
 
 

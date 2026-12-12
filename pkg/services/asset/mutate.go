@@ -97,60 +97,6 @@ func (service Service) Move(project, target, selector string, dryRun bool) (Move
 	return result, errors.Join(sourceError, targetError, pending.Commit())
 }
 
-func (service Service) Rename(project, oldPath, newPath string, force bool) error {
-	if oldPath == "" || newPath == "" {
-		return output.Usage("asset paths must not be empty", "")
-	}
-	document, err := readIndex(project)
-	if err != nil {
-		return err
-	}
-	items := assetEntries(document.Value)
-	pos := -1
-	for i, item := range items {
-		if item.Path == oldPath || item.Name == oldPath {
-			pos = i
-			break
-		}
-	}
-	if pos < 0 {
-		hint := "use `mf asset list` to see available assets"
-		return &output.Error{Kind: "not_found", Message: "asset at '" + oldPath + "' not found", Hint: &hint}
-	}
-	for _, item := range items {
-		if oldPath != newPath && item.Path == newPath && !force {
-			return output.Usage("an asset at '"+newPath+"' already exists", "use --force to overwrite")
-		}
-	}
-	oldFull, newFull := joinPath(project, oldPath), joinPath(project, newPath)
-	var pending *store.PendingRename
-	if _, err := os.Stat(oldFull); err == nil {
-		if err := os.MkdirAll(filepath.Dir(newFull), 0755); err != nil {
-			return err
-		}
-		if _, err := os.Stat(newFull); err == nil && !force {
-			return fileExists(newFull)
-		}
-		if oldFull != newFull {
-			pending, err = store.BeginRename(oldFull, newFull)
-			if err != nil {
-				return err
-			}
-		}
-	}
-	items[pos].Name, items[pos].Path = RenameName(newPath), newPath
-	updated := document.Value
-	updated.Assets = &items
-	published, err := service.save(project, document, updated)
-	if pending != nil {
-		if err != nil && !published {
-			return errors.Join(err, pending.Rollback())
-		}
-		err = errors.Join(err, pending.Commit())
-	}
-	return err
-}
-
 func (service Service) Remove(project, selector string, force, dryRun bool) (model.AssetRemoveReport, error) {
 	report := model.AssetRemoveReport{Force: force, DryRun: dryRun, References: model.JSONArray[model.Reference]{}, SideEffects: model.JSONArray[model.PlannedChange]{}}
 	document, err := readIndex(project)
