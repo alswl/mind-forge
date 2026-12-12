@@ -49,7 +49,7 @@ func selectArticleForShowOrUpdate(project, selector string, indexed, discovered 
 	}
 
 	path := model.NormalizeArticlePath(selector)
-	var matches, partial []articleSelection
+	var matches []articleSelection
 	for _, candidate := range candidates {
 		article := candidate.article
 		target := model.NormalizeArticlePath(article.Path)
@@ -70,18 +70,12 @@ func selectArticleForShowOrUpdate(project, selector string, indexed, discovered 
 			if !textcase.ASCIIEqualFold(ArticleOutputStem(target), selector) &&
 				!textcase.ASCIIEqualFold(filepath.Base(strings.TrimSuffix(target, ".md")), selector) &&
 				!textcase.ASCIIEqualFold(article.Title, selector) {
-				if selector != "" && strings.Contains(target, selector) {
-					partial = append(partial, candidate)
-				}
 				continue
 			}
 		}
 		matches = append(matches, candidate)
 	}
 
-	if len(matches) == 0 {
-		matches = partial
-	}
 	switch len(matches) {
 	case 0:
 		return articleSelection{}, articleSelectorNotFound(selector)

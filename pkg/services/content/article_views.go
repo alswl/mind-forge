@@ -29,6 +29,7 @@ type ArticleThinkingView struct {
 }
 type ArticleListItem struct {
 	Article  model.Article
+	Identity string
 	Data     map[string]any
 	Prompt   *ArticlePromptView
 	Thinking *ArticleThinkingView
@@ -131,6 +132,21 @@ func ArticleFileMtime(project, path string) uint64 {
 	return scan(filepath.Join(project, path))
 }
 
+func articleViewPaths(articles []model.Article) map[string]bool {
+	paths := make(map[string]bool, len(articles))
+	for _, article := range articles {
+		paths[model.NormalizeArticlePath(article.Path)] = true
+	}
+	return paths
+}
+
+func articleViewIdentity(project, path string, paths map[string]bool) string {
+	if !strings.HasSuffix(path, "/") && paths[model.NormalizeArticlePath(path)+".md"] && isArticleDirectory(project, path) {
+		return path + "/"
+	}
+	return path
+}
+
 func ListArticleItems(project string) ([]ArticleListItem, []string, error) {
 	return listArticleItems(project, nil)
 }
@@ -156,6 +172,7 @@ func listArticleItems(project string, status *string) ([]ArticleListItem, []stri
 	var compat map[string]any
 	_ = json.Unmarshal(raw, &compat)
 	result := []ArticleListItem{}
+	paths := articleViewPaths(*index.Articles)
 	for _, article := range *index.Articles {
 		if status != nil && article.Status != *status {
 			continue
@@ -183,8 +200,9 @@ func listArticleItems(project string, status *string) ([]ArticleListItem, []stri
 		prompt, thought := prompts[article.Path], thinking[ArticleOutputStem(article.Path)]
 		data["article_dir"], data["id"] = EffectiveArticleDir(config, article), strings.TrimRight(strings.TrimSuffix(article.Path, ".md"), "/")
 		data["origin"], data["article_present"], data["content_kind"] = origin, ArticleContentKind(project, article.Path) != "missing", ArticleContentKind(project, article.Path)
-		data["identity"], data["path"], data["mtime"], data["prompt"], data["thinking"] = article.Path, article.Path, mtime, prompt, thought
-		result = append(result, ArticleListItem{Article: article, Data: data, Prompt: prompt, Thinking: thought, Mtime: mtime, Project: project})
+		identity := articleViewIdentity(project, article.Path, paths)
+		data["identity"], data["path"], data["mtime"], data["prompt"], data["thinking"] = identity, article.Path, mtime, prompt, thought
+		result = append(result, ArticleListItem{Article: article, Identity: identity, Data: data, Prompt: prompt, Thinking: thought, Mtime: mtime, Project: project})
 	}
 	sort.SliceStable(result, func(i, j int) bool {
 		if result[i].Mtime == result[j].Mtime {
@@ -227,7 +245,9 @@ func ShowArticle(project, selector string) (ArticleListItem, []string, error) {
 			}
 		}
 	}
-	return ArticleListItem{Article: selected.article, Prompt: prompts[selected.article.Path], Thinking: thought, Project: project}, warnings, nil
+	path := selected.article.Path
+	identity := articleViewIdentity(project, path, articleViewPaths(*discovered.Articles))
+	return ArticleListItem{Article: selected.article, Identity: identity, Prompt: prompts[path], Thinking: thought, Project: project}, warnings, nil
 }
 
 func ArticleProjectRoots(root string) ([]string, error) {

@@ -67,7 +67,7 @@ func executeArticleList(command *cobra.Command, application *app.Context, args [
 			if item.Thinking != nil {
 				thought = "yes"
 			}
-			cells := output.TextCells(article.Path, article.Title, article.Status, prompt, thought, articleMtime(item.Mtime))
+			cells := output.TextCells(item.Identity, article.Title, article.Status, prompt, thought, articleMtime(item.Mtime))
 			cells[0].Path = true
 			cells[2] = articleStatusCell(article.Status)
 			view.Rows = append(view.Rows, cells)
