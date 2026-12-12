@@ -1,6 +1,7 @@
 package publish
 
 import (
+	"context"
 	"encoding/json"
 	"fmt"
 	"os"
@@ -111,6 +112,34 @@ func PrepareContent(raw string, config *model.MindConfig, article model.Article,
 		}
 	}
 	return raw
+}
+
+func imageSourcesUnsupported() error {
+	return output.Usage("--include-image-sources requires a built Legacy Article or category Mind Output and a local Markdown target", "")
+}
+
+func prepareLocalPayload(ctx context.Context, raw, project string, config *model.MindConfig, article model.Article, selected *model.Output, opts RunOptions, local *model.LocalRunOutcome) (string, bool, error) {
+	body := PrepareContent(raw, config, article, opts.StripFrontMatter, opts.KeepFrontMatter)
+	payload := body
+	if opts.IncludeImageSources {
+		var err error
+		payload, err = appendImageSources(ctx, body, project, local.Source, config, selected)
+		if err != nil {
+			return "", false, err
+		}
+		if opts.DryRun {
+			local.PreviewPayload = &payload
+		}
+	}
+	// Unmodified Legacy publication reports artifact size, not prepared size.
+	if opts.IncludeImageSources || selected != nil {
+		local.PayloadDigest = markdown.Digest(payload)
+		local.SizeBytes = uint64(len(payload))
+		if opts.ExpectedPayload != nil && *opts.ExpectedPayload != local.PayloadDigest {
+			return "", false, problem("stale_payload", "the target payload differs from the supplied digest", "inspect the current payload before approving")
+		}
+	}
+	return payload, payload != body, nil
 }
 
 func Transforms(raw, artifactDir string, target model.PublishTarget, project string) (string, model.PayloadTransforms, error) {

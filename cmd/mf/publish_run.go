@@ -46,7 +46,16 @@ func executePublishRun(c *cobra.Command, a *app.Context, args []string, stdout, 
 		o := result.Local
 		text = fmt.Sprintf("target      %s\ntype        local\narticle     %s\nsource      %s\ndestination %s\nsize        %d bytes\ndry_run     %t", o.TargetName, o.Article, o.Source, o.Destination, o.SizeBytes, o.DryRun)
 		if o.Result != "" {
-			text += fmt.Sprintf("\nresult      %s\nrevision    %s\npayload     %s", o.Result, o.Revision, o.PayloadDigest)
+			text += "\nresult      " + o.Result
+		}
+		if o.Revision != "" {
+			text += "\nrevision    " + o.Revision
+		}
+		if o.PayloadDigest != "" {
+			text += "\npayload     " + o.PayloadDigest
+		}
+		if o.PreviewPayload != nil {
+			text += "\n\n" + *o.PreviewPayload
 		}
 	} else {
 		o := result.YuquePrompt
@@ -65,5 +74,5 @@ func executePublishRun(c *cobra.Command, a *app.Context, args []string, stdout, 
 }
 
 func publishRunOptions(c *cobra.Command) publish.RunOptions {
-	return publish.RunOptions{Context: c.Context(), Target: optionalFlag(c, "target"), Revision: optionalFlag(c, "revision"), ExpectedPayload: optionalFlag(c, "payload-sha256"), DryRun: boolFlag(c, "dry-run"), Force: boolFlag(c, "force"), StripFrontMatter: boolFlag(c, "strip-front-matter"), KeepFrontMatter: boolFlag(c, "keep-front-matter")}
+	return publish.RunOptions{Context: c.Context(), Target: optionalFlag(c, "target"), Revision: optionalFlag(c, "revision"), ExpectedPayload: optionalFlag(c, "payload-sha256"), DryRun: boolFlag(c, "dry-run"), Force: boolFlag(c, "force"), StripFrontMatter: boolFlag(c, "strip-front-matter"), KeepFrontMatter: boolFlag(c, "keep-front-matter"), IncludeImageSources: boolFlag(c, "include-image-sources")}
 }

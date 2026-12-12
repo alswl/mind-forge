@@ -30,6 +30,10 @@ func executeAssetUpdate(command *cobra.Command, application *app.Context, args [
 	view.RepoRoot = project
 	service := asset.Service{}
 	dryRun := boolFlag(command, "dry-run")
+	patch := assetProvenance(command)
+	if patch.Present() && (len(args) != 1 || boolFlag(command, "all") || flagPresent(command, "set-url") || flagPresent(command, "channel")) {
+		return output.Usage("Asset provenance options require a single <PATH> without channel or bulk options", "run mf asset update <PATH> --source-url <URL> or --description <TEXT>")
+	}
 	result := output.VerbResult{Kind: "asset", DryRun: dryRun, Details: map[string]any{}}
 	{
 
@@ -66,18 +70,20 @@ func executeAssetUpdate(command *cobra.Command, application *app.Context, args [
 			}
 			return renderAssetUpdates(stdout, &view, items, dryRun)
 		}
-		report, err := service.UpdateOne(project, application.CWD, args[0], dryRun)
+		report, err := service.UpdateOneWithProvenance(project, application.CWD, args[0], dryRun, patch)
 		if err != nil {
 			return err
 		}
 		result.Verb, result.Identity, result.Path = output.Update, report.Path, &report.Path
 		changes := map[string]any{}
-		if report.Changed {
+		if report.OldSize != report.NewSize || report.OldHash != report.NewHash {
 			changes["size"] = map[string]any{"from": report.OldSize, "to": report.NewSize}
 			changes["hash"] = map[string]any{"from": report.OldHash, "to": report.NewHash}
 		}
+		for key, value := range report.Provenance {
+			changes[key] = value
+		}
 		result.Details = map[string]any{"changes": changes, "changed": report.Changed}
+		return renderAssetMutation(stdout, &view, result, report.Provenance)
 	}
-
-	return renderProjectVerb(stdout, &view, result)
 }

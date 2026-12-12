@@ -6,17 +6,18 @@ type EffectiveDateOut struct {
 }
 
 type LocalRunOutcome struct {
-	TargetName    string               `json:"target_name"`
-	Article       string               `json:"article"`
-	Source        string               `json:"source"`
-	Destination   string               `json:"destination"`
-	SizeBytes     uint64               `json:"size_bytes"`
-	DryRun        bool                 `json:"dry_run"`
-	EffectiveDate *EffectiveDateOut    `json:"effective_date,omitempty"`
-	Result        string               `json:"result,omitempty"`
-	Revision      string               `json:"revision,omitempty"`
-	PayloadDigest string               `json:"payload_sha256,omitempty"`
-	Receipt       *PublicationEvidence `json:"receipt,omitempty"`
+	TargetName     string               `json:"target_name"`
+	Article        string               `json:"article"`
+	Source         string               `json:"source"`
+	Destination    string               `json:"destination"`
+	SizeBytes      uint64               `json:"size_bytes"`
+	DryRun         bool                 `json:"dry_run"`
+	EffectiveDate  *EffectiveDateOut    `json:"effective_date,omitempty"`
+	Result         string               `json:"result,omitempty"`
+	Revision       string               `json:"revision,omitempty"`
+	PayloadDigest  string               `json:"payload_sha256,omitempty"`
+	PreviewPayload *string              `json:"payload,omitempty"`
+	Receipt        *PublicationEvidence `json:"receipt,omitempty"`
 }
 
 type YuquePromptRunOutcome struct {

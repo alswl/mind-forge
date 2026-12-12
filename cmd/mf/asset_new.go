@@ -4,6 +4,7 @@ import (
 	"io"
 
 	"github.com/alswl/mind-forge/internal/output"
+	"github.com/alswl/mind-forge/pkg/common/model"
 	app "github.com/alswl/mind-forge/pkg/config"
 	"github.com/alswl/mind-forge/pkg/services/asset"
 	"github.com/spf13/cobra"
@@ -30,6 +31,11 @@ func executeAssetNew(command *cobra.Command, application *app.Context, args []st
 	service := asset.Service{}
 	dryRun := boolFlag(command, "dry-run")
 	result := output.VerbResult{Kind: "asset", DryRun: dryRun, Details: map[string]any{}}
+	patch := assetProvenance(command)
+	if err := patch.Validate(); err != nil {
+		return err
+	}
+	fields := patch.Apply(&model.Asset{})
 	switch {
 	default:
 
@@ -39,10 +45,13 @@ func executeAssetNew(command *cobra.Command, application *app.Context, args []st
 			name := preview.Name
 			result.Identity, result.Path = name, &name
 			result.Details["source"] = preview.Source
+			if len(fields) > 0 {
+				result.Details["changes"] = fields
+			}
 			break
 		}
 		tags, _ := command.Flags().GetStringArray("tag")
-		item, err := service.Add(project, application.CWD, args[0], asset.AddOptions{Name: optionalFlag(command, "name"), Tags: tags, Link: boolFlag(command, "link"), Force: boolFlag(command, "force")})
+		item, err := service.Add(project, application.CWD, args[0], asset.AddOptions{Name: optionalFlag(command, "name"), Tags: tags, Link: boolFlag(command, "link"), Force: boolFlag(command, "force"), Provenance: patch})
 		if err != nil {
 			return err
 		}
@@ -52,7 +61,13 @@ func executeAssetNew(command *cobra.Command, application *app.Context, args []st
 			mode = "link"
 		}
 		result.Details = map[string]any{"name": item.Name, "type": item.Kind, "path": item.Path, "size": item.Size, "hash": item.Hash, "tags": item.Tags, "added_at": item.AddedAt, "mode": mode}
+		if item.SourceURL != nil {
+			result.Details["source_url"] = *item.SourceURL
+		}
+		if item.Description != nil {
+			result.Details["description"] = *item.Description
+		}
 	}
 
-	return renderProjectVerb(stdout, &view, result)
+	return renderAssetMutation(stdout, &view, result, fields)
 }

@@ -54,6 +54,12 @@ func executeAssetShowDetails(command *cobra.Command, application *app.Context, a
 	if len(item.Tags) > 0 {
 		block.Fields = append(block.Fields, output.ShowField{Label: "Tags", Value: output.ShowValue{Text: strings.Join(item.Tags, ", ")}})
 	}
+	if item.SourceURL != nil {
+		block.Fields = append(block.Fields, output.ShowField{Label: "Source URL", Value: output.ShowValue{Text: *item.SourceURL}})
+	}
+	if item.Description != nil {
+		block.Fields = append(block.Fields, output.ShowField{Label: "Description", Value: output.ShowValue{Text: *item.Description}})
+	}
 	block.Fields = append(block.Fields, output.ShowField{Label: "Added", Value: output.ShowValue{Text: item.AddedAt}})
 	if application.Format == "json" {
 		extra, err := jsonObject(item)

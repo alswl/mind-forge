@@ -542,6 +542,13 @@ With `<PATH>`, recompute the asset's size/hash from disk; with `--all`, recomput
 `--channel <CHANNEL>` — Set project publish channel (legacy publish form; only without `<PATH>`)
 `--all` — Update all assets (mutually exclusive with `<PATH>`)
 
+Use `--source-url <URL>` and `--description <TEXT>` on `asset new` or
+`asset update <PATH>` to record Asset provenance. Use an absolute HTTP or
+HTTPS URL and a single-line description. Omit a field to preserve it during
+update, or pass an empty string to clear it. Inspect the saved fields with
+`asset show` or `asset list --json`. The legacy channel URL uses the separate
+`--set-url` option.
+
 **`mf asset rename <OLD_PATH> <NEW_PATH>`** — Rename an asset.
 
 **`mf asset move <PATH> --to-project <PROJECT>`** — Move an asset to another project. `--dry-run` safe.
@@ -735,6 +742,12 @@ with `result: "prompt_generated"` for an Output. It produces no publication
 receipt. Legacy Articles retain their existing target selection and behavior,
 including an optional configured `publish.default_target`. Publishers can be
 defined in project `mind.yaml` or repository `.mind-forge/publisher/`.
+
+To disclose sources for used images in a supported local Markdown publication,
+preview with `--include-image-sources --target NAME --dry-run --json` and
+review `data.payload` and its digest. For an Output, use the same inclusion
+and front matter options for target approval and delivery. Legacy delivery
+also requires the exact preview digest. See the [publish guide](../../docs/guide/build-and-publish.md#image-sources-in-local-markdown) for examples.
 
 **`mf publish update <ARTICLE>`**
 Update a `publish_records` entry in `mind-index.yaml`.

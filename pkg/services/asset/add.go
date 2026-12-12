@@ -14,6 +14,7 @@ type AddOptions struct {
 	Name        *string
 	Tags        []string
 	Link, Force bool
+	Provenance  Provenance
 }
 
 func fileExists(name string) error {
@@ -22,6 +23,9 @@ func fileExists(name string) error {
 }
 
 func (service Service) Add(project, cwd, input string, options AddOptions) (model.Asset, error) {
+	if err := options.Provenance.Validate(); err != nil {
+		return model.Asset{}, err
+	}
 	canonical, err := filepath.EvalSymlinks(joinPath(cwd, input))
 	if err != nil {
 		return model.Asset{}, err
@@ -38,9 +42,6 @@ func (service Service) Add(project, cwd, input string, options AddOptions) (mode
 		return model.Asset{}, err
 	}
 	directory := joinPath(project, layout.Assets)
-	if err := os.MkdirAll(directory, 0755); err != nil {
-		return model.Asset{}, err
-	}
 	basename := assetFileName(input)
 	if basename == "" {
 		return model.Asset{}, output.Usage("cannot extract filename from '"+input+"'", "")
@@ -65,11 +66,19 @@ func (service Service) Add(project, cwd, input string, options AddOptions) (mode
 		name = *options.Name
 	}
 	item := model.Asset{Name: name, Kind: InferKind(destination), Path: layout.Assets + "/" + basename, Size: size, Hash: hash, Tags: append(model.JSONArray[string]{}, options.Tags...), AddedAt: service.timestamp()}
+	options.Provenance.Apply(&item)
 	document, err := readIndex(project)
 	if err != nil {
 		return model.Asset{}, err
 	}
 	items := assetEntries(document.Value)
+	if options.Provenance.Present() {
+		for _, prior := range items {
+			if prior.Path == item.Path && !options.Force || prior.Name == item.Name && prior.Path != item.Path {
+				return model.Asset{}, output.Usage("an Asset entry already claims this name or path", "choose a unique name or explicitly replace the existing Asset")
+			}
+		}
+	}
 	if options.Force {
 		kept := []model.Asset{}
 		for _, prior := range items {
@@ -94,6 +103,9 @@ func (service Service) Add(project, cwd, input string, options AddOptions) (mode
 		}
 	}
 	mode := info.Mode() & (os.ModePerm | os.ModeSetuid | os.ModeSetgid | os.ModeSticky)
+	if err := os.MkdirAll(directory, 0755); err != nil {
+		return model.Asset{}, err
+	}
 	err = store.PublishFile(destination, raw, mode, link, func() (bool, error) { return service.save(project, document, updated) })
 	return item, err
 }
