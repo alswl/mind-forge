@@ -72,6 +72,8 @@ This document contains the help content for the `mf` command-line program.
 * [`mf thinking show`↴](#mf-thinking-show)
 * [`mf source`↴](#mf-source)
 * [`mf source list`↴](#mf-source-list)
+* [`mf source verify`↴](#mf-source-verify)
+* [`mf source snapshot`↴](#mf-source-snapshot)
 * [`mf source new`↴](#mf-source-new)
 * [`mf source update`↴](#mf-source-update)
 * [`mf source index`↴](#mf-source-index)
@@ -1973,6 +1975,8 @@ Manage content sources
 ###### **Subcommands:**
 
 * `list` — List sources
+* `verify` — Verify the page response for reviewed collection URLs without saving bodies
+* `snapshot` — Save original bytes from reviewed collection URLs
 * `new` — Create a source
 * `update` — Update a source
 * `index` — Index sources
@@ -2024,6 +2028,64 @@ Examples (use a disposable directory for setup):
 ```
 
 
+## `mf source verify`
+
+Verify the page response for reviewed collection URLs without saving bodies
+
+**Usage:** `mf source verify [OPTIONS] <SOURCE>`
+
+###### **Arguments:**
+
+* `<SOURCE>`
+
+###### **Options:**
+
+* `--entry <N>` — Select a one-based collection entry
+* `-n`, `--dry-run` — Preview without network requests or writes
+* `-p`, `--project <NAME_OR_PATH>` — Project name or path
+
+```text
+Examples (use a disposable directory for setup):
+  Prerequisites:
+    mf init .
+    mf project new projects/lab --root .
+    printf '[Example](https://example.com/) Example evidence.\n' > collection.md
+    mf source new collection.md --collection --name evidence -p lab --root .
+  Command:
+    mf source verify evidence -p lab --entry 1 --dry-run --root .
+  Effect: Preview the selected entry without a network request or file write.
+```
+
+
+## `mf source snapshot`
+
+Save original bytes from reviewed collection URLs
+
+**Usage:** `mf source snapshot [OPTIONS] <SOURCE>`
+
+###### **Arguments:**
+
+* `<SOURCE>`
+
+###### **Options:**
+
+* `--entry <N>` — Select a one-based collection entry
+* `-n`, `--dry-run` — Preview without network requests or writes
+* `-p`, `--project <NAME_OR_PATH>` — Project name or path
+
+```text
+Examples (use a disposable directory for setup):
+  Prerequisites:
+    mf init .
+    mf project new projects/lab --root .
+    printf '[Example](https://example.com/) Example evidence.\n' > collection.md
+    mf source new collection.md --collection --name evidence -p lab --root .
+  Command:
+    mf source snapshot evidence -p lab --entry 1 --dry-run --root .
+  Effect: Preview the selected entry without a network request or file write.
+```
+
+
 ## `mf source new`
 
 Create a source
@@ -2036,6 +2098,7 @@ Create a source
 
 ###### **Options:**
 
+* `--collection` — Register a Markdown link collection without network access
 * `--name <NAME>` — Override the source name derived from the input
 * `--file-kind <FILE_KIND>` — File kind (mf primary). Use --source-kind for mind channel type
 

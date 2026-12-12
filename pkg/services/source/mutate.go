@@ -1,6 +1,7 @@
 package source
 
 import (
+	"context"
 	"errors"
 	"os"
 	"path/filepath"
@@ -10,6 +11,7 @@ import (
 	"github.com/alswl/mind-forge/pkg/common/model"
 	output "github.com/alswl/mind-forge/pkg/common/outcome"
 	"github.com/alswl/mind-forge/pkg/dal/store"
+	"github.com/alswl/mind-forge/pkg/managers/lifecycle"
 	"github.com/alswl/mind-forge/pkg/services/content"
 )
 
@@ -17,14 +19,16 @@ type RenameOutcome struct {
 	Before, After model.Source
 	DryRun        bool
 }
-type MoveOutcome struct {
-	Name    string `json:"name"`
-	OldPath string `json:"old_path"`
-	NewPath string `json:"new_path"`
-	DryRun  bool   `json:"dry_run"`
-}
+type MoveOutcome = lifecycle.CollectionMoveOutcome
 
 func (service Service) Rename(project, cwd, name, target string, force, dryRun bool) (RenameOutcome, error) {
+	return service.RenameContext(context.Background(), project, cwd, name, target, force, dryRun)
+}
+
+func (service Service) RenameContext(ctx context.Context, project, cwd, name, target string, force, dryRun bool) (RenameOutcome, error) {
+	if err := ctx.Err(); err != nil {
+		return RenameOutcome{}, err
+	}
 	result := RenameOutcome{DryRun: dryRun}
 	if strings.TrimSpace(name) == "" {
 		return result, output.Usage("old source name must not be empty", "")
@@ -32,11 +36,36 @@ func (service Service) Rename(project, cwd, name, target string, force, dryRun b
 	if strings.TrimSpace(target) == "" {
 		return result, output.Usage("rename target must not be empty", "")
 	}
+	layout, layoutErr := projectLayout(project)
+	targetPath := target
+	if !filepath.IsAbs(targetPath) {
+		targetPath = filepath.Join(cwd, targetPath)
+	}
+	targetRelative, relErr := relativePath(project, targetPath)
+	requestedName := filepath.Base(filepath.Dir(targetRelative))
+	if layoutErr == nil && relErr == nil && collectionName.MatchString(requestedName) && filepath.ToSlash(targetRelative) == collectionLocation(layout.Sources, requestedName) {
+		committed, err := recoverLocalCollection(ctx, project, layout.Sources, name, "rename", requestedName, dryRun)
+		if err != nil {
+			return result, err
+		}
+		if committed {
+			relative := collectionLocation(layout.Sources, requestedName)
+			if filepath.Base(name) == store.CollectionDescriptor {
+				name = filepath.Base(filepath.Dir(name))
+			}
+			result.Before.Name, result.After.Name, result.After.Path = name, requestedName, &relative
+			return result, nil
+		}
+	}
 	document, err := readIndex(project)
 	if err != nil {
 		return result, err
 	}
 	items := sourceEntries(document.Value)
+	name, err = ResolveSelector(items, name)
+	if err != nil {
+		return result, err
+	}
 	pos := -1
 	for i, item := range items {
 		if item.Name == name {
@@ -46,6 +75,9 @@ func (service Service) Rename(project, cwd, name, target string, force, dryRun b
 	}
 	if pos < 0 {
 		return result, notFound(name)
+	}
+	if items[pos].Collection != nil {
+		return service.renameCollection(ctx, project, cwd, target, document, items, pos, force, dryRun)
 	}
 	resolved, err := content.ResolvePathSelector(target, cwd, &project, "project")
 	if err != nil {
@@ -89,6 +121,9 @@ func (service Service) Rename(project, cwd, name, target string, force, dryRun b
 	if dryRun {
 		return result, nil
 	}
+	if err := ctx.Err(); err != nil {
+		return result, err
+	}
 	var pending *store.PendingRename
 	if oldFull != "" && oldFull != resolved {
 		if _, err := os.Stat(oldFull); err == nil {
@@ -101,7 +136,7 @@ func (service Service) Rename(project, cwd, name, target string, force, dryRun b
 	items[pos] = result.After
 	updated := document.Value
 	updated.Sources = &items
-	published, err := service.save(project, document, updated)
+	published, err := service.saveWithContext(ctx, project, document, updated)
 	if pending != nil {
 		if err != nil && !published {
 			return result, errors.Join(err, pending.Rollback())
@@ -114,24 +149,38 @@ func (service Service) Rename(project, cwd, name, target string, force, dryRun b
 func stringPointer(value string) *string { return &value }
 
 func (service Service) Move(project, target, selector string, dryRun bool) (MoveOutcome, error) {
+	return service.MoveContext(context.Background(), project, target, selector, dryRun)
+}
+
+func (service Service) MoveContext(ctx context.Context, project, target, selector string, dryRun bool) (MoveOutcome, error) {
+	if err := ctx.Err(); err != nil {
+		return MoveOutcome{}, err
+	}
 	result := MoveOutcome{DryRun: dryRun}
 	if project == target {
 		return result, output.Usage("source and destination projects must differ", "")
+	}
+	if recovered, err := service.recoverCollectionMove(ctx, project, target, selector, dryRun); recovered != nil || err != nil {
+		if recovered != nil {
+			return *recovered, err
+		}
+		return result, err
 	}
 	document, err := readIndex(project)
 	if err != nil {
 		return result, err
 	}
 	items := sourceEntries(document.Value)
-	pos := -1
-	for i, item := range items {
-		if item.Name == selector || item.Path != nil && *item.Path == selector {
-			pos = i
-			break
-		}
+	name, err := ResolveSelector(items, selector)
+	if err != nil {
+		return result, err
 	}
-	if pos < 0 {
-		return result, notFound(selector)
+	pos := 0
+	for items[pos].Name != name {
+		pos++
+	}
+	if items[pos].Collection != nil {
+		return service.moveCollection(ctx, project, target, document, items, pos, dryRun)
 	}
 	entry := items[pos]
 	if entry.Path == nil {
@@ -163,6 +212,9 @@ func (service Service) Move(project, target, selector string, dryRun bool) (Move
 	if _, err := os.Stat(newFull); err == nil {
 		return result, output.Usage("destination source path '"+newPath+"' already exists", "remove the destination path before moving")
 	}
+	if err := ctx.Err(); err != nil {
+		return result, err
+	}
 	if err := os.MkdirAll(filepath.Dir(newFull), 0755); err != nil {
 		return result, err
 	}
@@ -173,7 +225,7 @@ func (service Service) Move(project, target, selector string, dryRun bool) (Move
 	items = append(items[:pos], items[pos+1:]...)
 	updated := document.Value
 	updated.Sources = &items
-	sourcePublished, sourceError := service.save(project, document, updated)
+	sourcePublished, sourceError := service.saveWithContext(ctx, project, document, updated)
 	if sourceError != nil && !sourcePublished {
 		return result, errors.Join(sourceError, pending.Rollback())
 	}
@@ -181,7 +233,7 @@ func (service Service) Move(project, target, selector string, dryRun bool) (Move
 	targetItems = append(targetItems, entry)
 	targetIndex := destination.Value
 	targetIndex.Sources = &targetItems
-	targetPublished, targetError := service.save(target, destination, targetIndex)
+	targetPublished, targetError := service.saveWithContext(ctx, target, destination, targetIndex)
 	if targetError != nil && !targetPublished {
 		_, restoreError := service.save(project, document, document.Value)
 		return result, errors.Join(sourceError, targetError, pending.Rollback(), restoreError)
@@ -190,7 +242,31 @@ func (service Service) Move(project, target, selector string, dryRun bool) (Move
 }
 
 func (service Service) Remove(project, selector string, keepFile, force, dryRun bool) (model.SourceRemoveReport, error) {
+	return service.RemoveContext(context.Background(), project, selector, keepFile, force, dryRun)
+}
+
+func (service Service) RemoveContext(ctx context.Context, project, selector string, keepFile, force, dryRun bool) (model.SourceRemoveReport, error) {
+	if err := ctx.Err(); err != nil {
+		return model.SourceRemoveReport{}, err
+	}
 	report := model.SourceRemoveReport{Force: force, DryRun: dryRun, References: model.JSONArray[model.Reference]{}, SideEffects: model.JSONArray[model.PlannedChange]{}}
+	layout, layoutErr := projectLayout(project)
+	if layoutErr == nil && !keepFile {
+		committed, err := recoverLocalCollection(ctx, project, layout.Sources, selector, "remove", "", dryRun)
+		if err != nil {
+			return report, err
+		}
+		if committed {
+			name := selector
+			if filepath.Base(name) == store.CollectionDescriptor {
+				name = filepath.Base(filepath.Dir(name))
+			}
+			relative := collectionLocation(layout.Sources, name)
+			report.Source = model.Source{Name: name, Path: &relative}
+			report.FileDeleted = true
+			return report, nil
+		}
+	}
 	document, err := readIndex(project)
 	if err != nil {
 		return report, err
@@ -211,21 +287,44 @@ func (service Service) Remove(project, selector string, keepFile, force, dryRun 
 		return report, notFound(selector)
 	}
 	report.Source = items[pos]
-	if document.Value.Articles != nil {
+	if report.Source.Collection != nil {
+		if !keepFile && !force {
+			refs, err := collectionReferences(ctx, project, report.Source, document.Value.Articles)
+			if err != nil {
+				return report, err
+			}
+			report.References = append(report.References, refs...)
+			if err := refuseCollectionReferences(name, refs); err != nil {
+				return report, err
+			}
+		}
+	} else if document.Value.Articles != nil {
 		for _, article := range *document.Value.Articles {
 			path := article.Path
 			report.References = append(report.References, model.Reference{FromKind: "article", FromID: article.Title, FromPath: &path, Kind: "index"})
 		}
 	}
-	if len(report.References) > 0 && !force {
+	if report.Source.Collection == nil && len(report.References) > 0 && !force {
 		names := []string{}
 		for _, ref := range report.References {
 			names = append(names, ref.FromID)
 		}
 		return report, output.Usage("source '"+name+"' is referenced by: "+strings.Join(names, ", ")+". Use --force to remove anyway.", "check which articles reference this source before removal")
 	}
+	if report.Source.Collection != nil {
+		if layoutErr != nil {
+			return report, layoutErr
+		}
+		if err := store.ValidateCollectionBundle(ctx, project, layout.Sources, report.Source); err != nil {
+			return report, err
+		}
+		if !keepFile {
+			report.FileDeleted = true
+			report.SideEffects = append(report.SideEffects, model.PlannedChange{Op: "remove_directory", Path: filepath.Dir(joinPath(project, *report.Source.Path))})
+		}
+	}
 	file := ""
-	if !keepFile && fileKind(report.Source.Kind) && report.Source.Path != nil {
+	if report.Source.Collection == nil && !keepFile && fileKind(report.Source.Kind) && report.Source.Path != nil {
 		candidate := joinPath(project, *report.Source.Path)
 		if info, err := os.Stat(candidate); err == nil {
 			if info.IsDir() {
@@ -243,6 +342,23 @@ func (service Service) Remove(project, selector string, keepFile, force, dryRun 
 	if dryRun {
 		return report, nil
 	}
+	if report.Source.Collection != nil {
+		updated := document.Value
+		items = append(items[:pos], items[pos+1:]...)
+		updated.Sources = &items
+		if err := ctx.Err(); err != nil {
+			return report, err
+		}
+		if keepFile {
+			_, err := service.saveCollection(project, document, updated)
+			return report, err
+		}
+		err := service.applyLocalCollection(ctx, project, layout.Sources, lifecycle.CollectionChange{Operation: "remove", Name: name, Tree: store.RegisteredCollectionTree(report.Source)}, document, updated, nil)
+		return report, err
+	}
+	if err := ctx.Err(); err != nil {
+		return report, err
+	}
 	var pending *store.PendingRename
 	directory := ""
 	if file != "" {
@@ -259,7 +375,7 @@ func (service Service) Remove(project, selector string, keepFile, force, dryRun 
 	items = append(items[:pos], items[pos+1:]...)
 	updated := document.Value
 	updated.Sources = &items
-	published, err := service.save(project, document, updated)
+	published, err := service.saveWithContext(ctx, project, document, updated)
 	if pending != nil && err != nil && !published {
 		if restore := pending.Rollback(); restore != nil {
 			return report, errors.Join(err, restore)

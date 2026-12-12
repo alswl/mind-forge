@@ -38,17 +38,9 @@ func executeSourceRename(command *cobra.Command, application *app.Context, args 
 			return err
 		}
 
-		items, err := source.List(project, nil, nil)
-		if err != nil {
-			return err
-		}
-		name, err := source.ResolveSelector(items, args[0])
-		if err != nil {
-			return err
-		}
 		{
 
-			report, err := service.Rename(project, application.CWD, name, args[1], boolFlag(command, "force"), dryRun)
+			report, err := service.RenameContext(command.Context(), project, application.CWD, args[0], args[1], boolFlag(command, "force"), dryRun)
 			if err != nil {
 				return err
 			}

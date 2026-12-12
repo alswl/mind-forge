@@ -1,6 +1,7 @@
 package main
 
 import (
+	"fmt"
 	"io"
 
 	"github.com/alswl/mind-forge/internal/output"
@@ -43,6 +44,9 @@ func executeSourceIndex(command *cobra.Command, application *app.Context, args [
 
 	result.Verb = output.Index
 	result.Details = map[string]any{"added": report.Added, "removed": report.Removed, "kept_count": report.KeptCount, "scanned_count": uint64(len(report.Added)+len(report.Removed)) + report.KeptCount}
+	if len(report.Conflicts) > 0 {
+		result.Details["conflicts"] = report.Conflicts
+	}
 	if application.Format == "json" {
 		if application.Quiet {
 			return nil
@@ -52,5 +56,15 @@ func executeSourceIndex(command *cobra.Command, application *app.Context, args [
 		return output.RenderSuccess(stdout, "json", data)
 	}
 
-	return renderProjectVerb(stdout, &view, result)
+	if err := renderProjectVerb(stdout, &view, result); err != nil {
+		return err
+	}
+	if !application.Quiet {
+		for _, conflict := range report.Conflicts {
+			if _, err := fmt.Fprintf(stdout, "name conflict (skipped): %s (%s)\n", conflict.Name, conflict.Path); err != nil {
+				return err
+			}
+		}
+	}
+	return nil
 }

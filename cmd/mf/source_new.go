@@ -35,8 +35,8 @@ func executeSourceNew(command *cobra.Command, application *app.Context, args []s
 	if err != nil {
 		return err
 	}
-	options := source.AddOptions{Name: optionalFlag(command, "name"), Kind: kind, SourceKind: optionalFlag(command, "source-kind"), Link: boolFlag(command, "link"), Force: boolFlag(command, "force"), RegisterOnly: boolFlag(command, "register-only"), DryRun: dryRun}
-	if dryRun && !options.RegisterOnly {
+	options := source.AddOptions{Collection: boolFlag(command, "collection"), Name: optionalFlag(command, "name"), Kind: kind, SourceKind: optionalFlag(command, "source-kind"), Link: boolFlag(command, "link"), Force: boolFlag(command, "force"), RegisterOnly: boolFlag(command, "register-only"), DryRun: dryRun}
+	if dryRun && !options.RegisterOnly && !options.Collection {
 		preview := source.PreviewNew(args[0], options.Name)
 		name := preview.Name
 		result.Verb, result.Identity, result.Path = output.Add, name, &name
@@ -50,6 +50,10 @@ func executeSourceNew(command *cobra.Command, application *app.Context, args []s
 	item := outcome.Source
 	result.Verb, result.Identity, result.Path = output.Add, item.Name, item.Path
 	result.Details = map[string]any{"name": item.Name, "type": item.Kind, "url": item.URL, "path": item.Path, "added_at": item.AddedAt, "updated_at": item.UpdatedAt, "mode": outcome.Mode, "replaced": outcome.Replaced}
+	if item.Collection != nil {
+		result.Details["entry_count"] = len(item.Collection.Entries)
+		result.Details["changed"] = outcome.Changed
+	}
 	if outcome.ReplacedLocation != nil {
 		result.Details["replaced_location"] = *outcome.ReplacedLocation
 	}

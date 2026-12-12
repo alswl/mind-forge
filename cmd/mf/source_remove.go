@@ -39,7 +39,7 @@ func executeSourceRemove(command *cobra.Command, application *app.Context, args 
 		return err
 	}
 	dryRun := boolFlag(command, "dry-run")
-	report, err := (source.Service{}).Remove(project, args[0], boolFlag(command, "keep-file"), boolFlag(command, "force"), dryRun)
+	report, err := (source.Service{}).RemoveContext(command.Context(), project, args[0], boolFlag(command, "keep-file"), boolFlag(command, "force"), dryRun)
 	if err != nil {
 		return err
 	}

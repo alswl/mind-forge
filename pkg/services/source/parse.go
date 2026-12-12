@@ -93,6 +93,19 @@ func ResolveSelector(items []model.Source, selector string) (string, error) {
 			matches = append(matches, item)
 		}
 	}
+	if len(matches) == 1 {
+		name := matches[0].Name
+		hasCollection, count := false, 0
+		for _, item := range items {
+			if item.Name == name {
+				count++
+				hasCollection = hasCollection || item.Collection != nil
+			}
+		}
+		if hasCollection && count > 1 {
+			return "", output.Usage("source name '"+name+"' belongs to multiple registrations", "resolve duplicate Source names in mind-index.yaml before selecting this collection")
+		}
+	}
 	switch len(matches) {
 	case 0:
 		hint := "use `mf source list` to see available sources"

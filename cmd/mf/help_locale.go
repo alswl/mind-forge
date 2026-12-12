@@ -48,7 +48,7 @@ func localizedHelp(item CommandSpec, source string, printer *i18n.Printer) strin
 
 func localizedHelpPath(path string) bool {
 	switch path {
-	case "", "mind", "mind list", "mind show", "term", "term list", "term remove":
+	case "", "mind", "mind list", "mind show", "term", "term list", "term remove", "source verify", "source snapshot":
 		return true
 	default:
 		return false
@@ -59,7 +59,7 @@ func helpAboutKey(path string) string {
 	switch path {
 	case "":
 		return "help.root.about"
-	case "mind", "term", "term list", "term remove", "report":
+	case "mind", "term", "term list", "term remove", "report", "source verify", "source snapshot":
 		return "help." + strings.ReplaceAll(path, " ", ".") + ".about"
 	}
 	return ""

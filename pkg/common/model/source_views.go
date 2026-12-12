@@ -9,6 +9,7 @@ type SourceIndexEntry struct {
 type SourceIndexReport struct {
 	Added     JSONArray[SourceIndexEntry] `json:"added"`
 	Removed   JSONArray[SourceIndexEntry] `json:"removed"`
+	Conflicts JSONArray[SourceIndexEntry] `json:"conflicts,omitempty"`
 	KeptCount uint64                      `json:"kept_count"`
 	DryRun    bool                        `json:"dry_run"`
 }

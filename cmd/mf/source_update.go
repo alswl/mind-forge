@@ -33,7 +33,10 @@ func executeSourceUpdate(command *cobra.Command, application *app.Context, args 
 	result := output.VerbResult{Kind: "source", DryRun: dryRun, Details: map[string]any{}}
 	name, err := source.ResolveUpdateRequest(project, args[0])
 	if err != nil {
-		return err
+		if dryRun || optionalFlag(command, "rename") == nil || optionalFlag(command, "url") != nil {
+			return err
+		}
+		name = args[0]
 	}
 
 	rename, url := optionalFlag(command, "rename"), optionalFlag(command, "url")
@@ -51,7 +54,7 @@ func executeSourceUpdate(command *cobra.Command, application *app.Context, args 
 		result.Identity = *rename
 	}
 	if !dryRun {
-		item, err := service.Update(project, name, rename, url)
+		item, err := service.UpdateContext(command.Context(), project, args[0], rename, url)
 		if err != nil {
 			return err
 		}
