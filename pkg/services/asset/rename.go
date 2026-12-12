@@ -180,6 +180,11 @@ func PlanRename(ctx context.Context, root, project, selector, target string, for
 		after[name] = entry
 	}
 	if old != newPath {
+		if !force && slices.ContainsFunc(items, func(item model.Asset) bool {
+			return path.Clean(item.Path) == newPath
+		}) {
+			return result, output.Usage("an asset at '"+newPath+"' already exists", "use --force to overwrite")
+		}
 		if err := result.relocate(ctx, before, after, parents, force); err != nil {
 			return result, err
 		}
@@ -190,9 +195,6 @@ func PlanRename(ctx context.Context, root, project, selector, target string, for
 				continue
 			}
 			if path.Clean(item.Path) == newPath {
-				if !force {
-					return result, output.Usage("an asset at '"+newPath+"' already exists", "use --force to overwrite")
-				}
 				replaced = append(replaced, i)
 			} else if item.Name == name {
 				return result, output.Usage("duplicate asset name: "+name, "choose a unique destination name")

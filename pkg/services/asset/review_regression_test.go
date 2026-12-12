@@ -6,6 +6,7 @@ import (
 	"path/filepath"
 	"testing"
 
+	"github.com/alswl/mind-forge/pkg/common/outcome"
 	"github.com/alswl/mind-forge/pkg/managers/lifecycle"
 	"github.com/stretchr/testify/require"
 )
@@ -95,4 +96,46 @@ func TestCanceledAssetPlanningAndScan(t *testing.T) {
 	_, err = lifecycle.SnapshotFilesContext(ctx, root, []string{"missing"})
 	require.ErrorIs(t, err, context.Canceled)
 	require.NoDirExists(t, filepath.Join(root, ".mind-forge"))
+}
+
+func TestRenameConflictDiagnosticsPreservePrecedence(t *testing.T) {
+	for _, tc := range []struct {
+		name       string
+		selector   string
+		registered bool
+		kind       string
+		message    string
+	}{
+		{"registered target", "named", true, "usage", "an asset at 'assets/target.png' already exists"},
+		{"unregistered file", "named", false, "file_exists", "refusing to overwrite existing file: assets/target.png"},
+		{"unknown selector", "unknown", true, "not_found", "asset 'unknown' not found"},
+	} {
+		t.Run(tc.name, func(t *testing.T) {
+			root, project := renameFixture(t)
+			if tc.registered {
+				input := putAsset(t, t.TempDir(), "target.png", "target bytes")
+				_, err := (Service{}).Add(project, project, input, AddOptions{})
+				require.NoError(t, err)
+			} else {
+				putAsset(t, project, "assets/target.png", "target bytes")
+			}
+			before, err := lifecycle.SnapshotFiles(root, []string{"."})
+			require.NoError(t, err)
+			assertDiagnostic := func(err error) {
+				t.Helper()
+				var failure *outcome.Error
+				require.ErrorAs(t, err, &failure)
+				require.Equal(t, tc.kind, failure.Kind)
+				require.Equal(t, tc.message, failure.Message)
+			}
+			_, err = PlanRename(t.Context(), root, project, tc.selector, "assets/target.png", false)
+			assertDiagnostic(err)
+			assertDiagnostic((Service{}).Rename(project, tc.selector, "assets/target.png", false))
+			after, err := lifecycle.SnapshotFiles(root, []string{"."})
+			require.NoError(t, err)
+			require.Equal(t, before, after)
+			require.NoDirExists(t, filepath.Join(root, ".mind-forge"))
+			require.NoDirExists(t, filepath.Join(project, ".mind-forge"))
+		})
+	}
 }
