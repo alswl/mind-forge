@@ -33,7 +33,9 @@ func TestProjectSelectorBoundaryDiagnostics(t *testing.T) {
 	root := filepath.Join(dir, "new root's $data")
 	for _, repo := range []string{old, root} {
 		project := filepath.Join(repo, "projects", "lab")
-		require.NoError(t, os.MkdirAll(filepath.Join(project, "docs"), 0o755))
+		for _, role := range []string{"docs", "sources", "assets"} {
+			require.NoError(t, os.MkdirAll(filepath.Join(project, role), 0o755))
+		}
 		require.NoError(t, os.WriteFile(filepath.Join(project, "mind.yaml"), []byte("schema: '1'\n"), 0o644))
 		require.NoError(t, os.WriteFile(filepath.Join(repo, "minds.yaml"), []byte("projects: [./projects/lab]\n"), 0o644))
 		require.NoError(t, os.WriteFile(filepath.Join(project, "docs", "sample.md"), []byte("# Sample\n"), 0o644))
@@ -55,8 +57,8 @@ func TestProjectSelectorBoundaryDiagnostics(t *testing.T) {
 	require.Contains(t, stderr, "outside the boundary root")
 	require.Contains(t, stderr, "Relative project paths are resolved from the current directory.")
 	quotedRoot := "'" + dir + "/new root'\"'\"'s $data'"
-	require.Contains(t, stderr, "(cd "+quotedRoot+" && mf --root "+quotedRoot+" --project './projects/lab' mind list)")
-	require.Contains(t, stderr, "mf --root "+quotedRoot+" --project '"+dir+"/new root'\"'\"'s $data/projects/lab' mind list")
+	require.Contains(t, stderr, "(cd "+quotedRoot+" && mf --root "+quotedRoot+" --project './projects/lab' project lint --dry-run)")
+	require.Contains(t, stderr, "mf --root "+quotedRoot+" --project '"+dir+"/new root'\"'\"'s $data/projects/lab' project lint --dry-run")
 
 	// The localized command adapter must keep the canonical message when
 	// only a text hint was supplied.
@@ -89,8 +91,14 @@ func TestProjectSelectorBoundaryDiagnostics(t *testing.T) {
 		require.Contains(t, stdout, `"scanned_count":1`)
 	}
 	assertScan("lab")
-	assertScan(filepath.Join(root, "projects", "lab"))
+	inside := filepath.Join(root, "projects", "lab")
+	assertScan(inside)
+	lint := []string{"project", "lint", "--dry-run"}
+	code, _, stderr = run(inside, "text", lint...)
+	require.Zero(t, code, stderr)
 	t.Chdir(root)
 	assertScan("./projects/lab")
 	assertScan("projects/lab")
+	code, _, stderr = run("./projects/lab", "text", lint...)
+	require.Zero(t, code, stderr)
 }

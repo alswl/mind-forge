@@ -129,7 +129,7 @@ func projectBoundaryHint(root, input string) string {
 		return "'" + strings.ReplaceAll(value, "'", "'\"'\"'") + "'"
 	}
 	return fmt.Sprintf("%s Retry with a relative path from the selected root or an absolute path from any directory. For example:\n"+
-		"  (cd %s && mf --root %s --project %s mind list)\n"+
-		"  mf --root %s --project %s mind list",
+		"  (cd %s && mf --root %s --project %s project lint --dry-run)\n"+
+		"  mf --root %s --project %s project lint --dry-run",
 		intro, quote(root), quote(root), quote(relative), quote(root), quote(filepath.Join(root, relative)))
 }
