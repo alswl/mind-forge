@@ -61,6 +61,12 @@ contains both paths.
 
 ## Article status
 
+Use the same selector with `mf article show` and `mf article update`. Pass a
+project-relative path, a unique slug, or a unique title. Use `docs/first-note.md`
+for a file and `docs/first-note/` for a directory. You can omit `.md` when the
+path identifies a single article. If several articles match, the command lists
+the candidate paths so you can retry with the explicit path.
+
 Set the status of an indexed article with the command below. Add `--dry-run`
 to preview the change.
 
