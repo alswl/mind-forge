@@ -366,6 +366,11 @@ func (p *Prepared) publicBody() (string, []string, error) {
 	if err != nil {
 		return "", nil, err
 	}
+	if p.Location != nil {
+		if path, err := invalidFrontMatter(blocks); err != nil {
+			return "", nil, output.Usage(fmt.Sprintf("%s: %v", path, err), "")
+		}
+	}
 	body, warnings, err := AssembleBlocks(blocks, false, "")
 	if err != nil {
 		return "", nil, output.Usage(err.Error(), "")

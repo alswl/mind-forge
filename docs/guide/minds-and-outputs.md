@@ -53,6 +53,40 @@ A Mind with one Output can select it implicitly. Multiple Outputs need an explic
 selection or a valid `default_output` in the Mind registration. Building a Mind
 with zero Outputs fails.
 
+## Inspect and preserve Output metadata
+
+An editable Output can begin with a YAML mapping enclosed by two lines containing
+only `---`. A single-file Output has one optional mapping. In a block Output
+each Markdown block can have its own mapping. Later separators and fenced YAML
+examples are part of the Markdown body.
+
+```sh
+mf output show projects/research::brief::design --metadata --json
+mf output validate projects/research::brief::design
+```
+
+The metadata view reports `sources` in assembly order with project-relative
+`path` and `front_matter` fields. A missing header appears as `null`, and an
+empty header appears as `{}`. Repeated field names in different sources are
+independent. The JSON view supports string mapping keys and JSON-compatible
+values, including lists, nested maps, and multiline strings. This authoring
+view includes private block metadata. Managed builds still filter private
+blocks from published content.
+
+Validation checks the opening mapping in every source and reports invalid
+metadata with its source path and exit status 2. Managed builds also reject
+invalid metadata before rendering. Storage failures use the normal CLI error
+handling.
+
+Use the existing term correction workflow to edit the prose while preserving the
+header bytes of each source. Pass a project-relative Markdown file for a
+single-file Output or the block directory for a block Output.
+
+```sh
+mf term fix outputs/brief/summary.md -p research --body-only --ad-hoc 'gatway=>gateway' --yes
+mf term fix outputs/brief/design -p research --body-only --ad-hoc 'gatway=>gateway' --yes
+```
+
 ## Preview a managed Output while editing
 
 ```sh

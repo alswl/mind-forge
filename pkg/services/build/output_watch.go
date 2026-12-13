@@ -71,6 +71,9 @@ func (source OutputPreviewSource) readInputs(ctx context.Context, capture bool) 
 	if err != nil {
 		return nil, previewProblem("Cannot read the Output blocks", "", err)
 	}
+	if path, err := invalidFrontMatter(blocks); err != nil {
+		return nil, previewProblem("Invalid YAML front matter", path, nil)
+	}
 	body, warnings, err := AssembleBlocks(blocks, false, "")
 	if err != nil {
 		for _, block := range blocks {

@@ -21,6 +21,7 @@ type LintOptions struct {
 	Context     context.Context
 	Selection   Selection
 	Fix, DryRun bool
+	BodyOnly    bool
 }
 
 // LintFiles scans one selected file or one directory tree. Repository and
@@ -98,7 +99,7 @@ func LintFiles(base, target string, terms []model.Term, options LintOptions) (mo
 		}
 		content := string(raw)
 		var scanned ScanResult
-		if directory {
+		if directory || options.BodyOnly {
 			scanned, err = Scan(content, relative, terms, options.Selection)
 		} else {
 			scanned, err = ScanFile(content, relative, terms, options.Selection)

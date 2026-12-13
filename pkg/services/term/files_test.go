@@ -166,3 +166,41 @@ func TestLintReportKeepsEmptyGlossaryDistinctFromNoFindings(t *testing.T) {
 		}
 	}
 }
+
+func TestBodyOnlyFixKeepsFrontMatterBytesForEachSource(t *testing.T) {
+	for _, directory := range []bool{false, true} {
+		t.Run(fmt.Sprintf("directory=%t", directory), func(t *testing.T) {
+			root := t.TempDir()
+			files := map[string]string{
+				filepath.Join(root, "01-opening.md"): "---\r\nlabel: api\r\nnested: {items: [api]}\r\n---\r\n",
+			}
+			if directory {
+				files[filepath.Join(root, "02-section.md")] = "---\nlabel: second\nsummary: |\n  api\n---\n"
+				files[filepath.Join(root, "03-extra.md")] = ""
+			}
+			const body = "# Title\n\napi\n\n---\n\n```yaml\nlabel: api\n```\n"
+			var target string
+			for path, front := range files {
+				if err := os.WriteFile(path, []byte(front+body), 0640); err != nil {
+					t.Fatal(err)
+				}
+				target = path
+			}
+			if directory {
+				target = root
+			}
+			terms := []model.Term{termRule("API", "api", "API", "word", "standalone")}
+			report, err := LintFiles(root, target, terms, LintOptions{Fix: true, BodyOnly: true})
+			if err != nil || report.FixedCount != uint64(len(files)) || len(report.Failures) != 0 {
+				t.Fatalf("fix: %+v %v", report, err)
+			}
+			for path, front := range files {
+				raw, err := os.ReadFile(path)
+				want := front + strings.Replace(body, "\napi\n", "\nAPI\n", 1)
+				if err != nil || string(raw) != want {
+					t.Fatalf("%s: got %q, %v; want %q", path, raw, err, want)
+				}
+			}
+		})
+	}
+}

@@ -63,6 +63,7 @@ This document contains the help content for the `mf` command-line program.
 * [`mf output new`↴](#mf-output-new)
 * [`mf output list`↴](#mf-output-list)
 * [`mf output show`↴](#mf-output-show)
+* [`mf output validate`↴](#mf-output-validate)
 * [`mf output index`↴](#mf-output-index)
 * [`mf prompt`↴](#mf-prompt)
 * [`mf prompt list`↴](#mf-prompt-list)
@@ -1680,6 +1681,7 @@ Manage editable outputs belonging to minds
 * `new` — Create an editable output owned by an existing mind
 * `list` —
 * `show` —
+* `validate` — Validate opening YAML front matter by source file
 * `index` —
 
 ```text
@@ -1761,6 +1763,7 @@ Examples (use a disposable directory for setup):
 * `--handoff` — Read the selected output's private handoff record
 * `--revision` — Read the current public body revision
 * `--feedback` — Read private inline feedback and exact anchor matches
+* `--metadata` — Read YAML front matter by source file
 
 ```text
 Examples (use a disposable directory for setup):
@@ -1796,6 +1799,37 @@ Examples (use a disposable directory for setup):
   Command:
     mf output show projects/lab::brief::summary --feedback --json --root .
   Effect: Read private feedback threads and their current anchor locations.
+  Prerequisites:
+    mf init .
+    mf project new projects/lab --layout category --root .
+    mf mind new brief -p lab --root .
+    mf output new brief summary --file -p lab --root .
+  Command:
+    mf output show projects/lab::brief::summary --metadata --json --root .
+  Effect: Read opening YAML metadata by source file.
+```
+
+
+## `mf output validate`
+
+Validate opening YAML front matter by source file
+
+**Usage:** `mf output validate <IDENTITY>`
+
+###### **Arguments:**
+
+* `<IDENTITY>`
+
+```text
+Examples (use a disposable directory for setup):
+  Prerequisites:
+    mf init .
+    mf project new projects/lab --layout category --root .
+    mf mind new brief -p lab --root .
+    mf output new brief summary --file -p lab --root .
+  Command:
+    mf output validate projects/lab::brief::summary --root .
+  Effect: Validate all Markdown sources of the selected Output.
 ```
 
 
@@ -2893,6 +2927,7 @@ Apply term corrections to documents (alias of `term lint --fix`)
 ###### **Options:**
 
 * `--article <ARTICLE>` — Target a specific article by slug or title
+* `--body-only` — Preserve opening YAML front matter, including for a single file
 * `--term <NAME>` — Only apply/scan corrections for the named term(s) (repeatable, exact name)
 * `--exclude-term <NAME>` — Exclude corrections for the named term(s) (repeatable)
 * `--exclude-original <ORIGINAL>` — Exclude this exact original text across terms (repeatable)
