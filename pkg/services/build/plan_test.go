@@ -210,3 +210,21 @@ func TestLegacyBuildPreservesNonIndexedSelectionWithBrokenIndex(t *testing.T) {
 	require.NoError(t, err)
 	require.Equal(t, broken, string(raw))
 }
+
+func TestManagedOutputBuildChecksLaterFrontMatterBeforeFiltering(t *testing.T) {
+	root := buildTestRoot(t)
+	putBuildFile(t, root, "mind.yaml", "schema: '1'\ncontent_layout: category\n")
+	const prefix = "outputs/brief/design/"
+	putBuildFile(t, root, prefix+"01-opening.md", "# Title\n\n---\n\n```yaml\nlabel: [broken\n```\n")
+	putBuildFile(t, root, prefix+"02-private.md", "---\nmind-forge-visibility: private\nlabel: [broken\n---\nPrivate marker\n")
+	prepared, err := Prepare(root, root, "::brief::design", Options{})
+	require.NoError(t, err)
+	_, _, err = prepared.Render()
+	require.ErrorContains(t, err, prefix+"02-private.md: invalid YAML front matter")
+
+	putBuildFile(t, root, prefix+"02-private.md", "---\nmind-forge-visibility: private\nlabel: valid\n---\nPrivate marker\n")
+	body, _, err := prepared.Render()
+	require.NoError(t, err)
+	require.Contains(t, body, "---\n\n```yaml\nlabel: [broken\n```")
+	require.NotContains(t, body, "Private marker")
+}

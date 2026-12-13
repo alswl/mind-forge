@@ -12,6 +12,16 @@ type Block struct {
 	Content string
 }
 
+// invalidFrontMatter checks managed Output inputs before public filtering.
+func invalidFrontMatter(blocks []Block) (string, error) {
+	for _, block := range blocks {
+		if _, err := markdown.ParseFrontMatter(block.Content); err != nil {
+			return block.Path, err
+		}
+	}
+	return "", nil
+}
+
 // AssembleBlocks transforms supplied source bytes without reading or writing
 // author files. Callers retain ownership of selection, paths and publication.
 func AssembleBlocks(blocks []Block, stripTitle bool, banner string) (string, []string, error) {

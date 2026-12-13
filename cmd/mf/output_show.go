@@ -37,11 +37,14 @@ func executeOutputShow(command *cobra.Command, application *app.Context, args []
 		}
 		return renderOutputHandoff(view, application, stdout)
 	}
-	if application.Quiet {
+	metadata := boolFlag(command, "metadata")
+	if application.Quiet && !metadata {
 		return nil
 	}
 	var projection any = item
-	if boolFlag(command, "feedback") {
+	if metadata {
+		projection, err = content.ReadOutputMetadata(command.Context(), project, item)
+	} else if boolFlag(command, "feedback") {
 		projection, err = content.ReadOutputFeedback(command.Context(), project, item)
 	} else if boolFlag(command, "revision") {
 		prepared, prepErr := build.Prepare(application.RepoRoot, project, item.Identity, build.Options{Context: command.Context()})
@@ -55,7 +58,7 @@ func executeOutputShow(command *cobra.Command, application *app.Context, args []
 			Revision string `json:"revision"`
 		}{item.Identity, revision}
 	}
-	if err != nil {
+	if err != nil || application.Quiet {
 		return err
 	}
 	data, err := jsonObject(projection)

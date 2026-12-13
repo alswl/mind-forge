@@ -3,33 +3,22 @@ package term
 import (
 	"bytes"
 	"strings"
+
+	"github.com/alswl/mind-forge/pkg/common/markdown"
 )
 
 func frontMatter(content string) (end int, skip bool) {
-	start := 0
-	if strings.HasPrefix(content, "---\r\n") {
-		start = 5
-	} else if strings.HasPrefix(content, "---\n") {
-		start = 4
-	} else {
+	front, body, _, ok := markdown.InitialFrontMatter(content)
+	if !ok {
 		return 0, false
 	}
-	for i := start; i+3 < len(content); i++ {
-		if (i == start || content[i-1] == '\n') && strings.HasPrefix(content[i:], "---") {
-			for _, line := range strings.Split(content[start:i], "\n") {
-				line = strings.TrimSpace(line)
-				if line == "mf_term_lint: skip" || line == "mf-term-lint: skip" {
-					return 0, true
-				}
-			}
-			end = i + 4
-			if content[i+3] == '\r' {
-				end++
-			}
-			return min(end, len(content)), false
+	for _, line := range strings.Split(front, "\n") {
+		switch strings.TrimSpace(line) {
+		case "mf_term_lint: skip", "mf-term-lint: skip":
+			return 0, true
 		}
 	}
-	return 0, false
+	return len(content) - len(body), false
 }
 
 type byteRange struct{ start, end int }

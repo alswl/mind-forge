@@ -27,7 +27,9 @@ func termLintReport(c *cobra.Command, a *app.Context, args []string, selection t
 	if err != nil {
 		return model.TermLintReport{}, err
 	}
-	return term.LintRequest(c.Context(), a.RepoRoot, a.CWD, scope, args, selection, fix, dry)
+	return term.LintRequest(c.Context(), a.RepoRoot, a.CWD, scope, args, term.LintOptions{
+		Selection: selection, Fix: fix, DryRun: dry, BodyOnly: boolFlag(c, "body-only"),
+	})
 }
 
 var termLintRules = map[string]struct{}{

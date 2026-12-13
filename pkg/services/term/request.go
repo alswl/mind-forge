@@ -24,8 +24,8 @@ func emptyTermReport(fix, dry bool) model.TermLintReport {
 	return r
 }
 
-func LintRequest(ctx context.Context, root, cwd string, scope Scope, args []string, selection Selection, fix, dry bool) (model.TermLintReport, error) {
-	empty := emptyTermReport(fix, dry)
+func LintRequest(ctx context.Context, root, cwd string, scope Scope, args []string, options LintOptions) (model.TermLintReport, error) {
+	empty := emptyTermReport(options.Fix, options.DryRun)
 	terms, err := scope.Load(true)
 	if err != nil {
 		return empty, err
@@ -38,14 +38,14 @@ func LintRequest(ctx context.Context, root, cwd string, scope Scope, args []stri
 		terms = MergeTerms(terms, global)
 	}
 	empty.NoTermsRegistered = len(terms) == 0
-	if err := selection.Validate(terms); err != nil {
+	if err := options.Selection.Validate(terms); err != nil {
 		return empty, output.Usage(err.Error(), "")
 	}
 	if scope.Kind == "global" && len(terms) == 0 {
 		return empty, nil
 	}
 	var config *model.MindConfig
-	if scope.Kind == "project" && (!fix || len(args) == 0) {
+	if scope.Kind == "project" && (!options.Fix || len(args) == 0) {
 		config, err = content.ConfigFor(scope.Root)
 		if err != nil {
 			return empty, err
@@ -95,8 +95,9 @@ func LintRequest(ctx context.Context, root, cwd string, scope Scope, args []stri
 			return empty, nil
 		}
 	}
-	report, err := LintFiles(base, target, terms, LintOptions{Context: ctx, Selection: selection, Fix: fix, DryRun: dry})
-	if err == nil && !fix && config != nil {
+	options.Context = ctx
+	report, err := LintFiles(base, target, terms, options)
+	if err == nil && !options.Fix && config != nil {
 		suppressHeldBackFindings(&report, scope.Root, config.Term.HeldBackIgnore)
 	}
 	return report, err
