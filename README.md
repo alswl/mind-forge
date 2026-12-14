@@ -45,11 +45,12 @@ builds are derived artifacts. Private content stays in the authored files for di
 | Capability | What you can do |
 | --- | --- |
 | **Card-based writing** | Compose an Output from ordered Markdown blocks, or keep it in one file. Develop an article and a summary from the same Mind. |
-| **Private authoring, public delivery** | Keep private callouts and blocks alongside drafts; builds remove them while authored files retain them. |
-| **Build and publish** | Generate Markdown or HTML, render Mermaid in HTML, customize page templates, and run asset pipelines. Publish built Markdown locally or prepare a Yuque publishing prompt. |
-| **Safe organization** | Preview layout conversions, moves, and renames; maintain supported references and recover interrupted changes. [Storage constraints](docs/guide/manage-content.md) apply. |
+| **Research and sources** | Collect external links in Markdown, keep citations available offline, and save page snapshots when needed. |
+| **Private authoring, public delivery** | Keep private callouts and blocks in the draft. Browser previews and builds show the public content. |
+| **Build and publish** | Preview edits live and build Markdown or HTML with templates, diagrams, and asset pipelines. Publish Markdown locally with optional image credits, or prepare a Yuque publishing prompt. |
+| **Safe organization** | Check Output front matter, article links, and asset references. Preview layout conversions, moves, and renames, update supported links, and recover interrupted changes. [Storage constraints](docs/guide/manage-content.md) apply. |
 | **Consistent terminology** | Maintain a shared glossary, lint usage, and apply corrections while respecting quoted and verbatim text by default. |
-| **Agent-assisted writing** | Resume, review, and revise the same Output, then confirm its version for publication (source build). |
+| **Agent-assisted writing** | Resume, review, and revise the same Output, then confirm its version for publication. |
 
 ## Install
 
@@ -58,15 +59,18 @@ curl -fsSL https://raw.githubusercontent.com/alswl/mind-forge/master/hack/instal
 export PATH="${MF_INSTALL_DIR:-${XDG_BIN_HOME:-$HOME/.local/bin}}:$PATH"
 ```
 
-Prebuilt releases support macOS and Linux on x86_64 and ARM64; the installer
-verifies SHA-256 checksums. Check for updates with `mf version --check`. Starting with v0.8.0, official prebuilt installations can [upgrade in place](docs/guide/install.md#upgrade-an-official-installation) with `mf upgrade`. See [installation](docs/guide/install.md) for version
-selection and source builds. Source builds use Go `1.26.11`; from a checkout, run `hack/install.sh`.
+The installer verifies SHA-256 checksums for prebuilt macOS and Linux binaries
+on x86_64 and ARM64. Check for updates with `mf version --check` and use
+`mf upgrade` to [upgrade an official installation](docs/guide/install.md#upgrade-an-official-installation).
+See the [installation guide](docs/guide/install.md) for version selection and
+source builds. To build from a checkout, use Go `1.26.11` and run `hack/install.sh`.
 See [development checks and external acceptance](docs/dev/build-workflow.md)
 for the component-unit and CLI verification boundaries.
 
 ## Quick start
 
-Create a Mind with two editable Outputs, then build an article (v0.7.0 or later):
+Create a Mind with two editable Outputs, preview an article in your browser,
+and build its Markdown and HTML files.
 
 ```bash
 mkdir my-repo && cd my-repo
@@ -77,7 +81,23 @@ mf output new brief design -p research
 mf output new brief summary --file -p research
 ```
 
-Your editable files stay separate from generated artifacts:
+Edit `projects/research/outputs/brief/design/01-opening.md` and add more
+numbered blocks as needed. Run the following command to start a local preview.
+
+```bash
+mf serve 'projects/research::brief::design' --watch
+```
+
+Open the printed URL. Save a change to a block and the browser refreshes
+automatically. Press Ctrl+C to stop the preview, then build the files.
+
+```bash
+mf build projects/research::brief::design
+mf build projects/research::brief::design --format html
+```
+
+The build writes both files under `projects/research/build/brief/`. Your
+editable files stay under `outputs/`.
 
 ```text
 projects/research/
@@ -89,24 +109,16 @@ projects/research/
     └── design.html
 ```
 
-Edit `design/01-opening.md`, add more numbered blocks as needed, then build:
-
-```bash
-mf build projects/research::brief::design
-mf build projects/research::brief::design --format html
-```
-
-The results are `projects/research/build/brief/design.md` and `design.html`.
 Use `--layout bundle` to keep each Mind's files together instead of grouping
 by role. See [Minds and Outputs](docs/guide/minds-and-outputs.md) for the full flow.
 
-Builds exclude private content. Publishing is an explicit step that uses an
-existing Markdown build. See [build and publish](docs/guide/build-and-publish.md)
+Previews and builds exclude private content. Publishing is an explicit step
+that uses an existing Markdown build. See [build and publish](docs/guide/build-and-publish.md)
 for private markers and target configuration.
 
 ## Write with an agent
 
-The full workflow requires a source build. Use [`mf`](skills/mf/SKILL.md) to start with an idea or resume a draft. Use `mf-plan` to check evidence and plan, `mf-write` to draft and revise, and `mf-review` to read and discuss feedback. Carry the same full Output identity across skills, such as `projects/research::brief::design`. In a new session, recover the private handoff with `mf output show ID --handoff --json`.
+Use the repository's [`mf`](skills/mf/SKILL.md) skill to start with an idea or resume a draft. Use `mf-plan` to check evidence and plan, `mf-write` to draft and revise, and `mf-review` to read and discuss feedback. Carry the same full Output identity across skills, such as `projects/research::brief::design`. In a new session, recover the private handoff with `mf output show ID --handoff --json`.
 
 Use `mf-publish` to record the author's confirmation of the current version. Delivery requires an explicit target and publication authorization. See the [skills index](skills/README.md) and the [build and publish guide](docs/guide/build-and-publish.md).
 
@@ -114,15 +126,16 @@ Use `mf-publish` to record the author's confirmation of the current version. Del
 
 | Task | Guide |
 | --- | --- |
-| Create and organize content | [Minds and Outputs](docs/guide/minds-and-outputs.md) · [Move, rename, and recover](docs/guide/manage-content.md) |
-| Find and reuse knowledge | [Sources](docs/guide/sources.md) · [Terms](docs/guide/terms.md) |
+| Create and organize content | [Minds and Outputs](docs/guide/minds-and-outputs.md) · [Output front matter](docs/guide/minds-and-outputs.md#inspect-and-preserve-output-metadata) · [Move, rename, and recover](docs/guide/manage-content.md) |
+| Find and reuse knowledge | [Sources](docs/guide/sources.md) · [Markdown link collections](docs/guide/sources.md#register-a-markdown-link-collection) · [Terms](docs/guide/terms.md) |
+| Check a project before sharing | [Project lint](docs/manual/cli.md#mf-project-lint) · [Asset check](docs/manual/cli.md#mf-asset-check) |
 | Produce deliverables | [Build and publish](docs/guide/build-and-publish.md) · [HTML and diagrams](docs/guide/build-html.md) |
-| Build a Markdown file or preview it locally with `mf serve --file notes.md --watch` | [Standalone Markdown](docs/guide/build-html.md#standalone-markdown-files) · [Preview and refresh after saving](docs/guide/build-html.md#local-html-preview) (source build) |
-| Compare commits or a working copy with `mf preview notes.md` | [Browser preview](docs/guide/markdown-preview.md) (source build) |
-| Export offline reports and reusable SVG | [Reports](docs/guide/reports.md) (reports in v0.7.0, WOFF2 and SVG assets require a source build) |
-| Export offline presentations | [Slide decks](docs/guide/build-html.md#offline-slide-decks) (source build) |
-| Render managed images from metadata | [Image rendering](docs/guide/build-and-publish.md#render-images-from-article-metadata) (source build) |
+| Build a Markdown file or preview it locally with `mf serve --file notes.md --watch` | [Standalone Markdown](docs/guide/build-html.md#standalone-markdown-files) · [Local HTML preview](docs/guide/build-html.md#local-html-preview) |
+| Compare commits or a working copy with `mf preview notes.md` | [Browser preview](docs/guide/markdown-preview.md) |
+| Export offline reports and reusable SVG | [Reports](docs/guide/reports.md) |
+| Export offline presentations | [Slide decks](docs/guide/build-html.md#offline-slide-decks) |
+| Render managed images or credit them in published Markdown | [Image rendering](docs/guide/build-and-publish.md#render-images-from-article-metadata) · [Image sources](docs/guide/build-and-publish.md#image-sources-in-local-markdown) |
 | Look up exact behavior | [CLI reference](docs/manual/README.md) · [Content layouts](docs/manual/content-layout.md) |
 | Develop mind-forge | [Build and test](docs/dev/build-workflow.md) |
 
-[All documentation](docs/README.md) · `mf <command> --help`. For [Simplified Chinese help](docs/guide/cli-language.md) in the v0.8.0 source build, try `mf --lang zh-CN --help` or set `MF_LANG=zh-CN`.
+[All documentation](docs/README.md) · [Changelog](CHANGELOG.md) · `mf <command> --help`. For [Simplified Chinese help](docs/guide/cli-language.md), try `mf --lang zh-CN --help` or set `MF_LANG=zh-CN`.
