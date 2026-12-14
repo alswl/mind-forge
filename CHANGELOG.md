@@ -2,6 +2,41 @@
 
 All notable changes to this project will be documented in this file.
 
+## [0.9.0] - 2026-12-14
+
+### Features
+
+- Live-preview managed Outputs with `mf serve <output> --watch`. The browser
+  refreshes after successful saves and keeps the last successful page and
+  assets visible when a build fails (#56).
+- Register a Markdown link list as a Source collection. Read citations offline
+  and use `mf source verify` or `mf source snapshot` to check or save the
+  original pages on demand (#54).
+- Inspect YAML front matter per Output source with `mf output show --metadata`
+  and check it with `mf output validate`. Managed builds also validate headers,
+  and `mf term fix --body-only` preserves them during edits (#58).
+- Find article index drift, broken role bindings, and broken links with
+  `mf project lint --article-drift`. Use `--update-references` when renaming
+  or moving a Legacy Article to update matching inbound links (#47, #48).
+- Check asset references and registration integrity with `mf asset check`.
+  Asset renames update supported article links (#57).
+- Store asset provenance and use `--include-image-sources` to credit images
+  in local Markdown publications (#51).
+
+### Fixes
+
+- Use the same Legacy Article selectors for show and update, align article
+  index previews with applied identities, and honor explicit Thinking bindings
+  in article views and lint (#53, #55).
+- Clarify relative project paths and provide copyable recovery commands when
+  adding a correction for a missing term (#46, #49).
+
+### Skills and verification
+
+- Preserve Mind-owned Sources across writing handoffs, document the individual
+  Output queries, and add evaluation coverage for publication checkpoints
+  (#45, #50, #52).
+
 ## [0.8.0] - 2026-12-11
 
 ### Features
