@@ -39,6 +39,13 @@ There is a longer offline walkthrough in [offline walkthrough](../../quickstart.
 would write or remove. Apply reports the same field for the sections it wrote
 or removed. An empty array means the index bytes stay the same.
 
+The index command scans the entire selected project. Before applying, compare
+the proposed article, Prompt, and Thinking additions and removals with the
+entries you intend to change. If the preview includes unrelated entries,
+leave the index untouched until those changes are reviewed. To inspect an
+already registered article and its companion bindings without reindexing, run
+`mf article show docs/first-note.md --project notes`.
+
 When the article registry changes, the command can reserialize the entire
 `articles` section. A legacy list can become a mapping and timestamp quotes
 can change even for a retained article. Independent YAML blocks such as
