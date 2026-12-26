@@ -47,27 +47,20 @@ func publishStaged(destination string, raw []byte, mode os.FileMode, link string
 		return err
 	}
 	if exclusive {
-		// os.Link follows symlinks on some platforms. Create the final link
-		// exclusively and retain its identity for rollback instead.
-		if link != "" {
-			err = os.Symlink(link, destination)
-		} else {
-			err = os.Link(staged, destination)
-		}
+		// Root.Link links the symlink itself on every supported platform.
+		// The staged name pins the installed inode against reuse until commit.
+		root, err := os.OpenRoot(filepath.Dir(destination))
 		if err != nil {
 			return err
 		}
-		identityPath := staged
-		if link != "" {
-			identityPath = destination
-		}
-		installed, err := os.Lstat(identityPath)
-		if err != nil {
+		defer root.Close()
+		relative := filepath.Join(filepath.Base(directory), filepath.Base(staged))
+		if err := root.Link(relative, filepath.Base(destination)); err != nil {
 			return err
 		}
 		published, err := commit()
 		if err != nil && !published {
-			if rollback := removePublishedFile(installed, destination); rollback != nil {
+			if rollback := removeStagedLink(staged, destination); rollback != nil {
 				retain = true
 				return errors.Join(err, fmt.Errorf("publication rollback failed; staged bytes remain in %s: %w", staged, rollback))
 			}
@@ -96,10 +89,6 @@ func removeStagedLink(staged, destination string) error {
 	if err != nil {
 		return err
 	}
-	return removePublishedFile(original, destination)
-}
-
-func removePublishedFile(original os.FileInfo, destination string) error {
 	current, err := os.Lstat(destination)
 	if errors.Is(err, os.ErrNotExist) {
 		return nil

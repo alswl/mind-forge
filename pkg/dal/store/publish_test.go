@@ -79,3 +79,28 @@ func TestPublishNewSymlinkRollbackPreservesIndependentReplacement(t *testing.T) 
 	require.NoError(t, readErr)
 	require.Equal(t, "independent", string(raw))
 }
+
+func TestPublishNewSymlinkPinsIdentityUntilCommit(t *testing.T) {
+	dir := t.TempDir()
+	destination := filepath.Join(dir, "link")
+	failure := errors.New("commit failed")
+	err := PublishNewSymlink(destination, "missing", func() (bool, error) {
+		// Keep the installed inode alive even on filesystems that immediately
+		// reuse the inode number after an unlink.
+		staged, err := filepath.Glob(filepath.Join(dir, ".mf-publish-*", "content"))
+		require.NoError(t, err)
+		require.Len(t, staged, 1)
+		pinned, err := os.Lstat(staged[0])
+		require.NoError(t, err)
+		installed, err := os.Lstat(destination)
+		require.NoError(t, err)
+		require.True(t, os.SameFile(pinned, installed), "staging must retain the installed symlink during commit")
+		require.NoError(t, os.Remove(destination))
+		require.NoError(t, os.Symlink("missing", destination))
+		return false, failure
+	})
+	require.ErrorIs(t, err, failure)
+	target, err := os.Readlink(destination)
+	require.NoError(t, err)
+	require.Equal(t, "missing", target)
+}
