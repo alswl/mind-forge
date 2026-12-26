@@ -51,7 +51,7 @@ func ListSectionFiles(project, article string) ([]string, error) {
 	files := []string{}
 	for _, entry := range entries {
 		name := entry.Name()
-		if utf8.ValidString(name) && filepath.Ext(name) == ".md" {
+		if utf8.ValidString(name) && !strings.HasPrefix(name, ".") && entry.Type().IsRegular() && filepath.Ext(name) == ".md" {
 			files = append(files, article+"/"+name)
 		}
 	}
@@ -154,7 +154,7 @@ func readBlocks(project, article string, files []string) ([]blockBody, error) {
 	return blocks, nil
 }
 
-func rewriteBlocks(project, article string, blocks []blockBody, start uint64, dryRun bool) (model.JSONArray[string], error) {
+func rewriteBlocks(project, article string, blocks []blockBody, originalFiles []string, start uint64, dryRun bool) (model.JSONArray[string], error) {
 	order := model.JSONArray[string]{}
 	files := map[string][]byte{}
 	for i, block := range blocks {
@@ -165,15 +165,23 @@ func rewriteBlocks(project, article string, blocks []blockBody, start uint64, dr
 		order = append(order, name)
 		files[name] = []byte(block.body)
 	}
-	if !dryRun {
-		path, err := CheckedPath(project, article)
-		if err != nil {
-			return nil, err
-		}
-		if err := store.ReplaceDirectory(path, files); err != nil {
-			return nil, err
-		}
+	path, err := CheckedPath(project, article)
+	if err != nil {
+		return nil, err
 	}
+	// Only entries whose bodies were read belong to this replacement.
+	// Markdown added since that read remains an unrelated preserved entry.
+	removed := make([]string, 0, len(originalFiles))
+	for _, file := range originalFiles {
+		removed = append(removed, filepath.Base(file))
+	}
+	if len(files) != len(order) {
+		return nil, output.Usage("block filenames would collide", "choose distinct block slugs")
+	}
+	if err := store.ReplaceDirectoryEntries(path, files, removed, dryRun); err != nil {
+		return nil, err
+	}
+
 	return order, nil
 }
 
@@ -252,7 +260,7 @@ func NewBlock(project, article, slug string, options BlockEditOptions) (BlockEdi
 	blocks = append(blocks, blockBody{})
 	copy(blocks[at+1:], blocks[at:])
 	blocks[at] = blockBody{normalized, body}
-	report.Order, err = rewriteBlocks(project, article, blocks, options.Start, options.DryRun)
+	report.Order, err = rewriteBlocks(project, article, blocks, files, options.Start, options.DryRun)
 	if err != nil {
 		return report, err
 	}
@@ -291,7 +299,7 @@ func MoveBlock(project, article, block string, options BlockEditOptions) (BlockE
 	for i := range blocks {
 		blocks[i].name = blockSlug(blocks[i].name)
 	}
-	report.Order, err = rewriteBlocks(project, article, blocks, options.Start, options.DryRun)
+	report.Order, err = rewriteBlocks(project, article, blocks, files, options.Start, options.DryRun)
 	if err != nil {
 		return report, err
 	}
@@ -313,7 +321,7 @@ func RenumberBlocks(project, article string, start uint64, dryRun bool) (BlockEd
 	for i := range blocks {
 		blocks[i].name = blockSlug(blocks[i].name)
 	}
-	report.Order, err = rewriteBlocks(project, article, blocks, start, dryRun)
+	report.Order, err = rewriteBlocks(project, article, blocks, files, start, dryRun)
 	return report, err
 }
 

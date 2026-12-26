@@ -40,3 +40,27 @@ func TestDirectoryReplacementStagesBeforePublication(t *testing.T) {
 		t.Fatal("directory mode", info, err)
 	}
 }
+
+func TestReplaceDirectoryEntriesPreservesLinksAndRejectsCollisions(t *testing.T) {
+	path := t.TempDir()
+	if err := os.WriteFile(filepath.Join(path, "old.md"), []byte("old"), 0o644); err != nil {
+		t.Fatal(err)
+	}
+	if err := os.Symlink("missing", filepath.Join(path, "link")); err != nil {
+		t.Fatal(err)
+	}
+	for _, dry := range []bool{true, false} {
+		if err := ReplaceDirectoryEntries(path, map[string][]byte{"link": []byte("bad")}, []string{"old.md"}, dry); err == nil {
+			t.Fatal("accepted collision")
+		}
+	}
+	if err := ReplaceDirectoryEntries(path, map[string][]byte{"new.md": []byte("new")}, []string{"old.md"}, false); err != nil {
+		t.Fatal(err)
+	}
+	if _, err := os.Stat(filepath.Join(path, "old.md")); !os.IsNotExist(err) {
+		t.Fatal("old entry retained", err)
+	}
+	if target, err := os.Readlink(filepath.Join(path, "link")); err != nil || target != "missing" {
+		t.Fatal("link changed", err)
+	}
+}
