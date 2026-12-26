@@ -228,3 +228,34 @@ func TestManagedOutputBuildChecksLaterFrontMatterBeforeFiltering(t *testing.T) {
 	require.Contains(t, body, "---\n\n```yaml\nlabel: [broken\n```")
 	require.NotContains(t, body, "Private marker")
 }
+
+func TestManagedOutputQuotedPrivateBlockExcludedFromArtifactAndRevision(t *testing.T) {
+	for _, format := range []string{"markdown", "html"} {
+		t.Run(format, func(t *testing.T) {
+			root := buildTestRoot(t)
+			putBuildFile(t, root, "mind.yaml", "schema: '1'\ncontent_layout: category\n")
+			const prefix = "outputs/brief/design/"
+			putBuildFile(t, root, prefix+"01-title.md", "# Public title\n")
+			putBuildFile(t, root, prefix+"03-end.md", "Public ending.\n")
+			render := func(key, note string) (string, string) {
+				t.Helper()
+				source := "---\n" + key + ": private\n---\n" + note + "\n"
+				path := putBuildFile(t, root, prefix+"02-notes.md", source)
+				p, err := Prepare(root, root, "::brief::design", Options{Format: format})
+				require.NoError(t, err)
+				body, revision, _, err := p.RenderWithRevision()
+				require.NoError(t, err)
+				raw, err := os.ReadFile(path)
+				require.NoError(t, err)
+				require.Equal(t, source, string(raw))
+				return body, revision
+			}
+			want, wantRevision := render("mind-forge-visibility", "Original note")
+			require.Contains(t, want, "Public ending.")
+			got, revision := render(`"mind-forge-visibility"`, "Synthetic private note")
+			require.NotContains(t, got, "Synthetic private note")
+			require.Equal(t, want, got)
+			require.Equal(t, wantRevision, revision)
+		})
+	}
+}

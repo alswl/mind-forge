@@ -71,13 +71,14 @@ func (source OutputPreviewSource) readInputs(ctx context.Context, capture bool) 
 	if err != nil {
 		return nil, previewProblem("Cannot read the Output blocks", "", err)
 	}
-	if path, err := invalidFrontMatter(blocks); err != nil {
+	metadata, path, err := parseBlockMetadata(blocks)
+	if err != nil {
 		return nil, previewProblem("Invalid YAML front matter", path, nil)
 	}
-	body, warnings, err := AssembleBlocks(blocks, false, "")
+	body, warnings, err := assembleBlocks(blocks, metadata, false, "")
 	if err != nil {
-		for _, block := range blocks {
-			if _, invalid := markdown.BlockVisibility(block.Content); invalid != nil {
+		for i, block := range blocks {
+			if _, invalid := markdown.FrontMatterVisibility(block.Content, metadata[i]); invalid != nil {
 				return nil, previewProblem("Expected mind-forge-visibility to be public or private", block.Path, nil)
 			}
 		}

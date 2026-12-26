@@ -366,12 +366,15 @@ func (p *Prepared) publicBody() (string, []string, error) {
 	if err != nil {
 		return "", nil, err
 	}
+	var metadata []map[string]any
 	if p.Location != nil {
-		if path, err := invalidFrontMatter(blocks); err != nil {
+		var path string
+		metadata, path, err = parseBlockMetadata(blocks)
+		if err != nil {
 			return "", nil, output.Usage(fmt.Sprintf("%s: %v", path, err), "")
 		}
 	}
-	body, warnings, err := AssembleBlocks(blocks, false, "")
+	body, warnings, err := assembleBlocks(blocks, metadata, false, "")
 	if err != nil {
 		return "", nil, output.Usage(err.Error(), "")
 	}

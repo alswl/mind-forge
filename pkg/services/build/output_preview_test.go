@@ -67,6 +67,8 @@ func TestOutputPreviewReusesPublicationAndStagesPipelineAssets(t *testing.T) {
 		require.NoError(t, err)
 		return os.WriteFile(filepath.Join(staged, "assets/brief/figure one.svg"), body, 0600)
 	}})
+	const hidden = "---\n\"mind-forge-visibility\": private # internal\n---\n## Hidden heading\n\nHidden paragraph.\n"
+	putBuildFile(t, root, previewOutputPath+"/04-notes.md", hidden)
 	priorSVG := putBuildFile(t, root, "projects/lab/assets/brief/figure one.svg", "stale published svg")
 	indexPath := putBuildFile(t, root, "projects/lab/mind-index.yaml", "schema: '1'\\n")
 	p, err := Prepare(root, filepath.Join(root, "projects/lab"), source.identity, Options{Format: "html"})
@@ -82,6 +84,8 @@ func TestOutputPreviewReusesPublicationAndStagesPipelineAssets(t *testing.T) {
 		require.NotContains(t, body, "<h1>")
 		require.NotContains(t, body, "Hidden callout")
 		require.NotContains(t, body, "Hidden block")
+		require.NotContains(t, body, "Hidden heading")
+		require.NotContains(t, body, "Hidden paragraph.")
 		require.NotContains(t, body, "secret.png")
 	}
 	require.Len(t, page.resources, 2)
@@ -97,6 +101,11 @@ func TestOutputPreviewReusesPublicationAndStagesPipelineAssets(t *testing.T) {
 	index, err := os.ReadFile(indexPath)
 	require.NoError(t, err)
 	require.Equal(t, "schema: '1'\\n", string(index))
+
+	putBuildFile(t, root, previewOutputPath+"/01-title.md", hidden)
+	page, err = source.Preview(t.Context(), 2)
+	require.ErrorContains(t, err, "The title block cannot be private")
+	require.Nil(t, page)
 }
 
 func TestOutputPreviewPipelineDiagnosticsDoNotExposeRawInput(t *testing.T) {
