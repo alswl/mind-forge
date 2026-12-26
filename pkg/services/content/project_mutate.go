@@ -86,7 +86,7 @@ func (ops ProjectOperations) mutationProjectPath(root, name string) (string, mod
 	if cwd == "" {
 		cwd = root
 	}
-	target, err := app.ResolveProjectInManifest(root, &name, cwd, true, manifest)
+	target, err := app.ResolveProjectForMutation(root, name, cwd, manifest)
 	if err != nil {
 		return "", manifest, err
 	}
@@ -195,16 +195,16 @@ func (ops ProjectOperations) RenameProjectWithDryRun(ctx context.Context, root, 
 }
 
 func (ops ProjectOperations) ArchiveProject(ctx context.Context, root, name string) (model.ProjectArchiveReport, error) {
+	from, manifest, err := ops.mutationProjectPath(root, name)
+	if err != nil {
+		return model.ProjectArchiveReport{}, err
+	}
 	if _, _, err := ops.git(ctx, root, "rev-parse", "--is-inside-work-tree"); err != nil {
 		var exit *exec.ExitError
 		if !errors.As(err, &exit) {
 			return model.ProjectArchiveReport{}, output.Usage("failed to check git repository: "+err.Error(), "ensure git is installed")
 		}
 		return model.ProjectArchiveReport{}, output.Usage("not a git repository", "project archive requires a git repository; use 'git init' first")
-	}
-	from, manifest, err := ops.mutationProjectPath(root, name)
-	if err != nil {
-		return model.ProjectArchiveReport{}, err
 	}
 	if _, err := os.Stat(from); os.IsNotExist(err) {
 		return model.ProjectArchiveReport{}, output.Usage(fmt.Sprintf("project '%s' not found at %s", name, from), "use `mf project list` to see available projects")
