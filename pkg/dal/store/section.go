@@ -52,7 +52,7 @@ func replaceIndexSectionTracked(raw []byte, section string, rendered []byte) ([]
 	}
 	present := false
 	for i := 0; i < len(root.Content); i += 2 {
-		if root.Content[i].Value == section {
+		if sectionName(root.Content[i]) == section {
 			present = true
 			collect(root.Content[i])
 			collect(root.Content[i+1])
@@ -65,15 +65,16 @@ func replaceIndexSectionTracked(raw []byte, section string, rendered []byte) ([]
 	for changed := true; changed; {
 		changed = false
 		for i := 0; i < len(root.Content); i += 2 {
-			name, node := root.Content[i].Value, root.Content[i+1]
-			if name == section || updates[name] != nil || !refers(node) {
+			key, node := root.Content[i], root.Content[i+1]
+			name := sectionName(key)
+			if name == section || updates[name] != nil || !(refers(key) || refers(node)) {
 				continue
 			}
 			updates[name], err = model.CloneAuthoredYAML(node)
 			if err != nil {
 				return nil, nil, err
 			}
-			collect(root.Content[i])
+			collect(key)
 			collect(node)
 			changed = true
 		}
@@ -139,7 +140,7 @@ func replaceIndexSectionTracked(raw []byte, section string, rendered []byte) ([]
 		}
 		// The existing fallback emits the whole root mapping.
 		for i := 0; i < len(root.Content); i += 2 {
-			names = append(names, root.Content[i].Value)
+			names = append(names, sectionName(root.Content[i]))
 		}
 		return result, names, nil
 	}

@@ -39,6 +39,27 @@ func TestIndexSectionKeepsReferencesToAnchoredKeys(t *testing.T) {
 	require.Equal(t, "terms", data.Meta)
 }
 
+func TestSectionMatchesAliasKeysByResolvedName(t *testing.T) {
+	for _, tc := range []struct{ name, raw, want string }{
+		{"unrelated", "name: &terms opaque\n*terms : keep\n", "name: &terms opaque\n*terms : keep\nterms: []\n"},
+		{"existing", "name: &key terms\n*key : [old]\n", "name: &key terms\nterms: []\n"},
+		{"dependent", "terms: [&tag custom]\n*tag : keep\n", "terms: []\ncustom: keep\n"},
+	} {
+		t.Run(tc.name, func(t *testing.T) {
+			doc, err := ParseYAML([]byte(tc.raw))
+			require.NoError(t, err)
+			got, err := doc.ReplaceProtectedSection("terms", []byte("terms: []\n"))
+			require.NoError(t, err)
+			require.Equal(t, tc.want, string(got))
+			reopened, err := ParseYAML(got)
+			require.NoError(t, err)
+			var fields map[string]any
+			require.NoError(t, reopened.DecodeMapping(&fields))
+			require.Empty(t, fields["terms"])
+		})
+	}
+}
+
 func TestIndexSectionInsertsBeforeDocumentEnd(t *testing.T) {
 	for _, tail := range []string{"...", "... # end\r\n# footer\r\n", "...\t# end\r\n"} {
 		prefix := "schema: '1'\r\n...custom: 'retained'\r\n"

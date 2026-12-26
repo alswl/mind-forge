@@ -13,6 +13,15 @@ type sectionSpan struct {
 	start, end int
 }
 
+// Alias nodes store the anchor's name in Value. The referenced scalar
+// determines which section the key denotes.
+func sectionName(key *yaml.Node) string {
+	if key.Kind == yaml.AliasNode {
+		return key.Alias.Value
+	}
+	return key.Value
+}
+
 // A YAML document end marker starts at column one and must be separated
 // from what follows. In particular, "...custom" can be a mapping key.
 func documentEnd(raw []byte) int {
@@ -45,7 +54,7 @@ func (d *Document) blockSpans() ([]sectionSpan, bool) {
 			if key.Column != 1 {
 				return nil, false
 			}
-			spans = append(spans, sectionSpan{name: key.Value, start: offset})
+			spans = append(spans, sectionSpan{name: sectionName(key), start: offset})
 			next += 2
 		}
 		offset += len(line)
