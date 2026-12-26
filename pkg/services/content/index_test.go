@@ -106,6 +106,87 @@ func TestProjectIndexReportsArticlesByNormalizedProjectPath(t *testing.T) {
 	require.Equal(t, "projects/lab", added[0].(map[string]any)["project"])
 }
 
+func TestProjectIndexSkipsConflictingArticleKeys(t *testing.T) {
+	for _, tc := range []struct{ name, registered, child string }{
+		{"registered file", "docs/post.md", "01.md"},
+		{"retained directory outside scan", "docs/post/", "note.txt"},
+	} {
+		t.Run(tc.name, func(t *testing.T) {
+			root := canonicalPath(t.TempDir())
+			putContent(t, root, "minds.yaml", "schema: '1'\nprojects: [projects/lab, projects/other]\n")
+			putContent(t, root, "projects/other/mind.yaml", "schema: '1'\n")
+			putContent(t, root, "projects/other/docs/new.md", "New\n")
+			project := filepath.Join(root, "projects/lab")
+			putContent(t, project, "mind.yaml", "schema: '1'\n")
+			putContent(t, project, "docs/post.md", "File\n")
+			putContent(t, project, "docs/post/"+tc.child, "Directory\n")
+			original := "schema: '1'\narticles:\n  docs/post: {title: Retained, article_path: " + tc.registered + ", status: published, created_at: original}\n"
+			putContent(t, project, "mind-index.yaml", original)
+			other := filepath.Join(root, "projects/other/mind-index.yaml")
+			for _, dryRun := range []bool{true, false, false} {
+				report, warnings, err := IndexProjects(root, dryRun, time.Time{})
+				require.NoError(t, err)
+				require.Len(t, warnings, 1)
+				require.Contains(t, warnings[0], "project 'lab'")
+				require.Contains(t, warnings[0], `article index key "docs/post"`)
+				require.Empty(t, report.Details["removed"])
+				for _, item := range report.Details["added"].([]any) {
+					require.NotEqual(t, "lab", item.(map[string]any)["project"])
+				}
+				raw, err := os.ReadFile(filepath.Join(project, "mind-index.yaml"))
+				require.NoError(t, err)
+				require.Equal(t, original, string(raw))
+				if dryRun {
+					require.NoFileExists(t, other)
+				} else {
+					require.FileExists(t, other)
+				}
+			}
+			require.NoError(t, os.Rename(filepath.Join(project, tc.registered), filepath.Join(project, "away")))
+			for _, dryRun := range []bool{true, false} {
+				added, removed, err := ReconcileProjectDocs(project, dryRun, time.Time{})
+				require.NoError(t, err)
+				require.Len(t, added, 1)
+				require.Equal(t, []string{tc.registered}, removed)
+			}
+		})
+	}
+}
+
+func TestProjectIndexPreservesArticleOnStatError(t *testing.T) {
+	root := canonicalPath(t.TempDir())
+	putContent(t, root, "minds.yaml", "schema: '1'\nprojects: [projects/lab]\n")
+	project := filepath.Join(root, "projects/lab")
+	putContent(t, project, "mind.yaml", "schema: '1'\n")
+	putContent(t, project, "blocked", "not a directory")
+	original := "schema: '1'\narticles:\n  blocked/post: {title: Retained, article_path: blocked/post.md}\n"
+	putContent(t, project, "mind-index.yaml", original)
+	for _, dryRun := range []bool{true, false} {
+		report, warnings, err := IndexProjects(root, dryRun, time.Time{})
+		require.NoError(t, err)
+		require.Len(t, warnings, 1)
+		require.Contains(t, warnings[0], "blocked/post.md")
+		require.Empty(t, report.Details["removed"])
+		raw, err := os.ReadFile(filepath.Join(project, "mind-index.yaml"))
+		require.NoError(t, err)
+		require.Equal(t, original, string(raw))
+	}
+}
+
+func TestProjectIndexPreservesExplicitRegistrationOnStatError(t *testing.T) {
+	root := canonicalPath(t.TempDir())
+	original := "schema: '1'\nprojects: [blocked/lab]\n"
+	putContent(t, root, "minds.yaml", original)
+	putContent(t, root, "blocked", "not a directory")
+	for _, dryRun := range []bool{true, false} {
+		_, _, err := IndexProjects(root, dryRun, time.Time{})
+		require.ErrorContains(t, err, "blocked/lab/mind.yaml")
+		raw, err := os.ReadFile(filepath.Join(root, "minds.yaml"))
+		require.NoError(t, err)
+		require.Equal(t, original, string(raw))
+	}
+}
+
 func TestProjectIndexPreviewsAndReconcilesOnlyAbsentDocs(t *testing.T) {
 	root := canonicalPath(t.TempDir())
 	putContent(t, root, "minds.yaml", "schema: '1'\nprojects_dir: projects\nprojects: [old, missing]\n")

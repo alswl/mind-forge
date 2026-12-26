@@ -68,34 +68,56 @@ func ReconcileProjectDocs(project string, dryRun bool, now time.Time) ([]string,
 	diff := ArticleDiff(document.Value, scanned, layout.Articles)
 	added, removed := []string{}, []string{}
 	remove := map[string]bool{}
-	for _, item := range diff.Added {
-		added = append(added, scannedArticlePath(item, layout.Articles))
-	}
 	for _, item := range diff.Removed {
-		if !pathExists(joinProjectPath(project, item.Path)) {
+		info, err := statIfPresent(joinProjectPath(project, item.Path))
+		if err != nil {
+			return nil, nil, err
+		}
+		if info == nil {
 			removed = append(removed, item.Path)
 			remove[item.Path] = true
 		}
 	}
-	if !dryRun && (len(added) > 0 || len(removed) > 0) {
-		items := []model.Article{}
-		if document.Value.Articles != nil {
-			for _, item := range *document.Value.Articles {
-				if !remove[item.Path] {
-					items = append(items, item)
-				}
+	if len(diff.Added) == 0 && len(removed) == 0 {
+		return added, removed, nil
+	}
+
+	// A live article outside the scan can still occupy a new article's YAML key.
+	items := []model.Article{}
+	if document.Value.Articles != nil {
+		for _, item := range *document.Value.Articles {
+			if !remove[item.Path] {
+				items = append(items, item)
 			}
 		}
-		for _, item := range diff.Added {
-			items = append(items, freshArticle(project, scannedArticlePath(item, layout.Articles), item.Title, articleTimestamp(now)))
-		}
-		updated := document.Value
-		updated.Articles = &items
-		if err := document.Write(path, updated, false); err != nil {
-			return nil, nil, err
-		}
+	}
+	timestamp := articleTimestamp(now)
+	for _, item := range diff.Added {
+		target := scannedArticlePath(item, layout.Articles)
+		added = append(added, target)
+		items = append(items, freshArticle(project, target, item.Title, timestamp))
+	}
+	if err := validateArticleIndexPaths(items); err != nil {
+		return nil, nil, err
+	}
+	updated := document.Value
+	updated.Articles = &items
+	if err := document.Write(path, updated, dryRun); err != nil {
+		return nil, nil, err
 	}
 	return added, removed, nil
+}
+
+// A failed lookup is not sufficient evidence to prune a registration.
+func statIfPresent(path string) (os.FileInfo, error) {
+	info, err := os.Stat(path)
+	if errors.Is(err, os.ErrNotExist) {
+		return nil, nil
+	}
+	if err != nil {
+		return nil, &output.Error{Kind: "io", Message: err.Error(), Cause: err}
+	}
+	return info, nil
 }
 
 func joinProjectPath(root, path string) string {
@@ -121,7 +143,11 @@ func scanIndexProjects(root string, manifest model.Manifest) ([]ScannedProject, 
 		if entry.ArchivedAt != nil || seen[path] {
 			continue
 		}
-		if !isRegularFile(filepath.Join(joinProjectPath(root, path), "mind.yaml")) {
+		info, err := statIfPresent(filepath.Join(joinProjectPath(root, path), "mind.yaml"))
+		if err != nil {
+			return nil, err
+		}
+		if info == nil || !info.Mode().IsRegular() {
 			continue
 		}
 		scanned = append(scanned, ScannedProject{Name: entry.Name, Path: entry.Path})

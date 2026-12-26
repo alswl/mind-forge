@@ -6,8 +6,38 @@ import (
 	"path/filepath"
 	"testing"
 
+	"github.com/stretchr/testify/require"
+
+	"github.com/alswl/mind-forge/pkg/common/outcome"
 	"github.com/alswl/mind-forge/pkg/dal/store"
 )
+
+func TestProjectLintDoesNotPruneAfterFailedLookup(t *testing.T) {
+	for _, tc := range []struct{ name, section string }{
+		{"article", "articles: [{title: Post, article_path: self/post.md}]"},
+		{"asset", "assets: [{name: sample, type: image, path: self/asset.png}]"},
+		{"source", "sources: [{name: sample, path: self/source.md}]"},
+	} {
+		t.Run(tc.name, func(t *testing.T) {
+			root := canonicalPath(t.TempDir())
+			putContent(t, root, "mind.yaml", "schema: '1'\n")
+			require.NoError(t, os.Symlink("self", filepath.Join(root, "self")))
+			original := "schema: '1'\n" + tc.section + "\n"
+			putContent(t, root, "mind-index.yaml", original)
+			for _, fix := range []bool{true, false} {
+				_, summary, err := LintProject(root, []string{"stale_index_entry"}, fix)
+				raw, readErr := os.ReadFile(filepath.Join(root, "mind-index.yaml"))
+				require.NoError(t, readErr)
+				require.Equal(t, original, string(raw))
+				require.ErrorContains(t, err, "self/")
+				var lookup *outcome.Error
+				require.ErrorAs(t, err, &lookup)
+				require.Equal(t, "io", lookup.Kind)
+				require.Zero(t, summary.Fixed)
+			}
+		})
+	}
+}
 
 func TestProjectLintPreviewsFixesAndPreservesUnrelatedSections(t *testing.T) {
 	root := canonicalPath(t.TempDir())

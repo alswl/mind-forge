@@ -42,6 +42,38 @@ func NormalizeProjectLintRules(rules []string) ([]string, error) {
 	return normalized, nil
 }
 
+func staleIndexPaths(project string, index model.Index) ([]string, error) {
+	var paths []string
+	if index.Articles != nil {
+		for _, item := range *index.Articles {
+			paths = append(paths, item.Path)
+		}
+	}
+	if index.Assets != nil {
+		for _, item := range *index.Assets {
+			paths = append(paths, item.Path)
+		}
+	}
+	if index.Sources != nil {
+		for _, item := range *index.Sources {
+			if item.Collection == nil && item.Path != nil {
+				paths = append(paths, *item.Path)
+			}
+		}
+	}
+	var stale []string
+	for _, path := range paths {
+		info, err := statIfPresent(joinProjectPath(project, path))
+		if err != nil {
+			return nil, err
+		}
+		if info == nil {
+			stale = append(stale, path)
+		}
+	}
+	return stale, nil
+}
+
 func LintProject(project string, rules []string, fix bool) ([]model.ProjectLintIssue, ProjectLintSummary, error) {
 	summary := ProjectLintSummary{}
 	issues := []model.ProjectLintIssue{}
@@ -115,27 +147,9 @@ func LintProject(project string, rules []string, fix bool) ([]model.ProjectLintI
 			if err != nil {
 				continue
 			}
-			stale := []string{}
-			if document.Value.Articles != nil {
-				for _, item := range *document.Value.Articles {
-					if !pathExists(joinProjectPath(project, item.Path)) {
-						stale = append(stale, item.Path)
-					}
-				}
-			}
-			if document.Value.Assets != nil {
-				for _, item := range *document.Value.Assets {
-					if !pathExists(joinProjectPath(project, item.Path)) {
-						stale = append(stale, item.Path)
-					}
-				}
-			}
-			if document.Value.Sources != nil {
-				for _, item := range *document.Value.Sources {
-					if item.Collection == nil && item.Path != nil && !pathExists(joinProjectPath(project, *item.Path)) {
-						stale = append(stale, *item.Path)
-					}
-				}
+			stale, err := staleIndexPaths(project, document.Value)
+			if err != nil {
+				return issues, summary, err
 			}
 			for _, path := range stale {
 				add("warning", rule, "index references '"+path+"' which does not exist", path, true, false, false)
