@@ -28,15 +28,23 @@ func resolveProjectName(root, cwd string, manifest model.Manifest, name string) 
 			if !filepath.IsAbs(stripped) {
 				stripped = filepath.Join(root, stripped)
 			}
-			matches = append(matches, stripped)
+			path, err := store.CanonicalWithin(root, stripped)
+			if err != nil {
+				return "", err
+			}
+			matches = append(matches, path)
 		}
 	}
-	fallback := projectDirectory(root, manifest.ProjectsDir, name)
+	fallback, err := store.CanonicalWithin(root, projectDirectory(root, manifest.ProjectsDir, name))
+	if err != nil {
+		return "", err
+	}
 	if !slices.Contains(matches, fallback) && exists(filepath.Join(fallback, "mind.yaml")) {
 		matches = append(matches, fallback)
 	}
-	local := filepath.Join(cwd, name)
-	localAdded := !slices.Contains(matches, local) && exists(filepath.Join(local, "mind.yaml"))
+	// A caller using --root from another repository can still select by name.
+	local, err := store.CanonicalWithin(root, filepath.Join(cwd, name))
+	localAdded := err == nil && !slices.Contains(matches, local) && exists(filepath.Join(local, "mind.yaml"))
 	if localAdded {
 		matches = append(matches, local)
 	}
@@ -51,7 +59,7 @@ func resolveProjectName(root, cwd string, manifest model.Manifest, name string) 
 	boundary := canonical(root)
 	candidates := make([]string, len(matches))
 	for i, match := range matches {
-		candidates[i] = ExplicitProjectPath(repoRelative(boundary, canonical(match)))
+		candidates[i] = ExplicitProjectPath(repoRelative(boundary, match))
 	}
 	const hint = "use a path (e.g. './name' for the cwd-relative one, or the full project path) to disambiguate"
 	if localAdded && len(candidates) == 2 && candidates[0] != candidates[1] {
@@ -105,8 +113,14 @@ func ResolveProject(root string, selector *string, cwd string, allowMissing bool
 // ResolveProjectInManifest lets a caller select and update the same manifest.
 func ResolveProjectInManifest(root string, selector *string, cwd string, allowMissing bool, manifest model.Manifest) (string, error) {
 	if selector == nil {
-		current, boundary := canonical(cwd), canonical(root)
-		for {
+		current, err := store.CanonicalWithin(root, cwd)
+		if err != nil && !errors.Is(err, store.ErrOutsideBoundary) {
+			return "", err
+		}
+		// An external cwd has no current project in this repo. Keep the
+		// ordinary no-project result for commands that list the whole repo.
+		boundary := canonical(root)
+		for current != "" {
 			if exists(filepath.Join(current, "mind.yaml")) {
 				return current, nil
 			}

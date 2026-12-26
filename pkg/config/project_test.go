@@ -7,8 +7,55 @@ import (
 	"testing"
 
 	"github.com/alswl/mind-forge/pkg/common/outcome"
+	"github.com/alswl/mind-forge/pkg/dal/store"
 	"github.com/stretchr/testify/require"
 )
+
+func TestProjectDetectionDoesNotAdoptAnotherRepo(t *testing.T) {
+	root, other := canonical(t.TempDir()), canonical(t.TempDir())
+	project := filepath.Join(other, "projects", "lab")
+	require.NoError(t, os.MkdirAll(filepath.Join(project, "docs"), 0o755))
+	require.NoError(t, os.WriteFile(filepath.Join(project, "mind.yaml"), nil, 0o644))
+
+	_, err := ResolveProject(root, nil, filepath.Join(project, "docs"), false)
+	require.ErrorContains(t, err, "could not detect current project")
+}
+
+func TestProjectNameIgnoresOutOfRepoCWDMatches(t *testing.T) {
+	root, other := canonical(t.TempDir()), canonical(t.TempDir())
+	for _, dir := range []string{filepath.Join(root, "projects", "lab"), filepath.Join(other, "lab"), filepath.Join(other, "extra")} {
+		require.NoError(t, os.MkdirAll(dir, 0o755))
+		require.NoError(t, os.WriteFile(filepath.Join(dir, "mind.yaml"), nil, 0o644))
+	}
+	require.NoError(t, os.WriteFile(filepath.Join(root, "minds.yaml"), []byte("projects: [lab]\n"), 0o644))
+	local := filepath.Join(root, "projects", "lab")
+	for _, name := range []string{"lab", local} {
+		got, err := ResolveProject(root, &name, other, false)
+		require.NoError(t, err)
+		require.Equal(t, local, got)
+	}
+	extra := "extra"
+	_, err := ResolveProject(root, &extra, other, false)
+	require.ErrorContains(t, err, "not found")
+	got, err := ResolveProject(root, &extra, other, true)
+	require.NoError(t, err)
+	require.Equal(t, filepath.Join(root, "projects", "extra"), got)
+}
+
+func TestProjectNameRejectsEscapingRegisteredAndDefaultPaths(t *testing.T) {
+	root, other := canonical(t.TempDir()), canonical(t.TempDir())
+	require.NoError(t, os.WriteFile(filepath.Join(other, "mind.yaml"), nil, 0o644))
+	require.NoError(t, os.Symlink(other, filepath.Join(root, "elsewhere")))
+	require.NoError(t, os.Mkdir(filepath.Join(root, "projects"), 0o755))
+	require.NoError(t, os.Symlink(other, filepath.Join(root, "projects", "outside")))
+	require.NoError(t, os.WriteFile(filepath.Join(root, "minds.yaml"), []byte("projects: [./elsewhere]\n"), 0o644))
+	for _, name := range []string{"elsewhere", "outside"} {
+		for _, allowMissing := range []bool{false, true} {
+			got, err := ResolveProject(root, &name, root, allowMissing)
+			require.ErrorIs(t, err, store.ErrOutsideBoundary, "selected %q", got)
+		}
+	}
+}
 
 func TestProjectSelectionRequiresUniqueRegisteredName(t *testing.T) {
 	root := canonical(t.TempDir())
