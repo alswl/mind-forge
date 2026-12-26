@@ -262,26 +262,29 @@ func ArticleProjectRoots(root string) ([]string, error) {
 	}
 	result := []string{}
 	seen := map[string]bool{}
-	add := func(path string) {
+	add := func(name string) error {
+		path, err := checkedProjectDirectory(root, name)
+		if err != nil {
+			return err
+		}
 		if !seen[path] {
 			seen[path] = true
 			result = append(result, path)
 		}
+		return nil
 	}
 	for _, entry := range manifest.Projects {
-		path := entry.Path
-		if !filepath.IsAbs(path) {
-			path = filepath.Join(root, strings.TrimPrefix(path, "./"))
+		if err := add(entry.Path); err != nil {
+			return nil, err
 		}
-		add(path)
 	}
-	container := filepath.Join(root, strings.Trim(manifest.ProjectsDir, "/"))
-	if entries, err := os.ReadDir(container); err == nil {
-		for _, entry := range entries {
-			path := filepath.Join(container, entry.Name())
-			if isDirectory(path) && isRegularFile(filepath.Join(path, "mind.yaml")) {
-				add(path)
-			}
+	scanned, err := ScanProjects(root, manifest.ProjectsDir)
+	if err != nil {
+		return nil, err
+	}
+	for _, entry := range scanned {
+		if err := add(entry.Path); err != nil {
+			return nil, err
 		}
 	}
 	return result, nil

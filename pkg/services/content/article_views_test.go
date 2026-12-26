@@ -7,8 +7,29 @@ import (
 	"testing"
 
 	"github.com/alswl/mind-forge/pkg/common/model"
+	"github.com/alswl/mind-forge/pkg/dal/store"
 	"github.com/stretchr/testify/require"
 )
+
+func TestArticleListChecksUnregisteredProjectPaths(t *testing.T) {
+	for _, link := range []string{"projects", "projects/beta"} {
+		t.Run(link, func(t *testing.T) {
+			root, other := canonicalPath(t.TempDir()), canonicalPath(t.TempDir())
+			putContent(t, root, "minds.yaml", "schema: '1'\nprojects: []\n")
+			target := other
+			if link == "projects/beta" {
+				putContent(t, other, "beta/mind.yaml", "schema: '1'\n")
+				putContent(t, other, "beta/docs/foreign.md", "# Foreign\n")
+				require.NoError(t, os.Mkdir(filepath.Join(root, "projects"), 0o755))
+				target = filepath.Join(other, "beta")
+			}
+			require.NoError(t, os.Symlink(target, filepath.Join(root, link)))
+			list, err := ListArticlesRequest(root, root, nil, nil)
+			require.ErrorIs(t, err, store.ErrOutsideBoundary)
+			require.Empty(t, list.Items)
+		})
+	}
+}
 
 func TestArticleBindingsUseIndexAuthorityAndStableDuplicatePrimary(t *testing.T) {
 	mode := "editorial"

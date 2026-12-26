@@ -131,8 +131,10 @@ func (ops ProjectOperations) RenameProjectWithDryRun(ctx context.Context, root, 
 		return ProjectRenameReport{}, output.Usage(fmt.Sprintf("project '%s' not found at %s", oldName, oldPath), "use `mf project list` to see available projects")
 	}
 	newPath := filepath.Join(parent, newName)
-	if _, err := os.Stat(newPath); err == nil {
+	if _, err := os.Lstat(newPath); err == nil {
 		return ProjectRenameReport{}, fileExists(newPath)
+	} else if !errors.Is(err, os.ErrNotExist) {
+		return ProjectRenameReport{}, err
 	}
 	from, _ := filepath.Rel(root, oldPath)
 	to, _ := filepath.Rel(root, newPath)

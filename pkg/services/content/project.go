@@ -65,6 +65,35 @@ func loadManifest(root string) (model.Manifest, error) {
 	return manifest, err
 }
 
+// A project can live anywhere inside the repo. Its metadata belongs to that
+// project even when the directory or a metadata file is a symbolic link.
+func checkedProjectDirectory(root, path string) (string, error) {
+	project, err := store.CanonicalWithin(root, joinProjectPath(root, path))
+	if err != nil {
+		return "", err
+	}
+	return project, checkProjectMetadata(project)
+}
+
+func checkProjectMetadata(project string) error {
+	for _, name := range []string{"mind.yaml", "mind-index.yaml"} {
+		path := filepath.Join(project, name)
+		info, err := os.Lstat(path)
+		if os.IsNotExist(err) {
+			continue
+		}
+		if err != nil {
+			return err
+		}
+		if info.Mode()&os.ModeSymlink != 0 {
+			if _, err := store.CanonicalWithin(project, path); err != nil {
+				return err
+			}
+		}
+	}
+	return nil
+}
+
 func projectDir(root, container, name string) string {
 	if filepath.IsAbs(name) {
 		return name
@@ -270,9 +299,9 @@ func ListProjects(root string) ([]model.ProjectListEntry, []string, error) {
 	identities := projectIdentities(manifest.Projects)
 	warnings := []string{}
 	for _, entry := range manifest.Projects {
-		path := entry.Path
-		if !filepath.IsAbs(path) {
-			path = filepath.Join(root, path)
+		path, err := checkedProjectDirectory(root, entry.Path)
+		if err != nil {
+			return nil, nil, err
 		}
 		index := model.DefaultIndex()
 		document, err := store.ReadIndex(filepath.Join(path, "mind-index.yaml"), false)

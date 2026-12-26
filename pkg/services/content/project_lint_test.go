@@ -12,6 +12,64 @@ import (
 	"github.com/alswl/mind-forge/pkg/dal/store"
 )
 
+func TestRepositoryLintChecksAllProjectPathsBeforeFix(t *testing.T) {
+	root, other := canonicalPath(t.TempDir()), canonicalPath(t.TempDir())
+	const index = "schema: '1'\narticles: [{title: Saved, article_path: docs/stale.md}]\n"
+	first := filepath.Join(root, "projects/alpha")
+	for _, project := range []string{first, other} {
+		putContent(t, project, "mind.yaml", "schema: '1'\n")
+		putContent(t, project, "mind-index.yaml", index)
+	}
+	require.NoError(t, os.Symlink(other, filepath.Join(root, "projects/beta")))
+	_, summary, err := LintRepository(root, []string{"stale_index_entry"}, true)
+	require.ErrorIs(t, err, store.ErrOutsideBoundary)
+	require.Zero(t, summary.Fixed)
+	for _, project := range []string{first, other} {
+		got, err := os.ReadFile(filepath.Join(project, "mind-index.yaml"))
+		require.NoError(t, err)
+		require.Equal(t, index, string(got))
+	}
+}
+
+func TestRepositoryLintIncludesRegisteredProjectsOutsideDefaultDirectory(t *testing.T) {
+	root := canonicalPath(t.TempDir())
+	const manifest = "schema: '1'\nprojects: [drafts/lab, projects/lab, missing]\n"
+	putContent(t, root, "minds.yaml", manifest)
+	for _, project := range []string{"drafts/lab", "projects/lab", "projects/solo"} {
+		putContent(t, root, project+"/mind.yaml", "schema: '1'\n")
+		putContent(t, root, project+"/mind-index.yaml", "schema: '1'\narticles: [{title: Note, article_path: docs/stale.md}]\n")
+	}
+	for _, fix := range []bool{false, true} {
+		items, summary, err := LintRepository(root, []string{"stale_index_entry"}, fix)
+		require.NoError(t, err)
+		var names []any
+		for _, issue := range items {
+			names = append(names, issue["project"])
+			require.Equal(t, fix, issue["fixed"])
+		}
+		require.ElementsMatch(t, []any{"drafts/lab", "projects/lab", "solo"}, names)
+		if fix {
+			require.EqualValues(t, 3, summary.Fixed)
+		}
+	}
+	raw, err := os.ReadFile(filepath.Join(root, "minds.yaml"))
+	require.NoError(t, err)
+	require.Equal(t, manifest, string(raw))
+}
+
+func TestProjectLintConfinesDirectoryRepair(t *testing.T) {
+	root, other := canonicalPath(t.TempDir()), canonicalPath(t.TempDir())
+	putContent(t, root, "mind.yaml", "schema: '1'\nlayout: {assets: linked/new}\n")
+	require.NoError(t, os.Symlink(other, filepath.Join(root, "linked")))
+	for _, fix := range []bool{false, true} {
+		_, summary, err := LintProject(root, []string{"missing_directory"}, fix)
+		require.ErrorIs(t, err, store.ErrOutsideBoundary)
+		require.Zero(t, summary.Fixed)
+		require.NoDirExists(t, filepath.Join(other, "new"))
+		require.NoDirExists(t, filepath.Join(root, "docs"))
+	}
+}
+
 func TestProjectLintDoesNotPruneAfterFailedLookup(t *testing.T) {
 	for _, tc := range []struct{ name, section string }{
 		{"article", "articles: [{title: Post, article_path: self/post.md}]"},

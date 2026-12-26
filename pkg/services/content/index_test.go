@@ -46,7 +46,7 @@ func TestProjectIndexDistinguishesSameNamedPaths(t *testing.T) {
 			for key, want := range map[string][]string{"added": tc.added, "removed": tc.removed} {
 				var got []string
 				for _, item := range preview.Details[key].([]any) {
-					got = append(got, item.(model.ProjectEntry).Path)
+					got = append(got, item.(map[string]any)["path"].(string))
 				}
 				require.Equal(t, want, got, key)
 			}
@@ -55,7 +55,7 @@ func TestProjectIndexDistinguishesSameNamedPaths(t *testing.T) {
 				applied, _, err := IndexProjects(root, false, time.Time{})
 				require.NoError(t, err)
 				if len(tc.want) > 1 {
-					entries := applied.Details["added"].([]any)
+					entries := applied.Details["projects"].([]any)
 					require.NotEqual(t, entries[0].(map[string]any)["identity"], entries[1].(map[string]any)["identity"])
 				}
 				manifest, err := store.ReadManifest(path)
@@ -80,6 +80,60 @@ func TestProjectIndexExactPathTakesPrecedenceOverLegacyName(t *testing.T) {
 	require.Equal(t, []model.ProjectEntry{manifest.Projects[0]}, changes.removed)
 	require.Empty(t, changes.added)
 	require.Equal(t, manifest.Projects[1:], reconcileProjects(manifest, changes).Projects)
+}
+
+func TestProjectIndexReportsOnlyActualChanges(t *testing.T) {
+	root := canonicalPath(t.TempDir())
+	putContent(t, root, "minds.yaml", "schema: '1'\nprojects: [kept, stale]\n")
+	for _, name := range []string{"kept", "new"} {
+		putContent(t, root, "projects/"+name+"/mind.yaml", "schema: '1'\n")
+	}
+	preview, _, err := IndexProjects(root, true, time.Time{})
+	require.NoError(t, err)
+	applied, _, err := IndexProjects(root, false, time.Time{})
+	require.NoError(t, err)
+	require.Len(t, applied.Details["removed"], 1)
+	require.Len(t, applied.Details["added"], 1)
+	require.Len(t, applied.Details["projects"], 2)
+	require.Equal(t, 1, applied.Details["kept_count"])
+	require.Equal(t, preview.Details, applied.Details)
+	again, _, err := IndexProjects(root, false, time.Time{})
+	require.NoError(t, err)
+	require.Empty(t, again.Details["added"])
+	require.Empty(t, again.Details["removed"])
+	require.Equal(t, 2, again.Details["kept_count"])
+}
+
+func TestProjectIndexLeavesUnchangedRegistryAlone(t *testing.T) {
+	root := canonicalPath(t.TempDir())
+	const manifest = "schema: '1'\nprojects: [lab] # preserve\ncustom: retained\n"
+	putContent(t, root, "minds.yaml", manifest)
+	putContent(t, root, "projects/lab/mind.yaml", "schema: '1'\n")
+	putContent(t, root, "projects/lab/docs/entry.md", "# Entry\n")
+	_, _, err := IndexProjects(root, false, time.Time{})
+	require.NoError(t, err)
+	got, err := os.ReadFile(filepath.Join(root, "minds.yaml"))
+	require.NoError(t, err)
+	require.Equal(t, manifest, string(got))
+	require.FileExists(t, filepath.Join(root, "projects/lab/mind-index.yaml"))
+}
+
+func TestProjectIndexPreviewsManagedProjectionChanges(t *testing.T) {
+	root := canonicalPath(t.TempDir())
+	putContent(t, root, "minds.yaml", "projects: [lab]\n")
+	putContent(t, root, "projects/lab/mind.yaml", "schema: '1'\ncontent_layout: category\n")
+	putContent(t, root, "projects/lab/mind-index.yaml", "schema: '1'\noutputs: [{identity: obsolete}]\n")
+	for i, dryRun := range []bool{true, false, true} {
+		report, _, err := IndexProjects(root, dryRun, time.Time{})
+		require.NoError(t, err)
+		changes, ok := report.Details["projection_changes"].([]map[string]any)
+		require.True(t, ok)
+		if i == 2 {
+			require.Empty(t, changes)
+		} else {
+			require.Equal(t, []map[string]any{{"project": "lab", "kind": "stale_projection", "section": "outputs", "identity": "obsolete"}}, changes)
+		}
+	}
 }
 
 func TestProjectIndexChecksAllConfigsBeforeWriting(t *testing.T) {

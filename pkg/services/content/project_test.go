@@ -13,6 +13,50 @@ import (
 	"github.com/alswl/mind-forge/pkg/dal/store"
 )
 
+func TestProjectListingsRejectEscapingRegistrations(t *testing.T) {
+	for _, registered := range []string{"../external", "./alias"} {
+		t.Run(registered, func(t *testing.T) {
+			base := canonicalPath(t.TempDir())
+			root := filepath.Join(base, "repo")
+			putContent(t, root, "minds.yaml", "schema: '1'\nprojects: ["+registered+"]\n")
+			putContent(t, base, "external/mind.yaml", "schema: '1'\n")
+			putContent(t, base, "external/docs/foreign.md", "# Foreign\n")
+			require.NoError(t, os.Symlink(filepath.Join(base, "external"), filepath.Join(root, "alias")))
+			_, _, err := ListProjects(root)
+			require.ErrorIs(t, err, store.ErrOutsideBoundary)
+			_, err = ListArticlesRequest(root, root, nil, nil)
+			require.ErrorIs(t, err, store.ErrOutsideBoundary)
+		})
+	}
+}
+
+func TestProjectMetadataCannotLinkIntoAnotherProject(t *testing.T) {
+	for _, file := range []string{"mind.yaml", "mind-index.yaml"} {
+		t.Run(file, func(t *testing.T) {
+			root := canonicalPath(t.TempDir())
+			putContent(t, root, "minds.yaml", "schema: '1'\nprojects: [alpha, beta]\n")
+			putContent(t, root, "projects/beta/mind.yaml", "schema: '1'\n")
+			putContent(t, root, "projects/beta/mind-index.yaml", "schema: '1'\narticles: [{title: Saved, article_path: docs/stale.md}]\n")
+			project := filepath.Join(root, "projects/alpha")
+			require.NoError(t, os.MkdirAll(project, 0o755))
+			if file == "mind-index.yaml" {
+				putContent(t, project, "mind.yaml", "schema: '1'\n")
+			}
+			require.NoError(t, os.Symlink("../beta/"+file, filepath.Join(project, file)))
+			selector := "alpha"
+			_, _, err := ListProjects(root)
+			require.ErrorIs(t, err, store.ErrOutsideBoundary)
+			_, err = ListArticlesRequest(root, root, &selector, nil)
+			require.ErrorIs(t, err, store.ErrOutsideBoundary)
+			_, _, err = LintProjectRequest(root, root, &selector, []string{"stale_index_entry"}, true, nil)
+			require.ErrorIs(t, err, store.ErrOutsideBoundary)
+			target, err := os.Readlink(filepath.Join(project, file))
+			require.NoError(t, err)
+			require.Equal(t, "../beta/"+file, target)
+		})
+	}
+}
+
 func TestProjectMutationsDistinguishSameNamedPaths(t *testing.T) {
 	root := canonicalPath(t.TempDir())
 	putContent(t, root, "minds.yaml", "schema: '1'\nprojects_dir: projects\nprojects: [a/lab, projects/lab]\n")
@@ -62,6 +106,25 @@ func TestImportProjectRegistersDistinctSameNamedPath(t *testing.T) {
 	require.Len(t, manifest.Projects, 2)
 	require.Equal(t, "./a/lab", manifest.Projects[0].Path)
 	require.Equal(t, "./projects/lab", manifest.Projects[1].Path)
+}
+
+func TestProjectRenameRejectsDanglingDestination(t *testing.T) {
+	root := canonicalPath(t.TempDir())
+	putContent(t, root, "minds.yaml", "projects: [alpha]\n")
+	putContent(t, root, "projects/alpha/mind.yaml", "schema: '1'\n")
+	link := filepath.Join(root, "projects/beta")
+	require.NoError(t, os.Symlink("missing", link))
+	ops := ProjectOperations{Git: func(context.Context, string, ...string) ([]byte, []byte, error) {
+		t.Fatal("attempted to move over a dangling link")
+		return nil, nil, nil
+	}}
+	for _, dryRun := range []bool{true, false} {
+		_, err := ops.RenameProjectWithDryRun(t.Context(), root, "alpha", "beta", dryRun)
+		require.Error(t, err)
+		target, err := os.Readlink(link)
+		require.NoError(t, err)
+		require.Equal(t, "missing", target)
+	}
 }
 
 func TestProjectRenameRejectsRegisteredMissingTarget(t *testing.T) {
