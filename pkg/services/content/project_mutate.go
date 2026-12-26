@@ -86,7 +86,7 @@ func (ops ProjectOperations) mutationProjectPath(root, name string) (string, mod
 	if cwd == "" {
 		cwd = root
 	}
-	target, err := app.ResolveProjectInManifest(root, &name, cwd, true, manifest)
+	target, err := app.ResolveProjectForMutation(root, name, cwd, manifest)
 	if err != nil {
 		return "", manifest, err
 	}
@@ -109,6 +109,10 @@ func gitFailure(err error, stderr []byte) error {
 }
 
 func (ops ProjectOperations) RenameProject(ctx context.Context, root, oldName, newName string) (ProjectRenameReport, error) {
+	return ops.RenameProjectWithDryRun(ctx, root, oldName, newName, false)
+}
+
+func (ops ProjectOperations) RenameProjectWithDryRun(ctx context.Context, root, oldName, newName string, dryRun bool) (ProjectRenameReport, error) {
 	if err := validateProjectName(newName); err != nil {
 		return ProjectRenameReport{}, err
 	}
@@ -127,11 +131,22 @@ func (ops ProjectOperations) RenameProject(ctx context.Context, root, oldName, n
 		return ProjectRenameReport{}, output.Usage(fmt.Sprintf("project '%s' not found at %s", oldName, oldPath), "use `mf project list` to see available projects")
 	}
 	newPath := filepath.Join(parent, newName)
-	if _, err := os.Stat(newPath); err == nil {
+	if _, err := os.Lstat(newPath); err == nil {
 		return ProjectRenameReport{}, fileExists(newPath)
+	} else if !errors.Is(err, os.ErrNotExist) {
+		return ProjectRenameReport{}, err
 	}
 	from, _ := filepath.Rel(root, oldPath)
 	to, _ := filepath.Rel(root, newPath)
+	for _, entry := range manifest.Projects {
+		if filepath.Clean(joinProjectPath(root, entry.Path)) == newPath {
+			return ProjectRenameReport{}, output.Usage(fmt.Sprintf("project path '%s' is already registered as '%s'", to, entry.Name), "choose a different name or review the registration in minds.yaml")
+		}
+	}
+	report := ProjectRenameReport{OldName: oldName, NewName: newName, From: from, To: to}
+	if dryRun {
+		return report, nil
+	}
 	_, _, probe := ops.git(ctx, root, "rev-parse", "--is-inside-work-tree")
 	if probe != nil {
 		var exit *exec.ExitError
@@ -176,20 +191,20 @@ func (ops ProjectOperations) RenameProject(ctx context.Context, root, oldName, n
 			_ = index.Write(indexPath, updated, false)
 		}
 	}
-	return ProjectRenameReport{OldName: oldName, NewName: newName, From: from, To: to}, nil
+	return report, nil
 }
 
 func (ops ProjectOperations) ArchiveProject(ctx context.Context, root, name string) (model.ProjectArchiveReport, error) {
+	from, manifest, err := ops.mutationProjectPath(root, name)
+	if err != nil {
+		return model.ProjectArchiveReport{}, err
+	}
 	if _, _, err := ops.git(ctx, root, "rev-parse", "--is-inside-work-tree"); err != nil {
 		var exit *exec.ExitError
 		if !errors.As(err, &exit) {
 			return model.ProjectArchiveReport{}, output.Usage("failed to check git repository: "+err.Error(), "ensure git is installed")
 		}
 		return model.ProjectArchiveReport{}, output.Usage("not a git repository", "project archive requires a git repository; use 'git init' first")
-	}
-	from, manifest, err := ops.mutationProjectPath(root, name)
-	if err != nil {
-		return model.ProjectArchiveReport{}, err
 	}
 	if _, err := os.Stat(from); os.IsNotExist(err) {
 		return model.ProjectArchiveReport{}, output.Usage(fmt.Sprintf("project '%s' not found at %s", name, from), "use `mf project list` to see available projects")

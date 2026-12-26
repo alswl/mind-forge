@@ -5,8 +5,10 @@ import (
 	"compress/gzip"
 	"encoding/json"
 	"errors"
+	"fmt"
 	"io"
 	"os"
+	"strings"
 	"testing"
 )
 
@@ -58,8 +60,17 @@ func TestParserSurfaceMatchesFrozenObservations(t *testing.T) {
 			}
 			var out bytes.Buffer
 			code := renderParseFailure(selected, spec, failure, row.Argv, row.Argv, &out)
-			if code != row.Expected.Code || out.String() != row.Expected.Stderr {
-				t.Errorf("argv=%q\ncode got %d want %d\nerror got %q\nerror want %q", row.Argv, code, row.Expected.Code, out.String(), row.Expected.Stderr)
+			want := row.Expected.Stderr
+			// The archived CLI called the destination a path and accepted
+			// --force. Keep the original fixture for all other diagnostics.
+			if len(row.Argv) >= 3 && row.Argv[0] == "project" && row.Argv[1] == "rename" {
+				want = strings.ReplaceAll(want, "<NEW_PATH>", "<NEW_NAME>")
+				if flag, _, _ := strings.Cut(row.Argv[2], "="); flag == "-f" || flag == "--force" {
+					want = fmt.Sprintf("error: unexpected argument '%[1]s' found\n\n  tip: to pass '%[1]s' as a value, use '-- %[1]s'\n\nUsage: mf project rename [OPTIONS] <OLD_PATH> <NEW_NAME>\n\nFor more information, try '--help'.\n", flag)
+				}
+			}
+			if code != row.Expected.Code || out.String() != want {
+				t.Errorf("argv=%q\ncode got %d want %d\nerror got %q\nerror want %q", row.Argv, code, row.Expected.Code, out.String(), want)
 			}
 		})
 	}

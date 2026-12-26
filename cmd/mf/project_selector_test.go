@@ -53,6 +53,168 @@ func TestProjectMutationSelectorsUseTheCurrentDirectory(t *testing.T) {
 	require.ErrorContains(t, executeProjectArchive(command, application, []string{"lab"}, &stdout, &stderr), "ambiguous")
 }
 
+func TestProjectRenameDryRunChecksDestination(t *testing.T) {
+	root, err := filepath.EvalSymlinks(t.TempDir())
+	require.NoError(t, err)
+	require.NoError(t, os.MkdirAll(filepath.Join(root, "projects/lab"), 0o755))
+	require.NoError(t, os.WriteFile(filepath.Join(root, "projects/lab/mind.yaml"), nil, 0o644))
+	require.NoError(t, os.WriteFile(filepath.Join(root, "minds.yaml"), []byte("projects: [lab, reserved, other/free]\n"), 0o644))
+	application := &app.Context{RepoRoot: root, CWD: root, Format: "json"}
+	command := &cobra.Command{}
+	command.Flags().Bool("dry-run", true, "")
+	preview := func(name string) error {
+		var stdout, stderr bytes.Buffer
+		return executeProjectRename(command, application, []string{"projects/lab", name}, &stdout, &stderr)
+	}
+	require.ErrorContains(t, preview("reserved"), "already registered")
+	require.ErrorContains(t, preview("projects/free"), "path separators")
+	require.NoError(t, preview("free"))
+	require.FileExists(t, filepath.Join(root, "projects/lab/mind.yaml"))
+	require.NoDirExists(t, filepath.Join(root, "projects/free"))
+}
+
+func TestProjectRenamePreviewReportsResolvedPaths(t *testing.T) {
+	root, err := filepath.EvalSymlinks(t.TempDir())
+	require.NoError(t, err)
+	require.NoError(t, os.MkdirAll(filepath.Join(root, "drafts/alpha"), 0o755))
+	require.NoError(t, os.WriteFile(filepath.Join(root, "drafts/alpha/mind.yaml"), nil, 0o644))
+	require.NoError(t, os.WriteFile(filepath.Join(root, "minds.yaml"), []byte("projects: [drafts/alpha]\n"), 0o644))
+	cmd := parserCommand(t, []string{"project", "rename"})
+	require.NoError(t, cmd.ParseFlags([]string{"-n"}))
+	var out bytes.Buffer
+	appctx := &app.Context{RepoRoot: root, CWD: root, Format: "json"}
+	require.NoError(t, executeProjectRename(cmd, appctx, []string{"alpha", "beta"}, &out, &out))
+	var reply struct {
+		Data struct {
+			Path    string
+			Details struct{ From, To string }
+		}
+	}
+	require.NoError(t, json.Unmarshal(out.Bytes(), &reply))
+	require.Equal(t, "drafts/alpha", reply.Data.Details.From)
+	require.Equal(t, "drafts/beta", reply.Data.Details.To)
+	require.Equal(t, reply.Data.Path, reply.Data.Details.To)
+	require.NoDirExists(t, filepath.Join(root, "drafts/beta"))
+}
+
+func TestProjectScopeFlags(t *testing.T) {
+	for _, action := range []string{"index", "lint"} {
+		t.Run(action, func(t *testing.T) {
+			cmd := parserCommand(t, []string{"project", action})
+			require.NoError(t, cmd.ParseFlags([]string{"--all"}))
+			require.NoError(t, validateCommand(cmd, nil))
+			cmd = parserCommand(t, []string{"project", action})
+			require.NoError(t, cmd.ParseFlags([]string{"--all", "-p", "alpha"}))
+			require.Error(t, validateCommand(cmd, nil))
+		})
+	}
+	cmd := parserCommand(t, []string{"project", "lint"})
+	require.NoError(t, cmd.ParseFlags([]string{"--article-drift", "--all"}))
+	require.Error(t, validateCommand(cmd, nil))
+}
+
+func TestProjectScopeOverridesDefaultsOnlyWhenExplicit(t *testing.T) {
+	root := t.TempDir()
+	application := &app.Context{RepoRoot: root, CWD: root, Format: "json"}
+	for _, action := range []string{"index", "lint"} {
+		for _, source := range []string{"file", "env"} {
+			cmd := parserCommand(t, []string{"project", action})
+			cmd.SetContext(withSelection(t.Context(), ResolvedSelection{ProjectOrigin: source, Project: "missing", EffectiveProjectPresent: true}))
+			require.NoError(t, cmd.ParseFlags([]string{"-n"}))
+			run := func() error {
+				var buf bytes.Buffer
+				if action == "lint" {
+					return projectLintCommand(cmd, application, &buf)
+				}
+				return projectIndexCommand(cmd, application, &buf, &buf)
+			}
+			require.ErrorContains(t, run(), "missing")
+			require.NoError(t, cmd.ParseFlags([]string{"--all"}))
+			require.NoError(t, run())
+		}
+	}
+}
+
+func TestProjectRenameRejectsOverwriteFlags(t *testing.T) {
+	for _, flag := range []string{"-f", "--force"} {
+		cmd := parserCommand(t, []string{"project", "rename"})
+		require.Error(t, cmd.ParseFlags([]string{flag}))
+	}
+}
+
+func TestProjectIndexLimitsWritesToSelectedProject(t *testing.T) {
+	for _, layout := range []string{"legacy", "category", "bundle"} {
+		t.Run(layout, func(t *testing.T) {
+			root, err := filepath.EvalSymlinks(t.TempDir())
+			require.NoError(t, err)
+			manifest := "schema: '1'\nprojects: [left/lab, right/lab, missing]\n# keep\n"
+			require.NoError(t, os.WriteFile(filepath.Join(root, "minds.yaml"), []byte(manifest), 0o644))
+			for _, dir := range []string{"left/lab", "right/lab"} {
+				project := filepath.Join(root, dir)
+				require.NoError(t, os.MkdirAll(filepath.Join(project, "docs"), 0o755))
+				config := "schema: '1'\n"
+				if layout != "legacy" {
+					config += "content_layout: " + layout + "\n"
+				} else {
+					require.NoError(t, os.WriteFile(filepath.Join(project, "docs/new.md"), []byte("# Entry\n"), 0o644))
+				}
+				require.NoError(t, os.WriteFile(filepath.Join(project, "mind.yaml"), []byte(config), 0o644))
+			}
+			application := &app.Context{RepoRoot: root, CWD: root, Format: "json"}
+			for _, preview := range []bool{true, false} {
+				cmd := parserCommand(t, []string{"project", "index"})
+				args := []string{"-p", "./left/lab"}
+				if preview {
+					args = append(args, "-n")
+				}
+				require.NoError(t, cmd.ParseFlags(args))
+				var out, diag bytes.Buffer
+				require.NoError(t, projectIndexCommand(cmd, application, &out, &diag))
+				require.Empty(t, diag.String())
+				raw, err := os.ReadFile(filepath.Join(root, "minds.yaml"))
+				require.NoError(t, err)
+				require.Equal(t, manifest, string(raw))
+				require.NoFileExists(t, filepath.Join(root, "right/lab/mind-index.yaml"))
+				selected := filepath.Join(root, "left/lab/mind-index.yaml")
+				if preview {
+					require.NoFileExists(t, selected)
+				} else {
+					require.FileExists(t, selected)
+				}
+				var reply struct {
+					Data struct {
+						Scope, Identity string
+						Count           int `json:"scanned_count"`
+					}
+				}
+				require.NoError(t, json.Unmarshal(out.Bytes(), &reply))
+				require.Equal(t, "project", reply.Data.Scope)
+				require.Equal(t, "left/lab", reply.Data.Identity)
+				require.Equal(t, 1, reply.Data.Count)
+			}
+		})
+	}
+}
+
+func TestProjectIndexNeverWidensInvalidSelection(t *testing.T) {
+	root, err := filepath.EvalSymlinks(t.TempDir())
+	require.NoError(t, err)
+	application := &app.Context{RepoRoot: root, CWD: root, Format: "json"}
+	manifest := "schema: '1'\nprojects: [a/lab, b/lab, stale]\n"
+	require.NoError(t, os.WriteFile(filepath.Join(root, "minds.yaml"), []byte(manifest), 0o644))
+	for _, name := range []string{"missing", "lab", t.TempDir(), ""} {
+		cmd := parserCommand(t, []string{"project", "index"})
+		require.NoError(t, cmd.ParseFlags([]string{"--project", name}))
+		cmd.SetContext(withSelection(t.Context(), runtimeSelection(application, CommandSpec{}, nil, app.RuntimeSettings{Project: name}, true)))
+		var buf bytes.Buffer
+		require.Error(t, projectIndexCommand(cmd, application, &buf, &buf), name)
+		require.Empty(t, buf.String())
+		raw, err := os.ReadFile(filepath.Join(root, "minds.yaml"))
+		require.NoError(t, err)
+		require.Equal(t, manifest, string(raw))
+	}
+}
+
 func TestProjectSelectorHelp(t *testing.T) {
 	for _, columns := range []string{"80", "120"} {
 		t.Setenv("COLUMNS", columns)

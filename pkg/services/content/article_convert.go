@@ -246,16 +246,21 @@ func PlanArticleConversion(root, project string, inspection ConversionInspection
 		}
 		updated.PublishRecords = &records
 	}
-	promptPath, err := inventory.projectPath(project, "prompts/"+ArticleOutputStem(inspection.SourcePath)+".md")
-	if err != nil {
-		return ContentMutation{}, err
-	}
-	if prompt, exists := inventory.after[promptPath]; exists {
-		if prompt.Kind == "file" && utf8.Valid(prompt.Bytes) {
-			prompt.Bytes = []byte(updatePromptArticleBinding(string(prompt.Bytes), inspection.SourcePath, inspection.TargetPath))
-			inventory.after[promptPath] = prompt
-			refreshPlannedRoles(inventory, project, &updated, nil, false)
+	roles := map[string]string{}
+	for _, role := range []string{"prompts", "thinking"} {
+		name, err := inventory.projectPath(project, role+"/"+ArticleOutputStem(inspection.SourcePath)+".md")
+		if err != nil {
+			return ContentMutation{}, err
 		}
+		if entry, exists := inventory.after[name]; exists && entry.Kind == "file" && utf8.Valid(entry.Bytes) {
+			roles[name] = name
+		}
+	}
+	if len(roles) > 0 {
+		if err := inventory.rebindArticleRoles(project, inspection.SourcePath, inspection.TargetPath, document.Value, roles, selectedRoleFiles); err != nil {
+			return ContentMutation{}, err
+		}
+		refreshPlannedRoles(inventory, project, &updated, nil)
 	}
 	if err := inventory.setIndex(document, indexPath, updated); err != nil {
 		return ContentMutation{}, fmt.Errorf("index update failed: %w", err)

@@ -16,6 +16,9 @@ import (
 )
 
 func ConfigFor(project string) (*model.MindConfig, error) {
+	if err := checkProjectMetadata(project); err != nil {
+		return nil, err
+	}
 	config, err := app.LoadProjectConfig(project, project)
 	if err != nil {
 		return nil, err

@@ -2,6 +2,7 @@ package source
 
 import (
 	"context"
+	"errors"
 	"os"
 	"path/filepath"
 	"sort"
@@ -126,6 +127,11 @@ func (service Service) Add(ctx context.Context, root, project, cwd, input string
 	if err != nil {
 		return AddOutcome{}, err
 	}
+	if !options.RegisterOnly {
+		if err := protectDestination(project, layout.Sources, relative, name, items, options.Force, &result); err != nil {
+			return AddOutcome{}, err
+		}
+	}
 	if options.RegisterOnly {
 		result.Mode = "register"
 		if !options.DryRun {
@@ -140,7 +146,8 @@ func (service Service) Add(ctx context.Context, root, project, cwd, input string
 	if options.DryRun {
 		return result, nil
 	}
-	if err := os.MkdirAll(filepath.Dir(destination), 0755); err != nil {
+	destination, err = prepareSourceDestination(project, layout.Sources, relative)
+	if err != nil {
 		return AddOutcome{}, err
 	}
 	var raw []byte
@@ -155,12 +162,10 @@ func (service Service) Add(ctx context.Context, root, project, cwd, input string
 		link = canonical
 	}
 	mode := info.Mode() & (os.ModePerm | os.ModeSetuid | os.ModeSetgid | os.ModeSticky)
-	if err := store.PublishFile(destination, raw, mode, link, func() (bool, error) { return service.save(project, document, updated) }); err != nil {
+	if err := publishSource(destination, raw, mode, link, options.Force, func() (bool, error) { return service.save(project, document, updated) }); err != nil {
 		return AddOutcome{}, err
 	}
-	if result.ReplacedLocation != nil && *result.ReplacedLocation != relative {
-		_ = os.Remove(joinPath(project, *result.ReplacedLocation))
-	}
+	cleanupReplacedSource(project, layout.Sources, name, document.Value, updated)
 	return result, nil
 }
 
@@ -211,13 +216,20 @@ func (service Service) addURL(ctx context.Context, project, input string, option
 	if kind == "pdf" || kind == "file" {
 		return AddOutcome{}, output.Usage("cannot use --type "+kind+" with a URL input", "download the file first, then add the local path")
 	}
-	relative := filepath.ToSlash(filepath.Join("sources", kind, *options.Name+"."+FileExtensionForURL(input, kind)))
+	layout, err := projectLayout(project)
+	if err != nil {
+		return AddOutcome{}, err
+	}
+	relative := filepath.ToSlash(filepath.Join(layout.Sources, kind, *options.Name+"."+FileExtensionForURL(input, kind)))
 	document, err := readIndex(project)
 	if err != nil {
 		return AddOutcome{}, err
 	}
 	result, updated, err := service.prepareAdd(document.Value, *options.Name, kind, options.SourceKind, &input, &relative, options.Force, nil)
 	if err != nil {
+		return AddOutcome{}, err
+	}
+	if err := protectDestination(project, layout.Sources, relative, *options.Name, sourceEntries(document.Value), options.Force, &result); err != nil {
 		return AddOutcome{}, err
 	}
 	result.Mode = "url"
@@ -232,16 +244,14 @@ func (service Service) addURL(ctx context.Context, project, input string, option
 	if err != nil {
 		return AddOutcome{}, err
 	}
-	destination := joinPath(project, relative)
-	if err := os.MkdirAll(filepath.Dir(destination), 0755); err != nil {
+	destination, err := prepareSourceDestination(project, layout.Sources, relative)
+	if err != nil {
 		return AddOutcome{}, err
 	}
-	if err := store.PublishFile(destination, raw, 0644, "", func() (bool, error) { return service.save(project, document, updated) }); err != nil {
+	if err := publishSource(destination, raw, 0644, "", options.Force, func() (bool, error) { return service.save(project, document, updated) }); err != nil {
 		return AddOutcome{}, err
 	}
-	if result.ReplacedLocation != nil && *result.ReplacedLocation != relative {
-		_ = os.Remove(joinPath(project, *result.ReplacedLocation))
-	}
+	cleanupReplacedSource(project, layout.Sources, *options.Name, document.Value, updated)
 	return result, nil
 }
 
@@ -250,4 +260,124 @@ func joinPath(project, relative string) string {
 		return relative
 	}
 	return filepath.Join(project, relative)
+}
+
+// Index ownership and filesystem occupancy are separate collision checks.
+func protectDestination(project, sources, relative, name string, items []model.Source, force bool, result *AddOutcome) error {
+	if _, err := managedSourceEntry(project, sources, relative); err != nil {
+		return err
+	}
+	for _, item := range items {
+		if item.Path != nil && item.Name != name && sameSourceEntry(project, *item.Path, relative) {
+			return output.Usage("destination '"+relative+"' already holds source '"+item.Name+"'", "choose another destination")
+		}
+	}
+	_, err := os.Lstat(joinPath(project, relative))
+	if errors.Is(err, os.ErrNotExist) {
+		return nil
+	}
+	if err != nil {
+		return err
+	}
+	if !force {
+		return output.Usage("destination '"+relative+"' already exists", "pass --force to replace the existing file")
+	}
+	result.Replaced = true
+	return nil
+}
+
+func publishSource(destination string, raw []byte, mode os.FileMode, link string, force bool, commit func() (bool, error)) error {
+	if force {
+		return store.PublishFile(destination, raw, mode, link, commit)
+	}
+	if link != "" {
+		return store.PublishNewSymlink(destination, link, commit)
+	}
+	return store.PublishNewFile(destination, raw, mode, commit)
+}
+
+// Resolve parents, not the final entry: replacing a source symlink must never
+// follow it to the author's original file.
+func managedSourceEntry(project, sources, relative string) (string, error) {
+	canonicalProject, err := filepath.EvalSymlinks(project)
+	if err != nil {
+		return "", err
+	}
+	canonicalProject, err = filepath.Abs(canonicalProject)
+	if err != nil {
+		return "", err
+	}
+	boundary := filepath.Join(canonicalProject, sources)
+	target := joinPath(project, relative)
+	lexical, err := filepath.Rel(filepath.Join(project, sources), target)
+	if err != nil || !sourceChildPath(lexical) {
+		return "", output.Usage("source path is outside the effective sources layout", "")
+	}
+	parent, err := store.CanonicalWithin(canonicalProject, filepath.Dir(target))
+	if err != nil {
+		return "", err
+	}
+	resolved := filepath.Join(parent, filepath.Base(target))
+	child, err := filepath.Rel(boundary, resolved)
+	if err != nil || !sourceChildPath(child) {
+		return "", output.Usage("source parent resolves outside the effective sources layout", "")
+	}
+	return resolved, nil
+}
+
+func sourceChildPath(relative string) bool {
+	return relative != "." && relative != ".." && !filepath.IsAbs(relative) && !strings.HasPrefix(relative, ".."+string(filepath.Separator))
+}
+
+func cleanupReplacedSource(project, sources, name string, prior, updated model.Index) {
+	for _, entry := range sourceEntries(prior) {
+		// ReplacedLocation can be a URL for display. Only an actual Path is
+		// eligible for local cleanup, and only within the current sources layout.
+		if entry.Name != name || entry.Path == nil {
+			continue
+		}
+		target, err := managedSourceEntry(project, sources, *entry.Path)
+		if err != nil {
+			return
+		}
+		for _, current := range sourceEntries(updated) {
+			if current.Path == nil {
+				continue
+			}
+			if sameSourceEntry(project, *current.Path, *entry.Path) {
+				return
+			}
+		}
+		info, err := os.Lstat(target)
+		if err == nil && (info.Mode().IsRegular() || info.Mode()&os.ModeSymlink != 0) {
+			_ = os.Remove(target)
+		}
+		return
+	}
+}
+
+func prepareSourceDestination(project, sources, relative string) (string, error) {
+	destination, err := managedSourceEntry(project, sources, relative)
+	if err != nil {
+		return "", err
+	}
+	if err := os.MkdirAll(filepath.Dir(destination), 0755); err != nil {
+		return "", err
+	}
+	return managedSourceEntry(project, sources, relative)
+}
+
+func sameSourceEntry(project, left, right string) bool {
+	leftPath, rightPath := joinPath(project, left), joinPath(project, right)
+	if filepath.Clean(leftPath) == filepath.Clean(rightPath) {
+		return true
+	}
+	leftParent, leftErr := store.CanonicalWithin(project, filepath.Dir(leftPath))
+	rightParent, rightErr := store.CanonicalWithin(project, filepath.Dir(rightPath))
+	if leftErr == nil && rightErr == nil && filepath.Join(leftParent, filepath.Base(leftPath)) == filepath.Join(rightParent, filepath.Base(rightPath)) {
+		return true
+	}
+	leftInfo, leftErr := os.Stat(leftPath)
+	rightInfo, rightErr := os.Stat(rightPath)
+	return leftErr == nil && rightErr == nil && os.SameFile(leftInfo, rightInfo)
 }

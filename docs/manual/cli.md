@@ -379,6 +379,7 @@ Lint a project
 
 ###### **Options:**
 
+* `--all` — Scan the entire repo, overriding the default project
 * `--article-drift` — Check one project for article drift without writing (exit 1 on findings)
 * `--fix` — Auto-fix issues that have a fixer
 * `--rule <RULE>` — Restrict to a specific lint rule kind
@@ -413,6 +414,7 @@ Index projects
 
 ###### **Options:**
 
+* `--all` — Scan the entire repo, overriding the default project
 * `-n`, `--dry-run` — Preview changes without writing
 
 ```text
@@ -421,8 +423,14 @@ Examples (use a disposable directory for setup):
     mf init .
     mf project new projects/lab --root .
   Command:
-    mf project index -p lab --dry-run --root .
-  Effect: Preview index reconciliation without rewriting author files.
+    mf project index -p ./projects/lab --dry-run --root . --json
+  Effect: Preview only lab’s index. Leave minds.yaml and other projects untouched.
+  Prerequisites:
+    mf init .
+    mf project new projects/lab --root .
+  Command:
+    mf project index --all --dry-run --root . --json
+  Effect: Review added and removed entries and the resulting projects list.
 ```
 
 
@@ -508,16 +516,15 @@ Examples (use a disposable directory for setup):
 
 Rename a project
 
-**Usage:** `mf project rename [OPTIONS] <OLD_PATH> <NEW_PATH>`
+**Usage:** `mf project rename [OPTIONS] <OLD_PATH> <NEW_NAME>`
 
 ###### **Arguments:**
 
 * `<OLD_PATH>` — Current project name or path
-* `<NEW_PATH>` — New project path
+* `<NEW_NAME>` — New project name without a path (e.g. renamed)
 
 ###### **Options:**
 
-* `-f`, `--force` — Proceed despite safety checks: overwrite an existing target, or remove an entity referenced by others
 * `-n`, `--dry-run` — Preview changes without writing
 
 ```text
@@ -526,8 +533,8 @@ Examples (use a disposable directory for setup):
     mf init .
     mf project new projects/lab --root .
   Command:
-    mf project rename projects/lab projects/renamed --dry-run --root .
-  Effect: Preview renaming the disposable project.
+    mf project rename ./projects/lab renamed --dry-run --root . --json
+  Effect: Inspect details.from and details.to before renaming in the same parent directory.
 ```
 
 

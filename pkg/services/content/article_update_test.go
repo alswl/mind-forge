@@ -93,6 +93,47 @@ func TestLegacyArticleStatusRoundTripsThroughIndexRefresh(t *testing.T) {
 	require.Equal(t, source, string(raw))
 }
 
+func TestArticleUpdatePreservesPromptYAML(t *testing.T) {
+	for _, tc := range []struct {
+		name, front, want string
+		refuse            bool
+	}{
+		{"quoted", "article: docs/demo.md # target\n\"title\": 'Old' # keep", "article: docs/demo.md # target\n\"title\": 'New' # keep", false},
+		{"blank", "title: # placeholder", "title: New # placeholder", false},
+		{"unsupported target", "article: [docs/else.md]\ntitle: Old", "article: [docs/else.md]\ntitle: Old", false},
+		{"alias", "article: docs/demo.md # target\ntitle: &label Old\nsummary: *label", "", true},
+		{"anchored block", "article: docs/demo.md\ntitle: &label |-\n  Old\nsummary: *label", "", true},
+		{"multiline", "article: docs/demo.md\ntitle: |\n  First\n  Second", "", true},
+	} {
+		t.Run(tc.name, func(t *testing.T) {
+			root := canonicalPath(t.TempDir())
+			const index = "schema: '1'\narticles:\n  docs/demo: {title: Old, article_path: docs/demo.md}\n"
+			putContent(t, root, "mind-index.yaml", index)
+			wrap := func(front string) string { return "---\n" + front + "\n---\ntitle: body\n" }
+			putContent(t, root, "prompts/demo.md", wrap(tc.front))
+			title := "New"
+			for _, preview := range []bool{true, false} {
+				_, err := UpdateArticle(root, "Old", ArticleUpdateOptions{Title: &title, DryRun: preview})
+				if tc.refuse {
+					require.ErrorContains(t, err, "cannot safely update")
+				} else {
+					require.NoError(t, err)
+				}
+				want := tc.want
+				if preview || tc.refuse {
+					want = tc.front
+					raw, err := os.ReadFile(filepath.Join(root, "mind-index.yaml"))
+					require.NoError(t, err)
+					require.Equal(t, index, string(raw))
+				}
+				raw, err := os.ReadFile(filepath.Join(root, "prompts/demo.md"))
+				require.NoError(t, err)
+				require.Equal(t, wrap(want), string(raw))
+			}
+		})
+	}
+}
+
 func TestArticleUpdateRetainsLegacyIndexRendering(t *testing.T) {
 	root := canonicalPath(t.TempDir())
 	index := "schema: '1'\narticles:\n" +

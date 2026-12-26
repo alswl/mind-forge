@@ -18,6 +18,11 @@ func PublishNewFile(destination string, raw []byte, mode os.FileMode, commit fun
 	return publishStaged(destination, raw, mode, "", true, commit)
 }
 
+// PublishNewSymlink installs a symlink only if destination is absent.
+func PublishNewSymlink(destination, target string, commit func() (bool, error)) error {
+	return publishStaged(destination, nil, 0, target, true, commit)
+}
+
 func publishStaged(destination string, raw []byte, mode os.FileMode, link string, exclusive bool, commit func() (bool, error)) (result error) {
 	if info, err := os.Lstat(destination); err == nil && info.IsDir() && !exclusive {
 		return &os.PathError{Op: "remove", Path: destination, Err: syscall.EISDIR}
@@ -42,7 +47,15 @@ func publishStaged(destination string, raw []byte, mode os.FileMode, link string
 		return err
 	}
 	if exclusive {
-		if err := os.Link(staged, destination); err != nil {
+		// Root.Link links the symlink itself on every supported platform.
+		// The staged name pins the installed inode against reuse until commit.
+		root, err := os.OpenRoot(filepath.Dir(destination))
+		if err != nil {
+			return err
+		}
+		defer root.Close()
+		relative := filepath.Join(filepath.Base(directory), filepath.Base(staged))
+		if err := root.Link(relative, filepath.Base(destination)); err != nil {
 			return err
 		}
 		published, err := commit()
@@ -72,7 +85,7 @@ func publishStaged(destination string, raw []byte, mode os.FileMode, link string
 
 // An independent writer may have replaced the destination after installation.
 func removeStagedLink(staged, destination string) error {
-	original, err := os.Stat(staged)
+	original, err := os.Lstat(staged)
 	if err != nil {
 		return err
 	}

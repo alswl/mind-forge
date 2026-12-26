@@ -244,11 +244,12 @@ func (index *IndexDocument) RenderWithSections(updated model.Index) ([]byte, []s
 			return nil, nil, err
 		}
 		if name == "sources" {
-			replaced := replaceIndexSection(raw, "files", nil)
-			if !bytes.Equal(raw, replaced) {
-				changed = append(changed, "files")
+			var removed []string
+			raw, removed, err = replaceIndexSectionTracked(raw, "files", nil)
+			if err != nil {
+				return nil, nil, err
 			}
-			raw = replaced
+			changed = append(changed, removed...)
 		}
 		for _, section := range changed {
 			if !slices.Contains(rewritten, section) {
@@ -265,37 +266,6 @@ func (index *IndexDocument) Write(path string, updated model.Index, dryRun bool)
 		return err
 	}
 	return (AtomicWriter{}).Write(path, raw, 0o644)
-}
-
-func replaceIndexSection(raw []byte, name string, rendered []byte) []byte {
-	type span struct{ start, end int }
-	var spans []span
-	for offset := 0; offset < len(raw); {
-		start, end, exists := topLevelSpan(raw[offset:], name)
-		if !exists {
-			break
-		}
-		spans = append(spans, span{offset + start, offset + end})
-		offset += end
-	}
-	if len(spans) == 0 {
-		if len(rendered) == 0 {
-			return raw
-		}
-		return (&Document{raw: raw}).ReplaceSection(name, rendered)
-	}
-	for index := len(spans) - 1; index >= 0; index-- {
-		block := rendered
-		if index != len(spans)-1 {
-			block = nil
-		}
-		rangeToReplace := spans[index]
-		result := make([]byte, 0, len(raw)+len(block))
-		result = append(result, raw[:rangeToReplace.start]...)
-		result = append(result, block...)
-		raw = append(result, raw[rangeToReplace.end:]...)
-	}
-	return raw
 }
 
 func renderIndexSection(name string, value any) ([]byte, error) {

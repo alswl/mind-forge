@@ -47,26 +47,21 @@ func (d *Document) DecodeMapping(value any) error {
 }
 
 func (d *Document) Section(key string) ([]byte, bool) {
-	start, end, exists := topLevelSpan(d.raw, key)
+	start, end, exists := d.topLevelSpan(key)
 	if !exists {
 		return nil, false
 	}
 	return bytes.Clone(d.raw[start:end]), true
 }
 
+// ReplaceSection keeps the original bytes if the edit cannot be rendered.
+// Writers should use ReplaceProtectedSection so they can report the error.
 func (d *Document) ReplaceSection(key string, rendered []byte) []byte {
-	start, end, exists := topLevelSpan(d.raw, key)
-	if !exists {
-		result := bytes.Clone(d.raw)
-		if len(result) > 0 && result[len(result)-1] != '\n' {
-			result = append(result, '\n')
-		}
-		return append(result, rendered...)
+	updated, err := d.ReplaceProtectedSection(key, rendered)
+	if err != nil {
+		return d.Bytes()
 	}
-	result := make([]byte, 0, start+len(rendered)+len(d.raw)-end)
-	result = append(result, d.raw[:start]...)
-	result = append(result, rendered...)
-	return append(result, d.raw[end:]...)
+	return updated
 }
 
 // ReplaceProtectedSection materializes surviving aliases that depend on an

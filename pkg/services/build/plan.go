@@ -55,22 +55,25 @@ type Plan struct {
 }
 
 type Prepared struct {
-	processIO       ProcessIO
-	Context         context.Context
-	Selector        string
-	Plan            Plan
-	Location        *model.Output
-	project         string
-	files           []string
-	sourceDir       string
-	assets          string
-	config          model.BuildConfig
-	banner          string
-	template        string
-	imageJobs       []imageJob
-	imageLocks      map[string]bool
-	refreshImages   func() (*Prepared, error)
-	legacyProducers map[pipelineProducer]bool
+	outputTarget     string
+	defaultOutputDir string
+	authorSources    []string
+	processIO        ProcessIO
+	Context          context.Context
+	Selector         string
+	Plan             Plan
+	Location         *model.Output
+	project          string
+	files            []string
+	sourceDir        string
+	assets           string
+	config           model.BuildConfig
+	banner           string
+	template         string
+	imageJobs        []imageJob
+	imageLocks       map[string]bool
+	refreshImages    func() (*Prepared, error)
+	legacyProducers  map[pipelineProducer]bool
 }
 
 func joined(root, path string) string {
@@ -213,6 +216,22 @@ func Prepare(repo, project, selector string, opts Options) (*Prepared, error) {
 	}
 	if opts.Out != nil {
 		p.Plan.OutputPath = *opts.Out
+	} else {
+		// Resolve the project alias, but preserve the configured output directory
+		// boundary so a symlink cannot redefine it to point at author content.
+		root, err := filepath.EvalSymlinks(project)
+		if err != nil {
+			return nil, err
+		}
+		root, err = filepath.Abs(root)
+		if err != nil {
+			return nil, err
+		}
+		directory := layout.BuildOutput
+		if p.Location != nil {
+			directory = "build"
+		}
+		p.defaultOutputDir = joined(root, directory)
 	}
 	if p.Location != nil {
 		rel, err := filepath.Rel(project, p.Plan.OutputPath)
@@ -224,6 +243,7 @@ func Prepare(repo, project, selector string, opts Options) (*Prepared, error) {
 			return nil, err
 		}
 	}
+	p.outputTarget = p.Plan.OutputPath
 	p.Plan.OutputPath, err = store.CanonicalWithin(string(filepath.Separator), p.Plan.OutputPath)
 	if err != nil {
 		return nil, err
@@ -253,6 +273,21 @@ func Prepare(repo, project, selector string, opts Options) (*Prepared, error) {
 	}
 	if rel == "." || info.IsDir() && rel != ".." && !strings.HasPrefix(rel, ".."+string(filepath.Separator)) {
 		return nil, output.Usage("build output overlaps the article source", "")
+	}
+	p.authorSources = append(p.authorSources, p.Plan.ArticlePath)
+	if p.Location == nil {
+		p.authorSources = append(p.authorSources, joined(project, layout.Articles))
+	}
+	for _, article := range legacyArticles {
+		p.authorSources = append(p.authorSources, joined(project, article.Path))
+	}
+	for _, article := range config.Build.Articles {
+		if article.ArticleDir != nil {
+			p.authorSources = append(p.authorSources, joined(project, *article.ArticleDir))
+		}
+	}
+	if err := p.validateOutput(); err != nil {
+		return nil, err
 	}
 	p.sourceDir = filepath.Dir(source)
 	if info.IsDir() {

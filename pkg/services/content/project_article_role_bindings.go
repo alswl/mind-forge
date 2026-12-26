@@ -7,10 +7,7 @@ import (
 	"path/filepath"
 	"strings"
 
-	"github.com/alswl/mind-forge/pkg/common/markdown"
 	"github.com/alswl/mind-forge/pkg/common/model"
-	"github.com/alswl/mind-forge/pkg/dal/store"
-	"go.yaml.in/yaml/v3"
 )
 
 func articleRoleFiles(root, project string, config *model.MindConfig, bundle bool) (map[string][]string, error) {
@@ -156,36 +153,6 @@ func checkArticleRoleBindings(ctx context.Context, root, project string, config 
 		}
 	}
 	return nil
-}
-
-func roleArticleDeclaration(body string) (target string, line int, parsed bool) {
-	front, _, _, complete := markdown.InitialFrontMatter(body)
-	if !complete {
-		return "", 0, false
-	}
-	field, line, parsed := roleArticleField(front)
-	if field == nil || field.Tag != "!!str" {
-		return "", line, parsed
-	}
-	return strings.TrimSpace(field.Value), line, parsed
-}
-
-func roleArticleField(front string) (field *yaml.Node, line int, parsed bool) {
-	document, err := store.ParseYAML([]byte(front))
-	if err != nil {
-		return nil, 0, false
-	}
-	if len(document.Root.Content) == 0 || document.Root.Content[0].Kind != yaml.MappingNode {
-		return nil, 0, true
-	}
-	fields := document.Root.Content[0].Content
-	for i := 0; i+1 < len(fields); i += 2 {
-		key, value := fields[i], fields[i+1]
-		if key.Value == "article" && (value.Tag == "!!str" || value.Tag == "!!null") {
-			field, line = value, key.Line+1
-		}
-	}
-	return field, line, true
 }
 
 // Legacy Thinking projections use the ledger stem. Bundle ledgers belong to

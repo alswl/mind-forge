@@ -101,9 +101,13 @@ func CreateMind(root, project, name string, options MindCreateOptions) (map[stri
 		if err != nil {
 			return nil, err
 		}
+		updated, err := document.ReplaceProtectedSection("minds", rendered)
+		if err != nil {
+			return nil, err
+		}
 		// Registration does not materialize a bundle or any optional role.
 		// The first authored output/role establishes an actual directory path.
-		if err := (store.AtomicWriter{}).Write(path, document.ReplaceSection("minds", rendered), 0o644); err != nil {
+		if err := (store.AtomicWriter{}).Write(path, updated, 0o644); err != nil {
 			return nil, err
 		}
 	}

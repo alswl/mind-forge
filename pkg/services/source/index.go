@@ -100,7 +100,7 @@ func requireSourcesDirectory(project string) error {
 	}
 	directory := filepath.Join(project, layout.Sources)
 	if _, err := os.Stat(directory); os.IsNotExist(err) {
-		return output.Usage("project has no "+layout.Sources+"/ directory at '"+directory+"'", "use `mf project lint --fix` to create missing directories")
+		return output.Usage("project has no "+layout.Sources+"/ directory at '"+directory+"'", "preview missing directory repairs with `mf project lint -p <PROJECT> --rule missing_directory --fix --dry-run`")
 	} else {
 		return err
 	}

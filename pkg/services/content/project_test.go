@@ -13,6 +13,50 @@ import (
 	"github.com/alswl/mind-forge/pkg/dal/store"
 )
 
+func TestProjectListingsRejectEscapingRegistrations(t *testing.T) {
+	for _, registered := range []string{"../external", "./alias"} {
+		t.Run(registered, func(t *testing.T) {
+			base := canonicalPath(t.TempDir())
+			root := filepath.Join(base, "repo")
+			putContent(t, root, "minds.yaml", "schema: '1'\nprojects: ["+registered+"]\n")
+			putContent(t, base, "external/mind.yaml", "schema: '1'\n")
+			putContent(t, base, "external/docs/foreign.md", "# Foreign\n")
+			require.NoError(t, os.Symlink(filepath.Join(base, "external"), filepath.Join(root, "alias")))
+			_, _, err := ListProjects(root)
+			require.ErrorIs(t, err, store.ErrOutsideBoundary)
+			_, err = ListArticlesRequest(root, root, nil, nil)
+			require.ErrorIs(t, err, store.ErrOutsideBoundary)
+		})
+	}
+}
+
+func TestProjectMetadataCannotLinkIntoAnotherProject(t *testing.T) {
+	for _, file := range []string{"mind.yaml", "mind-index.yaml"} {
+		t.Run(file, func(t *testing.T) {
+			root := canonicalPath(t.TempDir())
+			putContent(t, root, "minds.yaml", "schema: '1'\nprojects: [alpha, beta]\n")
+			putContent(t, root, "projects/beta/mind.yaml", "schema: '1'\n")
+			putContent(t, root, "projects/beta/mind-index.yaml", "schema: '1'\narticles: [{title: Saved, article_path: docs/stale.md}]\n")
+			project := filepath.Join(root, "projects/alpha")
+			require.NoError(t, os.MkdirAll(project, 0o755))
+			if file == "mind-index.yaml" {
+				putContent(t, project, "mind.yaml", "schema: '1'\n")
+			}
+			require.NoError(t, os.Symlink("../beta/"+file, filepath.Join(project, file)))
+			selector := "alpha"
+			_, _, err := ListProjects(root)
+			require.ErrorIs(t, err, store.ErrOutsideBoundary)
+			_, err = ListArticlesRequest(root, root, &selector, nil)
+			require.ErrorIs(t, err, store.ErrOutsideBoundary)
+			_, _, err = LintProjectRequest(root, root, &selector, []string{"stale_index_entry"}, true, nil)
+			require.ErrorIs(t, err, store.ErrOutsideBoundary)
+			target, err := os.Readlink(filepath.Join(project, file))
+			require.NoError(t, err)
+			require.Equal(t, "../beta/"+file, target)
+		})
+	}
+}
+
 func TestProjectMutationsDistinguishSameNamedPaths(t *testing.T) {
 	root := canonicalPath(t.TempDir())
 	putContent(t, root, "minds.yaml", "schema: '1'\nprojects_dir: projects\nprojects: [a/lab, projects/lab]\n")
@@ -62,6 +106,54 @@ func TestImportProjectRegistersDistinctSameNamedPath(t *testing.T) {
 	require.Len(t, manifest.Projects, 2)
 	require.Equal(t, "./a/lab", manifest.Projects[0].Path)
 	require.Equal(t, "./projects/lab", manifest.Projects[1].Path)
+}
+
+func TestProjectRenameRejectsDanglingDestination(t *testing.T) {
+	root := canonicalPath(t.TempDir())
+	putContent(t, root, "minds.yaml", "projects: [alpha]\n")
+	putContent(t, root, "projects/alpha/mind.yaml", "schema: '1'\n")
+	link := filepath.Join(root, "projects/beta")
+	require.NoError(t, os.Symlink("missing", link))
+	ops := ProjectOperations{Git: func(context.Context, string, ...string) ([]byte, []byte, error) {
+		t.Fatal("attempted to move over a dangling link")
+		return nil, nil, nil
+	}}
+	for _, dryRun := range []bool{true, false} {
+		_, err := ops.RenameProjectWithDryRun(t.Context(), root, "alpha", "beta", dryRun)
+		require.Error(t, err)
+		target, err := os.Readlink(link)
+		require.NoError(t, err)
+		require.Equal(t, "missing", target)
+	}
+}
+
+func TestProjectRenameRejectsRegisteredMissingTarget(t *testing.T) {
+	for _, entry := range []string{
+		"beta",
+		"./projects/beta/",
+		"{name: previous, path: projects/beta, created_at: original, archived_at: archived}",
+	} {
+		t.Run(entry, func(t *testing.T) {
+			root := canonicalPath(t.TempDir())
+			manifest := "schema: '1'\nprojects_dir: projects\nprojects: [alpha, " + entry + "]\n"
+			putContent(t, root, "minds.yaml", manifest)
+			putContent(t, root, "projects/alpha/mind.yaml", "schema: '1'\n")
+			called := false
+			ops := ProjectOperations{Git: func(context.Context, string, ...string) ([]byte, []byte, error) {
+				called = true
+				return nil, nil, nil
+			}}
+			_, err := ops.RenameProject(t.Context(), root, "alpha", "beta")
+			require.ErrorContains(t, err, "projects/beta")
+			require.ErrorContains(t, err, "already registered")
+			require.False(t, called)
+			require.FileExists(t, filepath.Join(root, "projects/alpha/mind.yaml"))
+			require.NoDirExists(t, filepath.Join(root, "projects/beta"))
+			got, err := os.ReadFile(filepath.Join(root, "minds.yaml"))
+			require.NoError(t, err)
+			require.Equal(t, manifest, string(got))
+		})
+	}
 }
 
 func TestProjectRenameUsesFilesystemForUntrackedContent(t *testing.T) {
@@ -181,6 +273,51 @@ func TestCreateProjectPreviewAndScaffold(t *testing.T) {
 	if err != nil || len(listed) != 1 || listed[0].Name != "alpha" || listed[0].Path != "./projects/alpha" {
 		t.Fatalf("list: %#v (%v)", listed, err)
 	}
+}
+
+func readProjectMapping(t *testing.T, project string) map[string]any {
+	t.Helper()
+	raw, err := os.ReadFile(filepath.Join(project, "mind.yaml"))
+	require.NoError(t, err)
+	doc, err := store.ParseYAML(raw)
+	require.NoError(t, err)
+	var fields map[string]any
+	require.NoError(t, doc.DecodeMapping(&fields))
+	return fields
+}
+
+func TestProjectDescriptionUpdateKeepsOneProjectMapping(t *testing.T) {
+	for _, tc := range []struct{ name, raw, schema string }{
+		{"explicit sibling key", "schema: '1'\n? owner\n: archive\nproject: {name: lab}\n", "schema"},
+		{"flow without schema", "{owner: archive, project: {name: lab}}\n", "schema_version"},
+	} {
+		t.Run(tc.name, func(t *testing.T) {
+			root := canonicalPath(t.TempDir())
+			putContent(t, root, "minds.yaml", "schema: '1'\nprojects: [projects/lab]\n")
+			project := filepath.Join(root, "projects/lab")
+			putContent(t, project, "mind.yaml", tc.raw)
+			description := "updated"
+			_, err := UpdateProject(root, "lab", &description, false, false)
+			require.NoError(t, err)
+			fields := readProjectMapping(t, project)
+			require.Equal(t, "archive", fields["owner"])
+			require.Equal(t, "1", fields[tc.schema])
+			require.Equal(t, map[string]any{"name": "lab", "description": description}, fields["project"])
+		})
+	}
+}
+
+func TestProjectDescriptionUpdateRejectsUnrenderableMapping(t *testing.T) {
+	root := canonicalPath(t.TempDir())
+	putContent(t, root, "minds.yaml", "schema: '1'\nprojects: [projects/lab]\n")
+	raw := "{schema: '1', owner: &loop [*loop], project: {name: lab}}\n"
+	putContent(t, root, "projects/lab/mind.yaml", raw)
+	description := "updated"
+	_, err := UpdateProject(root, "lab", &description, false, false)
+	require.ErrorContains(t, err, "recursive YAML alias")
+	got, err := os.ReadFile(filepath.Join(root, "projects/lab/mind.yaml"))
+	require.NoError(t, err)
+	require.Equal(t, raw, string(got))
 }
 
 func TestProjectDescriptionUpdatePreservesUnrelatedConfig(t *testing.T) {

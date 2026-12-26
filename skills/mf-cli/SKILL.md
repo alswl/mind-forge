@@ -56,10 +56,9 @@ for that exact binary; do not substitute `mf` found on PATH. See
 [build workflow](../../docs/dev/build-workflow.md) and
 [code structure](../../docs/dev/code-structure.md).
 
-The Go rewrite and package layering retain the public command tree, aliases,
-flag names/defaults, argument arity and JSON/exit contracts. Treat the generated
-manual and each command's help as authoritative; moving code is not a reason to
-invent a command, rename a flag or migrate repository configuration.
+Check the selected binary's help before relying on a new flag or scope.
+Use the generated manual for the corresponding release. A workspace checkout
+and an installed `mf` can expose different commands.
 
 Install the authoring skills by linking them from the clone into a skills
 directory — `~/.claude/skills/` for every project, `.claude/skills/` inside one
@@ -125,8 +124,8 @@ Most commands accept these flags:
 
 | Flag | Description |
 |---|---|
-| `--root <PATH>` | Mind Repo root directory |
-| `--config <PATH>` | Config file path |
+| `--root <PATH>` | Select the Mind Repo without changing the working directory |
+| `--config <PATH>` | Load runtime TOML settings |
 | `-p`, `--project <PROJECT>` | Project selector for project-scoped commands |
 | `-v`, `--verbose...` | Verbose output (repeatable) |
 | `-q`, `--quiet` | Suppress successful output (diagnostics and exit codes remain) |
@@ -147,7 +146,19 @@ Shared flag families (uniform across all commands they apply to):
 | `--no-headers`, `--no-trunc` | every `list` | Suppress table header / disable column truncation |
 | `--fix`, `--rule <RULE>`, `--severity <LEVEL>`, `--max-warnings <N>` | every `lint` | Auto-fix; restrict to one rule kind; filter at-or-above severity (`error`/`warning`/`info`); exit 1 when warnings exceed N |
 
-`--project` accepts repo-relative paths or project names. When running inside a project directory, `--project` can be omitted — the CLI auto-detects the current project and normalizes it to its repo-relative canonical identity.
+### Select one project
+
+Run `mf project list --json` from the directory containing `minds.yaml`.
+If `MF_ROOT` or runtime TOML points elsewhere, pass `--root .` throughout.
+Select the matching `data.projects[].path`. For a path of `projects/lab`, run
+`mf project show ./projects/lab --json` and pass `-p ./projects/lab` to
+project-scoped commands. Use `.` for the root project. Quote paths with spaces.
+
+Relative paths resolve from the working directory. From elsewhere, pass
+`--root /repo -p /repo/projects/lab` to select the same project. Use a bare
+name only when it resolves uniquely. An explicit `-p` overrides `MF_PROJECT`,
+which overrides `project` in runtime TOML. Without an effective selector,
+some commands infer the current project and others scan the repository.
 
 ## Commands
 
@@ -160,8 +171,10 @@ Bootstrap a directory as a Mind Repo: creates `minds.yaml` and the default `proj
 Subcommands: `new`, `list` (alias `ls`), `show`, `update`, `rename`, `remove` (alias `rm`), `archive`, `lint`, `index`, `import`.
 
 **`mf project new <PATH>`**
-Create a project. Accepts cwd-relative or repo-relative paths with Unicode, emoji, dates, spaces, and underscores. No `--name`/`--id`/`--title` required.
-`--template <TEMPLATE>` — Project template.
+Create a project using a name or path. From the repo root a bare name uses
+`projects_dir`. From a subdirectory, specify the path relative to that directory.
+Paths can contain Unicode, emoji, dates, spaces and underscores.
+Use `--layout category` or `--layout bundle` for a new Mind/Output project.
 
 **`mf project list`** (alias `ls`) — List all projects.
 
@@ -172,25 +185,65 @@ Update project metadata in `mind.yaml`.
 `--description <TEXT>` — Set `project.description`
 `--clear-description` — Clear `project.description`
 
-**`mf project rename <OLD_PATH> <NEW_PATH>`** — Rename a project.
+**`mf project rename <OLD_PATH> <NEW_NAME>`**
+
+Rename within the same parent directory. Supply a bare new name using lowercase
+letters, digits and hyphens. Preview with
+`mf project rename ./projects/lab renamed -n --json`. Check `data.details.from`
+and `data.details.to` before applying the same command without `-n`.
+An existing directory or registration blocks the rename, even if the
+registered directory is missing. Omit the obsolete `--force` flag.
 
 **`mf project remove <PATH>`** (alias `rm`) — Remove a project. Interactive TTY confirmation unless `--yes` or a supported `--force` is set.
 
 **`mf project archive <NAME_OR_PATH>`** — Move project to `_archived/`. Interactive TTY confirmation unless `--yes` or `--force` is set.
 
 **`mf project lint`**
-Lint project(s). Requires `-p, --project <PROJECT>`.
-Rule kinds: `missing_directory`, `stale_index_entry`, `name_convention`, `missing_manifest`, `duplicate_key`, `orphan_prompt`, `duplicate_binding`, `missing_thinking`.
+
+For one project, pass `-p` explicitly. An ordinary lint run without an
+effective selector scans the repository, including when using `--fix`.
+Use `mf project lint --all --json` for an explicit repository scan even
+when a runtime project is configured. `--all` conflicts with an explicit
+`-p` and with the single-project `--article-drift` check.
+Preview a targeted repair with
+`mf project lint -p ./projects/lab --rule missing_directory --fix -n --json`.
+For a read-only article drift check, use
+`mf project lint -p ./projects/lab --article-drift --json`.
+Rule kinds include `missing_directory`, `stale_index_entry`, `name_convention`, `missing_manifest`, `duplicate_key`, `orphan_prompt`, `duplicate_binding`, `missing_thinking` and `source_collection`.
 `orphan_prompt` (error) — a prompt's `article:` binding resolves to no indexed article. `duplicate_binding` (error) — two or more prompts resolve to the same article. `missing_thinking` (warning) — an article has a bound prompt but no matching `thinking/<key>.md`. `missing_directory` intentionally does NOT cover `prompts/`/`thinking/`: unlike `docs/`/`sources/`/`assets/` (guaranteed by `mf project new`), those two are optional — their absence just means the writing workflow hasn't started yet, not a lint violation.
 
-**`mf project index`** — Index projects (mf extension). Also reconciles each project's article index: prunes stale entries whose target file no longer exists on disk. Entries whose files exist — including declared and template-origin articles outside `docs/` — are never removed. A project whose `mind-index.yaml` fails to load is skipped with a warning (stderr; `data.warnings` in JSON) rather than silently. Use this to clear `stale_index_entry` lint warnings without hand-editing `mind-index.yaml`.
+**`mf project index`**
+
+**Check `mf project index --help` for `--all` first.** Older versions can
+accept `-p` and still index the entire repository. If `--all` is absent,
+avoid `project index` for single-project work. Preview changes with
+`mf article index -p ./projects/lab -n --json` for legacy articles and roles
+or `mf mind index -p ./projects/lab -n --json` for Mind/Output projects.
+
+| Intended scope | Preview | What applying the preview changes |
+|---|---|---|
+| One project | `mf project index -p ./projects/lab -n --json` | Only that project's `mind-index.yaml`. Legacy projects reconcile article paths. Category and bundle projects reconcile `outputs` and `additional`. |
+| Entire repository | `mf project index --all -n --json` | The `minds.yaml` project registry and project indexes. Check stderr and `data.warnings` for skipped projects. |
+
+Review the proposed changes, then drop `-n` to apply the same scope.
+`data.added` and `data.removed` report differences in both runs. Review
+`data.projection_changes` for managed Outputs and Additional resources. For the
+full registry, read `data.projects` in the repository-wide result. A
+single-project run leaves `minds.yaml` unchanged. Legacy article reconciliation
+prunes missing targets and keeps existing files outside `docs/`. To refresh
+Prompt and Thinking projections too, use `mf article index` with the same `-p`.
+
+With neither flag, a runtime project default selects one project. Without a
+default the command indexes the whole repository. `--all` overrides a runtime
+default and conflicts with an explicit `-p`. Never widen scope to recover
+from a failed single-project operation.
 
 **`mf project import <DIRECTORY>`**
 Import a directory as a project.
 `--type <TYPE>` — Project type
 `--source <DIR>` — Source directory override
 `--assets <DIR>` — Assets directory override
-`-y`, `--non-interactive` — Skip prompts
+`-y`, `--yes` — Confirm the import
 
 ### Minds, selected outputs, additional resources and lifecycle
 
@@ -352,16 +405,16 @@ Template `## ` headings inside fenced code blocks are treated as body text, not 
 
 JSON envelope `details`: `template`, `shape` (`directory`|`file`), `path`, `files`, `typora_front_matter_injected` (bool), `typora_copy_images_to` (string|null). When the Typora plugin is enabled, each generated file starts with a YAML front-matter block containing `typora-copy-images-to` pointing to the project assets directory.
 
-**`mf article list`** (alias `ls`) — List articles. When run outside a project dir without `--project`, auto-matches all projects and sorts by most recently modified. In single-project mode each row also carries a `PROMPT` column (the bound prompt's mode, `duplicate` if two prompts conflict, `-` if none) and a `THINKING` column (`yes`/`-`); JSON rows expose nullable `prompt`/`thinking` objects. These are derived-projection reads — see "Prompt/thinking binding" below.
+**`mf article list`** (alias `ls`) — List articles. Outside a project directory with no effective project selector, this lists articles across projects by most recent modification. In single-project mode each row also carries a `PROMPT` column (the bound prompt's mode, `duplicate` if two prompts conflict, `-` if none) and a `THINKING` column (`yes`/`-`); JSON rows expose nullable `prompt`/`thinking` objects. These are derived-projection reads — see "Prompt/thinking binding" below.
 
 **`mf article show <PATH>`** — Show article details. `<PATH>` accepts a path (e.g. `docs/weekly.md`) or a title. Also shows the article's bound prompt (path, mode, binding status, updated) and thinking ledger (path, updated) when present — `-`/`null` when absent. When binding status is `duplicate`, every conflicting prompt path is listed.
 
 **`mf article update <PATH>`**
 Update article metadata in `mind-index.yaml`.
-`--status <draft|published>` — Set article status
-`--title <TITLE>` — Change display title (metadata only, does not rename files)
+`--status <draft|published|completed|abandoned>` — Set article status
+`--title <TITLE>` — Change the display title without renaming files. This may also update the title in the matching Prompt's front matter.
 
-**`mf article rename <OLD_PATH> <NEW_SLUG>`** — Rename an article (slug only). Changes the file/directory path on disk; the title is left unchanged. Use `_title` on `article update` to change the title. Handles both single-file and directory articles. Automatically renames the associated prompt file and updates its `article:` frontmatter binding.
+**`mf article rename <OLD_PATH> <NEW_SLUG>`** — Rename the file or directory and update associated role bindings. The title stays unchanged. To edit it, use `mf article update <PATH> --title <TITLE>`.
 
 **`mf article move <PATH> --to-project <PROJECT>`** — Move an article to another project. Reports `old_path`/`new_path` and the updated index projections. `--dry-run` safe (leaves the tree byte-identical).
 
@@ -370,11 +423,16 @@ Update article metadata in `mind-index.yaml`.
 **`mf article lint`** — Lint articles. Also validates spec 073 visibility: `mind_forge_private_title_block` (error — the sole/title block cannot be `mind-forge-visibility: private`) and `mind_forge_visibility_invalid` (error — the value must be `public` or `private`).
 
 **`mf article convert`**
-Convert article shape between directory and single-file.
-`--to-single-file` — Collapse eligible single-section directory articles into single-file articles.
-`--to-directory` — Expand single-file articles into directory mode with an opening section.
-Without a direction flag in a TTY, the CLI infers the unique reasonable direction and prompts for confirmation; non-TTY fails with a usage error if both directions are plausible.
-`--dry-run` reports the plan without mutating the filesystem or index.
+Select one article with `--article`. Omitting it targets every eligible
+article in the selected project. Preview one conversion with
+`mf article convert -p ./projects/lab --article docs/demo.md --to-directory -n --json`.
+Check the converted, skipped and failed entries before removing `-n`.
+
+- `--to-directory` expands a file into a directory with an opening section.
+- `--to-single-file` collapses a single-section directory. Add `--merge`
+  only when joining multiple blocks in filename order is intended.
+- Pass the direction explicitly in scripts. An interactive terminal can
+  prompt for confirmation when only one direction is eligible.
 
 **`mf article block rename <ARTICLE> <OLD_BLOCK> <NEW_SLUG>`** — Rename a block file within a directory article. `<ARTICLE>` accepts a path (e.g. `docs/my-article`) or a title. `<OLD_BLOCK>` is the current block filename (e.g. `02-notes.md`), filename without extension (e.g. `02-notes`), or just the slug (e.g. `notes`). `<NEW_SLUG>` is the new slug — the number prefix is preserved (e.g. `thoughts` produces `02-thoughts.md`). The H2 heading and file content are NOT changed. Use `--dry-run` to preview. Use `--force` to overwrite an existing target block file. Only works on directory articles; single-file articles should use `mf article rename` instead.
 
@@ -787,7 +845,10 @@ Subcommands: `schema`, `show`, `generate`, `default`, `terminal`. Initialize a r
 
 **`mf config show`** — Show effective config. `--output-format <json|yaml>` (default: `yaml`). JSON envelope `data` is the canonical config object (no embedded YAML string).
 
-**`mf config generate`** — Generate effective config file. `--output-format <json|yaml>` (default: `yaml`), `--out <PATH>` (required). Global `-o/--output` still selects `text|json`; it is not the destination path.
+**`mf config generate`** — Export business configuration to a separate file
+with `--out <PATH>` (required). `--output-format <json|yaml>` chooses the file
+format and defaults to YAML. Global `-o/--output` controls the CLI response.
+Keep runtime TOML and the repository's `minds.yaml` out of the export path.
 
 **`mf config default`** — Show default config values. `--output-format <json|yaml>` (default: `yaml`). Generated config includes a `plugins.typora-front-matter` block with `enabled: true`.
 
@@ -836,11 +897,11 @@ mf project list
 mf project show my-project
 mf project update my-project --description "Writing workspace"
 mf project update my-project --clear-description
-mf project rename old-name new-name
+mf project rename ./projects/old-name new-name -n --json
 mf project remove obsolete --yes                       # non-interactive
 mf project archive completed
-mf project lint --project my-project --fix
-mf project import /path/to/existing --force
+mf project lint -p ./projects/my-project --fix -n --json
+mf project import ./imported --yes
 
 # Legacy Article project sources
 mf source new https://example.com/article --name ref-a --file-kind web --project my-project
@@ -922,7 +983,7 @@ mf term fix --project my-project --ad-hoc 'listnode=>Release Note' -y # one-time
 # Config
 mf config show
 mf config default
-mf config generate -o minds.yaml
+mf config generate --out effective-config.yaml --json
 mf config terminal
 mf config terminal --json
 
@@ -933,14 +994,11 @@ mf version --json
 
 ## Notes
 
-- Commands that modify project state require a Mind Repo context. `config`, `completion`, `version`, and help can run outside repos. `project index` can also run outside repos (scans from cwd). `article list` without `--project` outside a project dir auto-matches all projects and sorts by most recently modified.
-- `mf article convert` supports bidirectional shape conversion (`--to-single-file` / `--to-directory`). Without a direction flag in a TTY, it infers the unique reasonable direction; non-TTY requires an explicit flag.
-- `--project` accepts repo-relative paths or project names. When running inside a project directory, it can be omitted — the CLI auto-detects the current project.
-- Project identity is path-based: `mf project new` accepts cwd-relative or repo-relative paths with Unicode, emoji, dates, spaces, and underscores.
+- `config`, `completion`, `version` and help can run outside a Mind Repo. Repository-wide `project index` can also scan from the current directory outside a repo. Verify the working directory and [project scope](#select-one-project) before writing.
 - `mf project update` currently updates `project.description`; `mf article update` updates indexed article `status` and/or `title`.
 - Index subcommands reconcile `mind-index.yaml` with the filesystem; run them after manual file changes.
 - Prefer `schema` over `schema_version` in docs, examples, and generated YAML.
-- Global terms (created without `--project`) are stored in `minds-terms.yaml` at the repo root. Project-scoped terms are stored in each project's `mind-index.yaml`.
+- Global terms are stored in `minds-terms.yaml` at the repo root. Project-scoped terms are stored in each project's `mind-index.yaml`.
 - `term lint` scans the selected project or global scope; project scans merge global terms with project terms. Use the existing scope flags and optional path to select the target.
 - Destructive verbs (`remove`, `archive`) prompt on `/dev/tty` in interactive shells. In scripts/CI pass `--yes` to confirm; add `--force` separately only when bypassing overwrite or referential-integrity checks is intended.
 - `term lint --fix` and `term fix` use `-y`/`--yes` for non-interactive application; `--force` is not a supported flag on either command.
@@ -948,6 +1006,4 @@ mf version --json
 - `mf source new --register-only` registers a file already inside the project's `sources/` directory without copying its bytes. It writes Source metadata to `mind-index.yaml`. Remove the old `--no-index` flag from archive scripts because the built-in semantic index was removed. It is idempotent by default; use `--force` to replace the matching registration. It cannot combine with `--link`; paths outside `sources/`, URL inputs, and another identity's registered location exit 2.
 - `term update` manages corrections through `--add-correction`, `--correction-match`, `--correction-fix`, `--correction-pinyin`, and `--delete-correction`. Match kinds are `word`, `substring`, and `pinyin`; substring defaults to `standalone` and supports explicit `loose` matching.
 - `term show`, `term update`, and `term remove` operate on the selected correction without requiring sibling substring entries to be migrated first.
-- `article convert` evaluates eligible articles project-wide; it does not take an article selector.
-- `mf init` is the preferred bootstrap command; `mf config init` remains deprecated compatibility.
 - `mind-index.yaml`'s `prompts:`/`thinking:` sections are reconciled caches, never the source of truth — that's always the Markdown files under `prompts/`/`thinking/`. The `mf prompt`/`mf thinking` command groups (`list`/`show`) are read-only viewers over these projections and never mutate them; richer binding info is surfaced through `mf article list`/`show` and reconciled by `mf article index`, and binding status is computed at query time and never persisted. `article rename`/`article convert` keep both files and both projections consistent automatically; a manual `mf article index` is only needed after hand-edited files.

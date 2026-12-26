@@ -33,38 +33,6 @@ func roleMarkdownPaths(project, role string) ([]string, error) {
 	return paths, nil
 }
 
-func ParseRoleFrontMatter(content string) (string, *string) {
-	lines := strings.Split(strings.ReplaceAll(content, "\r\n", "\n"), "\n")
-	if len(lines) == 0 || lines[0] != "---" {
-		return "", nil
-	}
-	article := ""
-	var mode *string
-	for _, line := range lines[1:] {
-		if strings.TrimSpace(line) == "---" {
-			break
-		}
-		if rest, ok := strings.CutPrefix(line, "article:"); ok {
-			value := strings.Trim(strings.TrimSpace(rest), "\"'")
-			if value != "" {
-				article = value
-			}
-		} else if rest, ok := strings.CutPrefix(line, "mode:"); ok {
-			value := strings.Trim(strings.TrimSpace(rest), "\"'")
-			mode = nil
-			value = strings.TrimSpace(value)
-			if value == "editorial" || value == "research" || value == "decision-research" {
-				mode = &value
-			}
-		}
-	}
-	return article, mode
-}
-
-func ParsePromptFrontMatter(content string) (string, *string) {
-	return ParseRoleFrontMatter(content)
-}
-
 func ReconcilePrompts(project string, dryRun bool) (model.PromptIndexReport, error) {
 	path := filepath.Join(project, "mind-index.yaml")
 	document, err := store.ReadIndex(path, false)
@@ -130,9 +98,7 @@ func reconcilePrompts(project string, updated *model.Index, dryRun bool) (model.
 			}
 		}
 	}
-	if len(entries) > 0 || updated.Prompts != nil {
-		updated.Prompts = &entries
-	}
+	updated.Prompts = &entries
 	return report, nil
 }
 
@@ -158,12 +124,7 @@ func reconcileThinking(project string, updated *model.Index, dryRun bool) (model
 			previous[entry.Path] = entry.UpdatedAt
 		}
 	}
-	byKey := map[string]string{}
-	if updated.Articles != nil {
-		for _, article := range *updated.Articles {
-			byKey[ArticleOutputStem(article.Path)] = article.Path
-		}
-	}
+	targets := thinkingTargetsFor(*updated)
 	paths, err := roleMarkdownPaths(project, "thinking")
 	if err != nil {
 		return report, err
@@ -185,16 +146,11 @@ func reconcileThinking(project string, updated *model.Index, dryRun bool) (model
 			}
 			timestamp = articleTimestamp(info.ModTime())
 		}
-		name := filepath.Base(relative)
-		key := strings.TrimSuffix(name, filepath.Ext(name))
 		body, err := os.ReadFile(full)
 		if err != nil {
 			return report, err
 		}
-		article, _ := ParseRoleFrontMatter(string(body))
-		if article == "" {
-			article = byKey[key]
-		}
+		article := targets.binding(relative, string(body))
 		entry := model.Thinking{Path: relative, Article: article, UpdatedAt: timestamp}
 		if !kept {
 			report.Added = append(report.Added, entry)
@@ -209,9 +165,7 @@ func reconcileThinking(project string, updated *model.Index, dryRun bool) (model
 			}
 		}
 	}
-	if len(entries) > 0 || updated.Thinking != nil {
-		updated.Thinking = &entries
-	}
+	updated.Thinking = &entries
 	return report, nil
 }
 

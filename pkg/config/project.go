@@ -20,7 +20,9 @@ func projectDirectory(root, projectsDir, name string) string {
 	return filepath.Join(root, directory, name)
 }
 
-func resolveProjectName(root, cwd string, manifest model.Manifest, name string) (string, error) {
+var errProjectMutationAlias = errors.New("project mutation alias")
+
+func resolveProjectName(root, cwd string, manifest model.Manifest, name string, resolve func(string, string) (string, error)) (string, error) {
 	var matches []string
 	for _, project := range manifest.Projects {
 		stripped := strings.TrimPrefix(project.Path, "./")
@@ -28,15 +30,26 @@ func resolveProjectName(root, cwd string, manifest model.Manifest, name string) 
 			if !filepath.IsAbs(stripped) {
 				stripped = filepath.Join(root, stripped)
 			}
-			matches = append(matches, stripped)
+			path, err := resolve(root, stripped)
+			if err != nil {
+				return "", err
+			}
+			matches = append(matches, path)
 		}
 	}
-	fallback := projectDirectory(root, manifest.ProjectsDir, name)
+	fallback, err := resolve(root, projectDirectory(root, manifest.ProjectsDir, name))
+	if err != nil {
+		return "", err
+	}
 	if !slices.Contains(matches, fallback) && exists(filepath.Join(fallback, "mind.yaml")) {
 		matches = append(matches, fallback)
 	}
-	local := filepath.Join(cwd, name)
-	localAdded := !slices.Contains(matches, local) && exists(filepath.Join(local, "mind.yaml"))
+	// A caller using --root from another repository can still select by name.
+	local, err := resolve(root, filepath.Join(cwd, name))
+	if errors.Is(err, errProjectMutationAlias) {
+		return "", err
+	}
+	localAdded := err == nil && !slices.Contains(matches, local) && exists(filepath.Join(local, "mind.yaml"))
 	if localAdded {
 		matches = append(matches, local)
 	}
@@ -51,7 +64,7 @@ func resolveProjectName(root, cwd string, manifest model.Manifest, name string) 
 	boundary := canonical(root)
 	candidates := make([]string, len(matches))
 	for i, match := range matches {
-		candidates[i] = ExplicitProjectPath(repoRelative(boundary, canonical(match)))
+		candidates[i] = ExplicitProjectPath(repoRelative(boundary, match))
 	}
 	const hint = "use a path (e.g. './name' for the cwd-relative one, or the full project path) to disambiguate"
 	if localAdded && len(candidates) == 2 && candidates[0] != candidates[1] {
@@ -104,9 +117,80 @@ func ResolveProject(root string, selector *string, cwd string, allowMissing bool
 
 // ResolveProjectInManifest lets a caller select and update the same manifest.
 func ResolveProjectInManifest(root string, selector *string, cwd string, allowMissing bool, manifest model.Manifest) (string, error) {
+	return resolveProjectInManifest(root, selector, cwd, allowMissing, manifest, store.CanonicalWithin)
+}
+
+// ResolveProjectForMutation rejects directory aliases below the repository root
+// before name selection can erase their identity. Read operations retain their
+// existing symlink semantics.
+func ResolveProjectForMutation(root string, selector string, cwd string, manifest model.Manifest) (string, error) {
+	return resolveProjectInManifest(root, &selector, cwd, true, manifest, mutationProjectBoundary)
+}
+
+func mutationProjectBoundary(root, target string) (string, error) {
+	absoluteRoot, err := filepath.Abs(root)
+	if err != nil {
+		return "", err
+	}
+	absoluteTarget, err := filepath.Abs(target)
+	if err != nil {
+		return "", err
+	}
+	boundary := canonical(root)
+	// Normalize only the repository prefix, permitting /tmp and other root aliases.
+	relative, err := filepath.Rel(absoluteRoot, absoluteTarget)
+	if err != nil {
+		return "", err
+	}
+	lexical := absoluteTarget
+	insideRoot := relative != ".." && !strings.HasPrefix(relative, ".."+string(filepath.Separator))
+	if insideRoot {
+		lexical = filepath.Join(boundary, relative)
+	}
+	// A caller may already have canonicalized root while cwd still uses its
+	// system alias. Search only outside both root spellings, and keep the
+	// outermost matching prefix so an internal link back to root stays visible.
+	canonicalRelative, err := filepath.Rel(boundary, absoluteTarget)
+	if err != nil {
+		return "", err
+	}
+	insideBoundary := canonicalRelative != ".." && !strings.HasPrefix(canonicalRelative, ".."+string(filepath.Separator))
+	if !insideRoot && !insideBoundary {
+		for prefix := filepath.Dir(absoluteTarget); ; prefix = filepath.Dir(prefix) {
+			if canonical(prefix) == boundary {
+				suffix, relErr := filepath.Rel(prefix, absoluteTarget)
+				if relErr != nil {
+					return "", relErr
+				}
+				lexical = filepath.Join(boundary, suffix)
+			}
+			if filepath.Dir(prefix) == prefix {
+				break
+			}
+		}
+	}
+	resolved, err := store.CanonicalWithin(root, target)
+	if err != nil {
+		return "", err
+	}
+	if lexical != resolved {
+		failure := output.Usage(fmt.Sprintf("project path '%s' uses a symbolic link alias", target), "select the real project path inside the repository")
+		failure.Cause = errProjectMutationAlias
+		return "", failure
+	}
+	return resolved, nil
+}
+
+func resolveProjectInManifest(root string, selector *string, cwd string, allowMissing bool, manifest model.Manifest, resolve func(string, string) (string, error)) (string, error) {
 	if selector == nil {
-		current, boundary := canonical(cwd), canonical(root)
-		for {
+		current, err := resolve(root, cwd)
+		if err != nil && !errors.Is(err, store.ErrOutsideBoundary) {
+			return "", err
+		}
+		// An external cwd has no current project in this repo. Keep the
+		// ordinary no-project result for commands that list the whole repo.
+		boundary := canonical(root)
+		for current != "" {
 			if exists(filepath.Join(current, "mind.yaml")) {
 				return current, nil
 			}
@@ -126,9 +210,9 @@ func ResolveProjectInManifest(root string, selector *string, cwd string, allowMi
 		}
 		target := input
 		if !filepath.IsAbs(input) {
-			target = filepath.Join(canonical(cwd), input)
+			target = filepath.Join(cwd, input)
 		}
-		path, err := store.CanonicalWithin(root, target)
+		path, err := resolve(root, target)
 		if err != nil {
 			if failure, ok := err.(*output.Error); ok && errors.Is(failure, store.ErrOutsideBoundary) {
 				failure.Display = &output.DiagnosticText{Hint: projectBoundaryHint(root, input)}
@@ -138,7 +222,7 @@ func ResolveProjectInManifest(root string, selector *string, cwd string, allowMi
 		candidate = path
 	} else {
 		var err error
-		candidate, err = resolveProjectName(root, cwd, manifest, input)
+		candidate, err = resolveProjectName(root, cwd, manifest, input, resolve)
 		if err != nil {
 			return "", err
 		}

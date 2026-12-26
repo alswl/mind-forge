@@ -4,6 +4,7 @@ import (
 	"fmt"
 	"os"
 	"path/filepath"
+	"slices"
 	"sort"
 	"strings"
 
@@ -42,18 +43,80 @@ func NormalizeProjectLintRules(rules []string) ([]string, error) {
 	return normalized, nil
 }
 
+func staleIndexPaths(project string, index model.Index) ([]string, error) {
+	var paths []string
+	if index.Articles != nil {
+		for _, item := range *index.Articles {
+			paths = append(paths, item.Path)
+		}
+	}
+	if index.Assets != nil {
+		for _, item := range *index.Assets {
+			paths = append(paths, item.Path)
+		}
+	}
+	if index.Sources != nil {
+		for _, item := range *index.Sources {
+			if item.Collection == nil && item.Path != nil {
+				paths = append(paths, *item.Path)
+			}
+		}
+	}
+	var stale []string
+	for _, path := range paths {
+		info, err := statIfPresent(joinProjectPath(project, path))
+		if err != nil {
+			return nil, err
+		}
+		if info == nil {
+			stale = append(stale, path)
+		}
+	}
+	return stale, nil
+}
+
 func LintProject(project string, rules []string, fix bool) ([]model.ProjectLintIssue, ProjectLintSummary, error) {
-	summary := ProjectLintSummary{}
-	issues := []model.ProjectLintIssue{}
 	rules, err := NormalizeProjectLintRules(rules)
 	if err != nil {
-		return issues, summary, err
+		return nil, ProjectLintSummary{}, err
+	}
+	target, err := prepareProjectLint(project, ".", rules)
+	if err != nil {
+		return nil, ProjectLintSummary{}, err
+	}
+	return target.lint(rules, fix)
+}
+
+type projectLintTarget struct {
+	path   string
+	config *model.MindConfig
+	layout model.EffectiveLayout
+}
+
+func prepareProjectLint(root, path string, rules []string) (projectLintTarget, error) {
+	project, err := checkedProjectDirectory(root, path)
+	if err != nil {
+		return projectLintTarget{}, err
 	}
 	config, err := ConfigFor(project)
 	if err != nil {
-		return issues, summary, err
+		return projectLintTarget{}, err
 	}
 	layout, _ := app.ResolveEffectiveLayout(config)
+	if config.ContentLayout == nil && slices.Contains(rules, "missing_directory") {
+		for _, directory := range []string{layout.Articles, layout.Sources, layout.Assets} {
+			if _, err := store.CanonicalWithin(project, joinProjectPath(project, directory)); err != nil {
+				return projectLintTarget{}, err
+			}
+		}
+	}
+	return projectLintTarget{path: project, config: config, layout: layout}, nil
+}
+
+func (target projectLintTarget) lint(rules []string, fix bool) ([]model.ProjectLintIssue, ProjectLintSummary, error) {
+	project, config, layout := target.path, target.config, target.layout
+	summary := ProjectLintSummary{}
+	issues := []model.ProjectLintIssue{}
 	add := func(severity, kind, message, path string, fixable, fixed, unfixed bool) {
 		issues = append(issues, model.ProjectLintIssue{Severity: severity, Kind: kind, Message: message, Path: path, Fixable: fixable, Fixed: fixed})
 		if fixed {
@@ -115,27 +178,9 @@ func LintProject(project string, rules []string, fix bool) ([]model.ProjectLintI
 			if err != nil {
 				continue
 			}
-			stale := []string{}
-			if document.Value.Articles != nil {
-				for _, item := range *document.Value.Articles {
-					if !pathExists(joinProjectPath(project, item.Path)) {
-						stale = append(stale, item.Path)
-					}
-				}
-			}
-			if document.Value.Assets != nil {
-				for _, item := range *document.Value.Assets {
-					if !pathExists(joinProjectPath(project, item.Path)) {
-						stale = append(stale, item.Path)
-					}
-				}
-			}
-			if document.Value.Sources != nil {
-				for _, item := range *document.Value.Sources {
-					if item.Collection == nil && item.Path != nil && !pathExists(joinProjectPath(project, *item.Path)) {
-						stale = append(stale, *item.Path)
-					}
-				}
+			stale, err := staleIndexPaths(project, document.Value)
+			if err != nil {
+				return issues, summary, err
 			}
 			for _, path := range stale {
 				add("warning", rule, "index references '"+path+"' which does not exist", path, true, false, false)
@@ -268,12 +313,27 @@ func LintRepository(root string, rules []string, fix bool) ([]map[string]any, Pr
 	}
 	objects := []map[string]any{}
 	total := ProjectLintSummary{}
-	projects, err := ScanProjects(root, manifest.ProjectsDir)
+	projects, err := scanIndexProjects(root, manifest)
 	if err != nil {
 		return nil, total, err
 	}
-	for _, entry := range projects {
-		issues, summary, err := LintProject(joinProjectPath(root, strings.TrimPrefix(entry.Path, "./")), rules, fix)
+	rules, err = NormalizeProjectLintRules(rules)
+	if err != nil {
+		return nil, total, err
+	}
+	// Validate the entire repair scope before changing the first project.
+	targets := make([]projectLintTarget, len(projects))
+	entries := make([]model.ProjectEntry, len(projects))
+	for i, entry := range projects {
+		targets[i], err = prepareProjectLint(root, entry.Path, rules)
+		if err != nil {
+			return nil, total, err
+		}
+		entries[i] = model.ProjectEntry{Name: entry.Name, Path: entry.Path}
+	}
+	identities := projectIdentities(entries)
+	for i, entry := range projects {
+		issues, summary, err := targets[i].lint(rules, fix)
 		if err != nil {
 			return nil, total, err
 		}
@@ -281,8 +341,9 @@ func LintRepository(root string, rules []string, fix bool) ([]map[string]any, Pr
 		total.Warnings += summary.Warnings
 		total.Fixed += summary.Fixed
 		total.Unfixed += summary.Unfixed
+		identity := identities[filepath.Clean(entry.Path)]
 		for _, issue := range issues {
-			object := map[string]any{"severity": issue.Severity, "kind": issue.Kind, "message": issue.Message, "path": issue.Path, "fixable": issue.Fixable, "fixed": issue.Fixed, "project": entry.Name}
+			object := map[string]any{"severity": issue.Severity, "kind": issue.Kind, "message": issue.Message, "path": issue.Path, "fixable": issue.Fixable, "fixed": issue.Fixed, "project": identity}
 			if issue.Source != "" {
 				object["source"], object["entry"], object["entry_kind"], object["label"], object["url"], object["status"] = issue.Source, issue.Entry, issue.EntryKind, issue.Label, issue.URL, issue.Status
 			}
