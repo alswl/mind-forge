@@ -1,37 +1,112 @@
 package store
 
-import "bytes"
+import (
+	"bytes"
+	"maps"
+	"slices"
 
-func topLevelSpan(raw []byte, key string) (int, int, bool) {
-	bare := []byte(key + ":")
-	prefix := []byte(key + ": ")
-	start, trailer := -1, -1
-	for offset := 0; offset < len(raw); {
-		length := bytes.IndexByte(raw[offset:], '\n') + 1
-		if length == 0 {
-			length = len(raw) - offset
+	"go.yaml.in/yaml/v3"
+)
+
+type sectionSpan struct {
+	name       string
+	start, end int
+}
+
+// A YAML document end marker starts at column one and must be separated
+// from what follows. In particular, "...custom" can be a mapping key.
+func documentEnd(raw []byte) int {
+	offset := 0
+	for line := range bytes.Lines(raw) {
+		if bytes.HasPrefix(line, []byte("...")) && (len(line) == 3 || bytes.IndexByte([]byte(" \t\r\n"), line[3]) >= 0) {
+			return offset
 		}
-		line := bytes.TrimRight(raw[offset:offset+length], "\r\n")
-		if start < 0 {
-			if bytes.Equal(line, bare) || bytes.HasPrefix(line, prefix) {
-				start = offset
+		offset += len(line)
+	}
+	return offset
+}
+
+// Use the parser's top-level keys as boundaries. An unindented sequence
+// belongs to its field, whereas a key such as "-custom" starts a new field.
+func (d *Document) blockSpans() ([]sectionSpan, bool) {
+	if len(d.Root.Content) == 0 {
+		return nil, true
+	}
+	root := d.Root.Content[0]
+	if root.Kind != yaml.MappingNode || root.Style&yaml.FlowStyle != 0 {
+		return nil, false
+	}
+	spans := make([]sectionSpan, 0, len(root.Content)/2)
+	lineNo, offset, next := 0, 0, 0
+	for line := range bytes.Lines(d.raw[:documentEnd(d.raw)]) {
+		lineNo++
+		if next < len(root.Content) && root.Content[next].Line == lineNo {
+			key := root.Content[next]
+			if key.Column != 1 {
+				return nil, false
 			}
-		} else if len(line) == 0 || line[0] == '#' {
-			if trailer < 0 {
-				trailer = offset
-			}
-		} else if line[0] == ' ' || line[0] == '\t' || line[0] == '-' {
-			trailer = -1
-		} else {
-			if trailer >= 0 {
-				return start, trailer, true
-			}
-			return start, offset, true
+			spans = append(spans, sectionSpan{name: key.Value, start: offset})
+			next += 2
 		}
-		offset += length
+		offset += len(line)
+		// Blank lines and comments before the next key stay with the document.
+		if len(spans) > 0 && line[0] != '#' && len(bytes.TrimSpace(line)) != 0 {
+			spans[len(spans)-1].end = offset
+		}
 	}
-	if trailer >= 0 {
-		return start, trailer, start >= 0
+	return spans, next == len(root.Content)
+}
+
+func (d *Document) topLevelSpan(key string) (int, int, bool) {
+	spans, ok := d.blockSpans()
+	if ok {
+		for _, span := range spans {
+			if span.name == key {
+				return span.start, span.end, true
+			}
+		}
 	}
-	return start, len(raw), start >= 0
+	return 0, 0, false
+}
+
+func insertSection(raw, rendered []byte) []byte {
+	end := documentEnd(raw)
+	result := bytes.Clone(raw[:end])
+	if end != 0 && raw[end-1] != '\n' {
+		if bytes.Contains(raw, []byte("\r\n")) {
+			result = append(result, '\r')
+		}
+		result = append(result, '\n')
+	}
+	result = append(result, rendered...)
+	return append(result, raw[end:]...)
+}
+
+func spliceSections(raw []byte, spans []sectionSpan, blocks map[string][]byte) ([]byte, []string) {
+	// Resolve all replacements against the same parse, before removing anchors.
+	// Only the last occurrence of a duplicate receives the replacement.
+	last := make(map[string]int)
+	for i, span := range spans {
+		last[span.name] = i
+	}
+	changed := map[string]bool{}
+	result := make([]byte, 0, len(raw))
+	cursor := 0
+	for i, span := range spans {
+		block, replace := blocks[span.name]
+		if !replace {
+			continue
+		}
+		if i != last[span.name] {
+			block = nil
+		}
+		if !bytes.Equal(raw[span.start:span.end], block) {
+			changed[span.name] = true
+			result = append(result, raw[cursor:span.start]...)
+			result = append(result, block...)
+			cursor = span.end
+		}
+	}
+	result = append(result, raw[cursor:]...)
+	return result, slices.Sorted(maps.Keys(changed))
 }

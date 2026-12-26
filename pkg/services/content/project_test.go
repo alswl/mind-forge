@@ -212,6 +212,51 @@ func TestCreateProjectPreviewAndScaffold(t *testing.T) {
 	}
 }
 
+func readProjectMapping(t *testing.T, project string) map[string]any {
+	t.Helper()
+	raw, err := os.ReadFile(filepath.Join(project, "mind.yaml"))
+	require.NoError(t, err)
+	doc, err := store.ParseYAML(raw)
+	require.NoError(t, err)
+	var fields map[string]any
+	require.NoError(t, doc.DecodeMapping(&fields))
+	return fields
+}
+
+func TestProjectDescriptionUpdateKeepsOneProjectMapping(t *testing.T) {
+	for _, tc := range []struct{ name, raw, schema string }{
+		{"explicit sibling key", "schema: '1'\n? owner\n: archive\nproject: {name: lab}\n", "schema"},
+		{"flow without schema", "{owner: archive, project: {name: lab}}\n", "schema_version"},
+	} {
+		t.Run(tc.name, func(t *testing.T) {
+			root := canonicalPath(t.TempDir())
+			putContent(t, root, "minds.yaml", "schema: '1'\nprojects: [projects/lab]\n")
+			project := filepath.Join(root, "projects/lab")
+			putContent(t, project, "mind.yaml", tc.raw)
+			description := "updated"
+			_, err := UpdateProject(root, "lab", &description, false, false)
+			require.NoError(t, err)
+			fields := readProjectMapping(t, project)
+			require.Equal(t, "archive", fields["owner"])
+			require.Equal(t, "1", fields[tc.schema])
+			require.Equal(t, map[string]any{"name": "lab", "description": description}, fields["project"])
+		})
+	}
+}
+
+func TestProjectDescriptionUpdateRejectsUnrenderableMapping(t *testing.T) {
+	root := canonicalPath(t.TempDir())
+	putContent(t, root, "minds.yaml", "schema: '1'\nprojects: [projects/lab]\n")
+	raw := "{schema: '1', owner: &loop [*loop], project: {name: lab}}\n"
+	putContent(t, root, "projects/lab/mind.yaml", raw)
+	description := "updated"
+	_, err := UpdateProject(root, "lab", &description, false, false)
+	require.ErrorContains(t, err, "recursive YAML alias")
+	got, err := os.ReadFile(filepath.Join(root, "projects/lab/mind.yaml"))
+	require.NoError(t, err)
+	require.Equal(t, raw, string(got))
+}
+
 func TestProjectDescriptionUpdatePreservesUnrelatedConfig(t *testing.T) {
 	root := t.TempDir()
 	putContent(t, root, "minds.yaml", "schema: '1'\nprojects_dir: projects\nprojects: [alpha]\n")

@@ -2,7 +2,7 @@ package store
 
 import (
 	"bytes"
-	"sort"
+	"fmt"
 
 	"github.com/alswl/mind-forge/pkg/common/model"
 	"go.yaml.in/yaml/v3"
@@ -19,11 +19,10 @@ func replaceIndexSectionTracked(raw []byte, section string, rendered []byte) ([]
 		return nil, nil, err
 	}
 	if len(document.Root.Content) == 0 || document.Root.Content[0].Kind != yaml.MappingNode {
-		result := replaceIndexSection(raw, section, rendered)
-		if bytes.Equal(raw, result) {
-			return result, nil, nil
+		if len(rendered) == 0 {
+			return raw, nil, nil
 		}
-		return result, []string{section}, nil
+		return insertSection(raw, rendered), []string{section}, nil
 	}
 	root := document.Root.Content[0]
 	anchors := map[string]bool{}
@@ -51,10 +50,16 @@ func replaceIndexSectionTracked(raw []byte, section string, rendered []byte) ([]
 		}
 		return false
 	}
+	present := false
 	for i := 0; i < len(root.Content); i += 2 {
 		if root.Content[i].Value == section {
+			present = true
+			collect(root.Content[i])
 			collect(root.Content[i+1])
 		}
+	}
+	if !present && len(rendered) == 0 {
+		return raw, nil, nil
 	}
 	updates := map[string]*yaml.Node{}
 	for changed := true; changed; {
@@ -64,10 +69,11 @@ func replaceIndexSectionTracked(raw []byte, section string, rendered []byte) ([]
 			if name == section || updates[name] != nil || !refers(node) {
 				continue
 			}
-			updates[name], err = model.CloneYAMLValue(node)
+			updates[name], err = model.CloneAuthoredYAML(node)
 			if err != nil {
 				return nil, nil, err
 			}
+			collect(root.Content[i])
 			collect(node)
 			changed = true
 		}
@@ -82,17 +88,10 @@ func replaceIndexSectionTracked(raw []byte, section string, rendered []byte) ([]
 		blocks[name] = block
 		names = append(names, name)
 	}
-	fallback := root.Style&yaml.FlowStyle != 0
-	for i := 0; i < len(root.Content); i += 2 {
-		if _, changed := blocks[root.Content[i].Value]; changed {
-			if _, _, span := topLevelSpan(raw, root.Content[i].Value); !span {
-				fallback = true
-			}
-		}
-	}
+	spans, ok := document.blockSpans()
 	crlf := bytes.Contains(raw, []byte("\r\n"))
-	if fallback {
-		expanded, err := model.CloneYAMLValue(root)
+	if !ok {
+		expanded, err := model.CloneAuthoredYAML(root)
 		if err != nil {
 			return nil, nil, err
 		}
@@ -105,6 +104,10 @@ func replaceIndexSectionTracked(raw []byte, section string, rendered []byte) ([]
 			doc, err := ParseYAML(block)
 			if err != nil {
 				return nil, nil, err
+			}
+			if len(doc.Root.Content) != 1 || doc.Root.Content[0].Kind != yaml.MappingNode ||
+				len(doc.Root.Content[0].Content) != 2 || doc.Root.Content[0].Content[0].Value != name {
+				return nil, nil, fmt.Errorf("expected a YAML mapping for section %q", name)
 			}
 			replacements[name] = doc.Root.Content[0].Content[1]
 		}
@@ -140,18 +143,16 @@ func replaceIndexSectionTracked(raw []byte, section string, rendered []byte) ([]
 		}
 		return result, names, nil
 	}
-	sort.Strings(names)
-	var rewritten []string
-	for _, name := range names {
-		block := blocks[name]
-		if crlf && !bytes.Contains(block, []byte("\r\n")) {
-			block = bytes.ReplaceAll(block, []byte("\n"), []byte("\r\n"))
+	if crlf {
+		for name, block := range blocks {
+			if !bytes.Contains(block, []byte("\r\n")) {
+				blocks[name] = bytes.ReplaceAll(block, []byte("\n"), []byte("\r\n"))
+			}
 		}
-		replaced := replaceIndexSection(raw, name, block)
-		if !bytes.Equal(raw, replaced) {
-			rewritten = append(rewritten, name)
-		}
-		raw = replaced
 	}
-	return raw, rewritten, nil
+	if !present {
+		return insertSection(raw, blocks[section]), []string{section}, nil
+	}
+	result, rewritten := spliceSections(raw, spans, blocks)
+	return result, rewritten, nil
 }

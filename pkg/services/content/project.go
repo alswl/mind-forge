@@ -410,16 +410,22 @@ func (ops ProjectOperations) UpdateProject(root, name string, description *strin
 	if err != nil {
 		return result, err
 	}
-	updated := document.ReplaceSection("project", rendered)
-	if node.Kind != yaml.MappingNode || len(document.Root.Content) == 0 || document.Root.Content[0].Kind != yaml.MappingNode {
-		updated = rendered
+	updated := rendered
+	if len(document.Root.Content) != 0 && document.Root.Content[0].Kind == yaml.MappingNode {
+		updated, err = document.ReplaceProtectedSection("project", rendered)
+		if err != nil {
+			return result, err
+		}
 	}
 	if yamlField(node, "schema_version") == nil && yamlField(node, "schema") == nil {
 		next, err := store.ParseYAML(updated)
 		if err != nil {
 			return result, err
 		}
-		updated = next.ReplaceSection("schema_version", []byte("schema_version: '1'\n"))
+		updated, err = next.ReplaceProtectedSection("schema_version", []byte("schema_version: '1'\n"))
+		if err != nil {
+			return result, err
+		}
 	}
 	return result, (store.AtomicWriter{}).Write(path, updated, 0o644)
 }

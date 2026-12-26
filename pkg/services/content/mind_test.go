@@ -5,6 +5,8 @@ import (
 	"path/filepath"
 	"testing"
 	"time"
+
+	"github.com/stretchr/testify/require"
 )
 
 func mindProject(t *testing.T, layout string) string {
@@ -14,6 +16,18 @@ func mindProject(t *testing.T, layout string) string {
 	putContent(t, root, "mind.yaml", "# keep header\nschema: '1'\ncontent_layout: "+layout+"\nopaque: {keep: [1, 2]} # literal\n")
 	putContent(t, root, "mind-index.yaml", "schema: '1'\n")
 	return root
+}
+
+func TestMindRegistrationWithExplicitSiblingKey(t *testing.T) {
+	root := mindProject(t, "category")
+	putContent(t, root, "mind.yaml", "schema: '1'\ncontent_layout: category\n? owner\n: archive\nminds: {prior: {title: Saved}}\n")
+	_, err := CreateMind(root, root, "idea", MindCreateOptions{})
+	require.NoError(t, err)
+	config, err := ConfigFor(root)
+	require.NoError(t, err)
+	require.Contains(t, config.Minds, "prior")
+	require.Contains(t, config.Minds, "idea")
+	require.Equal(t, "archive", readProjectMapping(t, root)["owner"])
 }
 
 func TestMindRegistrationCreatesNoRolesOrBundleDirectory(t *testing.T) {

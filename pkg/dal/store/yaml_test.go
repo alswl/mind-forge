@@ -49,6 +49,25 @@ func TestYAMLSectionAppendAndTrailingComment(t *testing.T) {
 	}
 }
 
+func TestReplaceSectionWithExplicitSiblingKey(t *testing.T) {
+	document, err := ParseYAML([]byte("schema: '1'\n? owner\n: !!binary YXJjaGl2ZQ==\nproject: old\n"))
+	if err != nil {
+		t.Fatal(err)
+	}
+	raw := document.ReplaceSection("project", []byte("project: changed\n"))
+	updated, err := ParseYAML(raw)
+	if err != nil {
+		t.Fatal(err)
+	}
+	var values map[string]string
+	if err := updated.DecodeMapping(&values); err != nil {
+		t.Fatal(err)
+	}
+	if values["project"] != "changed" || values["owner"] != "archive" || values["schema"] != "1" {
+		t.Fatalf("unexpected mapping: %q", raw)
+	}
+}
+
 func TestYAMLRejectsMalformedAndMultipleDocuments(t *testing.T) {
 	for _, input := range []string{"[broken", "a: b\n---\nc: d\n", "a: [1, 2}"} {
 		if _, err := ParseYAML([]byte(input)); err == nil {
