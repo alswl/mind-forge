@@ -52,6 +52,9 @@ func (p *Prepared) ExecuteArtifact(repo string, runner PipelineRunner) (Artifact
 		}
 		dirs, p = locked, fresh
 	}
+	if err := p.validateOutput(); err != nil {
+		return Artifact{}, nil, err
+	}
 	body, revision, warnings, err := p.RenderWithRevision()
 	if err != nil {
 		return Artifact{}, warnings, err
@@ -71,6 +74,9 @@ func (p *Prepared) ExecuteArtifact(repo string, runner PipelineRunner) (Artifact
 			return Artifact{}, warnings, err
 		}
 		inventory.approved = fresh.legacyProducers
+	}
+	if err := p.validateOutput(); err != nil {
+		return Artifact{}, warnings, err
 	}
 	if err := os.MkdirAll(filepath.Dir(p.Plan.OutputPath), 0755); err != nil {
 		return Artifact{}, warnings, err
