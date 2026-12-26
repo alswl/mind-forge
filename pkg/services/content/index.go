@@ -106,66 +106,87 @@ func joinProjectPath(root, path string) string {
 }
 func pathExists(path string) bool { _, err := os.Stat(path); return err == nil }
 
+func scanIndexProjects(root string, manifest model.Manifest) ([]ScannedProject, error) {
+	scanned, err := ScanProjects(root, manifest.ProjectsDir)
+	if err != nil {
+		return nil, err
+	}
+	seen := make(map[string]bool, len(scanned))
+	for _, item := range scanned {
+		seen[filepath.Clean(item.Path)] = true
+	}
+	// Explicit registrations may live outside projects_dir in any layout.
+	for _, entry := range manifest.Projects {
+		path := filepath.Clean(entry.Path)
+		if entry.ArchivedAt != nil || seen[path] {
+			continue
+		}
+		if !isRegularFile(filepath.Join(joinProjectPath(root, path), "mind.yaml")) {
+			continue
+		}
+		scanned = append(scanned, ScannedProject{Name: entry.Name, Path: entry.Path})
+		seen[path] = true
+	}
+	return scanned, nil
+}
+
 func IndexProjects(root string, dryRun bool, now time.Time) (output.VerbResult, []string, error) {
 	result := output.VerbResult{Verb: output.Index, Kind: "project", DryRun: dryRun, Details: map[string]any{}}
 	manifest, err := loadManifest(root)
 	if err != nil {
 		return result, nil, err
 	}
-	scanned, err := ScanProjects(root, manifest.ProjectsDir)
+	scanned, err := scanIndexProjects(root, manifest)
 	if err != nil {
 		return result, nil, err
 	}
-	for _, entry := range manifest.Projects {
-		project := joinProjectPath(root, strings.TrimPrefix(entry.Path, "./"))
-		if entry.ArchivedAt != nil || !isRegularFile(filepath.Join(project, "mind.yaml")) {
-			continue
+	// Validate every project before the first reconciliation can write an index.
+	type target struct {
+		directory string
+		managed   bool
+	}
+	targets := make(map[string]target, len(scanned))
+	for _, entry := range scanned {
+		key := filepath.Clean(entry.Path)
+		project, err := store.CanonicalWithin(root, joinProjectPath(root, key))
+		if err != nil {
+			return result, nil, err
 		}
 		config, err := ConfigFor(project)
 		if err != nil {
 			return result, nil, err
 		}
-		if config.ContentLayout == nil {
-			continue
-		}
-		exists := false
-		for _, item := range scanned {
-			exists = exists || strings.TrimPrefix(item.Path, "./") == strings.TrimPrefix(entry.Path, "./")
-		}
-		if !exists {
-			scanned = append(scanned, ScannedProject{Name: entry.Name, Path: entry.Path})
-		}
+		targets[key] = target{directory: project, managed: config.ContentLayout != nil}
 	}
 	changes := compareProjects(manifest, scanned, now)
+	next := reconcileProjects(manifest, changes)
+	identities := projectIdentities(next.Projects)
 	addedProjects, removedProjects := changes.added, changes.removed
 	articleAdded, articleRemoved := []any{}, []any{}
 	warnings := []string{}
 	for _, entry := range scanned {
-		project := joinProjectPath(root, strings.TrimPrefix(entry.Path, "./"))
-		config, err := ConfigFor(project)
-		if err != nil {
-			return result, warnings, err
-		}
-		if config.ContentLayout != nil {
-			if _, err := ReconcileContent(root, project, dryRun); err != nil {
+		key := filepath.Clean(entry.Path)
+		project, identity := targets[key], identities[key]
+		if project.managed {
+			if _, err := ReconcileContent(root, project.directory, dryRun); err != nil {
 				return result, warnings, err
 			}
 			continue
 		}
-		added, removed, err := ReconcileProjectDocs(project, dryRun, now)
+		added, removed, err := ReconcileProjectDocs(project.directory, dryRun, now)
 		if err != nil {
-			warnings = append(warnings, "skipped article reconcile for project '"+entry.Name+"': "+err.Error())
+			warnings = append(warnings, "skipped article reconcile for project '"+identity+"': "+err.Error())
 			continue
 		}
 		for _, path := range added {
-			articleAdded = append(articleAdded, map[string]any{"identity": path, "path": path, "project": entry.Name})
+			articleAdded = append(articleAdded, map[string]any{"identity": path, "path": path, "project": identity})
 		}
 		for _, path := range removed {
-			articleRemoved = append(articleRemoved, map[string]any{"identity": path, "path": path, "project": entry.Name})
+			articleRemoved = append(articleRemoved, map[string]any{"identity": path, "path": path, "project": identity})
 		}
 	}
 	added, removed := []any{}, []any{}
-	kept := len(manifest.Projects) - len(removedProjects)
+	kept := len(next.Projects) - len(addedProjects)
 	if dryRun {
 		for _, entry := range addedProjects {
 			added = append(added, entry)
@@ -174,13 +195,12 @@ func IndexProjects(root string, dryRun bool, now time.Time) (output.VerbResult, 
 			removed = append(removed, entry)
 		}
 	} else {
-		manifest = reconcileProjects(manifest, changes)
-		entries := manifest.Projects
-		if err := store.WriteManifest(filepath.Join(root, "minds.yaml"), manifest); err != nil {
+		entries := next.Projects
+		if err := store.WriteManifest(filepath.Join(root, "minds.yaml"), next); err != nil {
 			return result, warnings, err
 		}
 		for _, entry := range entries {
-			added = append(added, map[string]any{"identity": entry.Name, "path": entry.Path})
+			added = append(added, map[string]any{"identity": identities[filepath.Clean(entry.Path)], "path": entry.Path})
 		}
 		kept = len(entries)
 	}

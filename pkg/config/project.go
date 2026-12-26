@@ -4,6 +4,7 @@ import (
 	"errors"
 	"fmt"
 	"path/filepath"
+	"slices"
 	"strings"
 
 	"github.com/alswl/mind-forge/pkg/common/model"
@@ -19,17 +20,61 @@ func projectDirectory(root, projectsDir, name string) string {
 	return filepath.Join(root, directory, name)
 }
 
-func manifestProject(root string, manifest model.Manifest, name string) string {
+func resolveProjectName(root, cwd string, manifest model.Manifest, name string) (string, error) {
+	var matches []string
 	for _, project := range manifest.Projects {
 		stripped := strings.TrimPrefix(project.Path, "./")
 		if project.Name == name || filepath.Base(stripped) == name || stripped == name {
-			if filepath.IsAbs(stripped) {
-				return stripped
+			if !filepath.IsAbs(stripped) {
+				stripped = filepath.Join(root, stripped)
 			}
-			return filepath.Join(root, stripped)
+			matches = append(matches, stripped)
 		}
 	}
-	return ""
+	fallback := projectDirectory(root, manifest.ProjectsDir, name)
+	if !slices.Contains(matches, fallback) && exists(filepath.Join(fallback, "mind.yaml")) {
+		matches = append(matches, fallback)
+	}
+	local := filepath.Join(cwd, name)
+	localAdded := !slices.Contains(matches, local) && exists(filepath.Join(local, "mind.yaml"))
+	if localAdded {
+		matches = append(matches, local)
+	}
+	switch len(matches) {
+	case 0:
+		return fallback, nil
+	case 1:
+		return matches[0], nil
+	}
+
+	// Multiple registrations or a cwd-relative match can name the same directory.
+	boundary := canonical(root)
+	candidates := make([]string, len(matches))
+	for i, match := range matches {
+		candidates[i] = ExplicitProjectPath(repoRelative(boundary, canonical(match)))
+	}
+	const hint = "use a path (e.g. './name' for the cwd-relative one, or the full project path) to disambiguate"
+	if localAdded && len(candidates) == 2 && candidates[0] != candidates[1] {
+		return "", output.Usage(fmt.Sprintf("project selector '%s' is ambiguous: it matches both '%s' and '%s'", name, candidates[0], candidates[1]), hint)
+	}
+	slices.Sort(candidates)
+	candidates = slices.Compact(candidates)
+	if len(candidates) == 1 {
+		return matches[0], nil
+	}
+	failure := output.Usage(fmt.Sprintf("project selector '%s' is ambiguous: it matches %q", name, candidates), hint)
+	failure.Candidates = &candidates
+	return "", failure
+}
+
+// ExplicitProjectPath keeps a root-level project distinguishable from a bare
+// name when showing selectors relative to the repository root.
+func ExplicitProjectPath(path string) string {
+	path = filepath.ToSlash(filepath.Clean(path))
+	if !strings.Contains(path, "/") && path != "." {
+		return "./" + path
+	}
+	return path
 }
 
 func repoRelative(root, path string) string {
@@ -54,13 +99,15 @@ func ResolveProject(root string, selector *string, cwd string, allowMissing bool
 		}
 		manifest = loaded
 	}
+	return ResolveProjectInManifest(root, selector, cwd, allowMissing, manifest)
+}
+
+// ResolveProjectInManifest lets a caller select and update the same manifest.
+func ResolveProjectInManifest(root string, selector *string, cwd string, allowMissing bool, manifest model.Manifest) (string, error) {
 	if selector == nil {
 		current, boundary := canonical(cwd), canonical(root)
 		for {
 			if exists(filepath.Join(current, "mind.yaml")) {
-				if path := manifestProject(root, manifest, repoRelative(boundary, current)); path != "" {
-					return path, nil
-				}
 				return current, nil
 			}
 			parent := filepath.Dir(current)
@@ -90,20 +137,10 @@ func ResolveProject(root string, selector *string, cwd string, allowMissing bool
 		}
 		candidate = path
 	} else {
-		registered := manifestProject(root, manifest, input)
-		local := filepath.Join(cwd, input)
-		if !exists(filepath.Join(local, "mind.yaml")) {
-			local = ""
-		}
-		switch {
-		case registered != "" && local != "" && canonical(registered) != canonical(local):
-			return "", output.Usage(fmt.Sprintf("project selector '%s' is ambiguous: it matches both '%s' and '%s'", input, repoRelative(canonical(root), canonical(registered)), repoRelative(canonical(root), canonical(local))), "use a path (e.g. './name' for the cwd-relative one, or the full project path) to disambiguate")
-		case registered != "":
-			candidate = registered
-		case local != "":
-			candidate = local
-		default:
-			candidate = projectDirectory(root, manifest.ProjectsDir, input)
+		var err error
+		candidate, err = resolveProjectName(root, cwd, manifest, input)
+		if err != nil {
+			return "", err
 		}
 	}
 	if !allowMissing && !exists(filepath.Join(candidate, "mind.yaml")) {

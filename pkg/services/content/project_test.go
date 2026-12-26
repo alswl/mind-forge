@@ -7,7 +7,62 @@ import (
 	"strings"
 	"testing"
 	"time"
+
+	"github.com/stretchr/testify/require"
+
+	"github.com/alswl/mind-forge/pkg/dal/store"
 )
+
+func TestProjectMutationsDistinguishSameNamedPaths(t *testing.T) {
+	root := canonicalPath(t.TempDir())
+	putContent(t, root, "minds.yaml", "schema: '1'\nprojects_dir: projects\nprojects: [a/lab, projects/lab]\n")
+	for _, path := range []string{"a/lab", "projects/lab"} {
+		putContent(t, root, path+"/mind.yaml", "schema: '1'\n")
+	}
+	check := func(want ...string) {
+		t.Helper()
+		manifest, err := store.ReadManifest(filepath.Join(root, "minds.yaml"))
+		require.NoError(t, err)
+		var got []string
+		for _, entry := range manifest.Projects {
+			got = append(got, entry.Path)
+			require.FileExists(t, filepath.Join(root, entry.Path, "mind.yaml"))
+		}
+		require.Equal(t, want, got)
+	}
+	ops := ProjectOperations{Git: func(context.Context, string, ...string) ([]byte, []byte, error) {
+		return nil, nil, nil
+	}}
+	_, err := RemoveProject(root, "lab", true)
+	require.ErrorContains(t, err, "ambiguous")
+	_, err = ops.RenameProject(t.Context(), root, "lab", "other")
+	require.ErrorContains(t, err, "ambiguous")
+	check("./a/lab", "./projects/lab")
+
+	_, err = ops.RenameProject(t.Context(), root, "projects/lab", "other")
+	require.NoError(t, err)
+	check("./a/lab", "./projects/other")
+	_, err = CreateProject(root, root, "./lab", ProjectCreateOptions{})
+	require.NoError(t, err)
+	check("./a/lab", "./projects/other", "./lab")
+	_, err = RemoveProject(root, "./lab", false)
+	require.NoError(t, err)
+	check("./a/lab", "./projects/other")
+}
+
+func TestImportProjectRegistersDistinctSameNamedPath(t *testing.T) {
+	root := canonicalPath(t.TempDir())
+	putContent(t, root, "minds.yaml", "schema: '1'\nprojects: [a/lab]\n")
+	putContent(t, root, "a/lab/mind.yaml", "schema: '1'\n")
+	putContent(t, root, "projects/lab/sources/item.md", "# Source\n")
+	_, err := ImportProject(root, filepath.Join(root, "projects/lab"), ProjectImportOptions{})
+	require.NoError(t, err)
+	manifest, err := store.ReadManifest(filepath.Join(root, "minds.yaml"))
+	require.NoError(t, err)
+	require.Len(t, manifest.Projects, 2)
+	require.Equal(t, "./a/lab", manifest.Projects[0].Path)
+	require.Equal(t, "./projects/lab", manifest.Projects[1].Path)
+}
 
 func TestProjectRenameUsesFilesystemForUntrackedContent(t *testing.T) {
 	root := canonicalPath(t.TempDir())
@@ -58,6 +113,9 @@ func TestProjectArchiveUsesGitMoveAndRemovePreviewIsReadOnly(t *testing.T) {
 	if _, err := os.Stat(filepath.Join(root, "_archived/alpha/mind.yaml")); err != nil {
 		t.Fatal(err)
 	}
+	updated, err := store.ReadManifest(filepath.Join(root, "minds.yaml"))
+	require.NoError(t, err)
+	require.Empty(t, updated.Projects)
 	if _, err := RemoveProject(root, "../outside", false); err == nil {
 		t.Fatal("traversal removal accepted")
 	}
