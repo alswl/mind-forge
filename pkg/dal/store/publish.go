@@ -18,6 +18,11 @@ func PublishNewFile(destination string, raw []byte, mode os.FileMode, commit fun
 	return publishStaged(destination, raw, mode, "", true, commit)
 }
 
+// PublishNewSymlink installs a symlink only if destination is absent.
+func PublishNewSymlink(destination, target string, commit func() (bool, error)) error {
+	return publishStaged(destination, nil, 0, target, true, commit)
+}
+
 func publishStaged(destination string, raw []byte, mode os.FileMode, link string, exclusive bool, commit func() (bool, error)) (result error) {
 	if info, err := os.Lstat(destination); err == nil && info.IsDir() && !exclusive {
 		return &os.PathError{Op: "remove", Path: destination, Err: syscall.EISDIR}
@@ -42,12 +47,27 @@ func publishStaged(destination string, raw []byte, mode os.FileMode, link string
 		return err
 	}
 	if exclusive {
-		if err := os.Link(staged, destination); err != nil {
+		// os.Link follows symlinks on some platforms. Create the final link
+		// exclusively and retain its identity for rollback instead.
+		if link != "" {
+			err = os.Symlink(link, destination)
+		} else {
+			err = os.Link(staged, destination)
+		}
+		if err != nil {
+			return err
+		}
+		identityPath := staged
+		if link != "" {
+			identityPath = destination
+		}
+		installed, err := os.Lstat(identityPath)
+		if err != nil {
 			return err
 		}
 		published, err := commit()
 		if err != nil && !published {
-			if rollback := removeStagedLink(staged, destination); rollback != nil {
+			if rollback := removePublishedFile(installed, destination); rollback != nil {
 				retain = true
 				return errors.Join(err, fmt.Errorf("publication rollback failed; staged bytes remain in %s: %w", staged, rollback))
 			}
@@ -72,10 +92,14 @@ func publishStaged(destination string, raw []byte, mode os.FileMode, link string
 
 // An independent writer may have replaced the destination after installation.
 func removeStagedLink(staged, destination string) error {
-	original, err := os.Stat(staged)
+	original, err := os.Lstat(staged)
 	if err != nil {
 		return err
 	}
+	return removePublishedFile(original, destination)
+}
+
+func removePublishedFile(original os.FileInfo, destination string) error {
 	current, err := os.Lstat(destination)
 	if errors.Is(err, os.ErrNotExist) {
 		return nil
