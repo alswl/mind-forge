@@ -29,10 +29,9 @@ func executeProjectRename(command *cobra.Command, application *app.Context, args
 	if err != nil {
 		return err
 	}
-	result := output.VerbResult{Verb: output.Rename, Kind: "project", Identity: report.NewName, OldIdentity: &report.OldName, DryRun: dryRun, Details: map[string]any{}}
-	if !dryRun {
-		result.Path = &report.To
-		result.Details = map[string]any{"from": report.From, "to": report.To}
+	result := output.VerbResult{
+		Verb: output.Rename, Kind: "project", Identity: report.NewName, OldIdentity: &report.OldName, DryRun: dryRun,
+		Path: &report.To, Details: map[string]any{"from": report.From, "to": report.To},
 	}
 	return renderProjectVerb(stdout, application, result)
 }

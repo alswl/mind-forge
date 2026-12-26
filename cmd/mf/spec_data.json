@@ -1345,6 +1345,22 @@
       "access": "read",
       "flags": [
         {
+          "name": "all",
+          "short": "",
+          "kind": "bool",
+          "repeat": false,
+          "required": false,
+          "hidden": false,
+          "value_name": "",
+          "help": "Scan the entire repo, overriding the default project",
+          "aliases": [],
+          "conflicts": [
+            "project",
+            "article-drift"
+          ],
+          "requires": []
+        },
+        {
           "name": "article-drift",
           "short": "",
           "kind": "bool",
@@ -1452,8 +1468,8 @@
         }
       ],
       "arguments": [],
-      "help": "Lint a project\n\nUsage: mf project lint [OPTIONS]\n\nOptions:\n      --article-drift\n          Check one project for article drift without writing (exit 1 on findings)\n      --fix\n          Auto-fix issues that have a fixer\n      --root <PATH>\n          Mind Repo root directory\n      --config <PATH>\n          Config file path\n      --rule <RULE>\n          Restrict to a specific lint rule kind\n      --severity <LEVEL>\n          Only emit issues at or above this severity (error|warning|info)\n  -v, --verbose...\n          Verbose output\n      --max-warnings <N>\n          Exit 1 when warnings exceed this count\n  -q, --quiet\n          Silence non-error output\n  -n, --dry-run\n          Preview fixes without writing (only with --fix)\n  -o, --output <FORMAT>\n          Output format [default: text] [possible values: text, json]\n      --include-suggested\n          Apply all corrections including suggested\n      --json\n          Shorthand for --output json\n      --min-confidence <0.0..1.0>\n          Apply suggested corrections at or above this confidence\n      --no-color\n          Disable colored output\n  -p, --project <NAME_OR_PATH>\n          Project name, absolute path, or path\n          relative to cwd (e.g. ./projects/lab).\n          Use repo-relative paths from the repo root.\n  -h, --help\n          Print help\n  -V, --version\n          Print version\n",
-      "help_default": "Lint a project\n\nUsage: mf project lint [OPTIONS]\n\nOptions:\n      --article-drift\n          Check one project for article drift without writing (exit 1 on findings)\n      --fix                        Auto-fix issues that have a fixer\n      --root <PATH>                Mind Repo root directory\n      --config <PATH>              Config file path\n      --rule <RULE>                Restrict to a specific lint rule kind\n      --severity <LEVEL>           Only emit issues at or above this severity (error|warning|info)\n  -v, --verbose...                 Verbose output\n      --max-warnings <N>           Exit 1 when warnings exceed this count\n  -q, --quiet                      Silence non-error output\n  -n, --dry-run                    Preview fixes without writing (only with --fix)\n  -o, --output <FORMAT>            Output format [default: text] [possible values: text, json]\n      --include-suggested          Apply all corrections including suggested\n      --json                       Shorthand for --output json\n      --min-confidence <0.0..1.0>  Apply suggested corrections at or above this confidence\n      --no-color                   Disable colored output\n  -p, --project <NAME_OR_PATH>     Project name, absolute path, or path\n                                   relative to cwd (e.g. ./projects/lab).\n                                   Use repo-relative paths from the repo root.\n  -h, --help                       Print help\n  -V, --version                    Print version\n",
+      "help": "Lint a project\n\nUsage: mf project lint [OPTIONS]\n\nUse -p for one project or --all for the repository.\nWith neither, a configured project takes precedence over a full scan.\nThe read-only --article-drift check requires a single project.\n\nOptions:\n      --all\n          Scan the entire repo, overriding the default project\n      --article-drift\n          Check one project for article drift without writing (exit 1 on findings)\n      --fix\n          Auto-fix issues that have a fixer\n      --root <PATH>\n          Mind Repo root directory\n      --config <PATH>\n          Config file path\n      --rule <RULE>\n          Restrict to a specific lint rule kind\n      --severity <LEVEL>\n          Only emit issues at or above this severity (error|warning|info)\n  -v, --verbose...\n          Verbose output\n      --max-warnings <N>\n          Exit 1 when warnings exceed this count\n  -q, --quiet\n          Silence non-error output\n  -n, --dry-run\n          Preview fixes without writing (only with --fix)\n  -o, --output <FORMAT>\n          Output format [default: text] [possible values: text, json]\n      --include-suggested\n          Apply all corrections including suggested\n      --json\n          Shorthand for --output json\n      --min-confidence <0.0..1.0>\n          Apply suggested corrections at or above this confidence\n      --no-color\n          Disable colored output\n  -p, --project <NAME_OR_PATH>\n          Project name, absolute path, or path\n          relative to cwd (e.g. ./projects/lab).\n          Use repo-relative paths from the repo root.\n  -h, --help\n          Print help\n  -V, --version\n          Print version\n",
+      "help_default": "Lint a project\n\nUsage: mf project lint [OPTIONS]\n\nUse -p for one project or --all for the repository.\nWith neither, a configured project takes precedence over a full scan.\nThe read-only --article-drift check requires a single project.\n\nOptions:\n      --all                        Scan the entire repo, overriding the default project\n      --article-drift\n          Check one project for article drift without writing (exit 1 on findings)\n      --fix                        Auto-fix issues that have a fixer\n      --root <PATH>                Mind Repo root directory\n      --config <PATH>              Config file path\n      --rule <RULE>                Restrict to a specific lint rule kind\n      --severity <LEVEL>           Only emit issues at or above this severity (error|warning|info)\n  -v, --verbose...                 Verbose output\n      --max-warnings <N>           Exit 1 when warnings exceed this count\n  -q, --quiet                      Silence non-error output\n  -n, --dry-run                    Preview fixes without writing (only with --fix)\n  -o, --output <FORMAT>            Output format [default: text] [possible values: text, json]\n      --include-suggested          Apply all corrections including suggested\n      --json                       Shorthand for --output json\n      --min-confidence <0.0..1.0>  Apply suggested corrections at or above this confidence\n      --no-color                   Disable colored output\n  -p, --project <NAME_OR_PATH>     Project name, absolute path, or path\n                                   relative to cwd (e.g. ./projects/lab).\n                                   Use repo-relative paths from the repo root.\n  -h, --help                       Print help\n  -V, --version                    Print version\n",
       "examples": [
         {
           "prerequisites": [
@@ -1486,6 +1502,21 @@
       "access": "write",
       "flags": [
         {
+          "name": "all",
+          "short": "",
+          "kind": "bool",
+          "repeat": false,
+          "required": false,
+          "hidden": false,
+          "value_name": "",
+          "help": "Scan the entire repo, overriding the default project",
+          "aliases": [],
+          "conflicts": [
+            "project"
+          ],
+          "requires": []
+        },
+        {
           "name": "dry-run",
           "short": "n",
           "kind": "bool",
@@ -1500,16 +1531,24 @@
         }
       ],
       "arguments": [],
-      "help": "Index projects\n\nUsage: mf project index [OPTIONS]\n\nOptions:\n  -n, --dry-run                 Preview changes without writing\n      --root <PATH>             Mind Repo root directory\n      --config <PATH>           Config file path\n  -v, --verbose...              Verbose output\n  -q, --quiet                   Silence non-error output\n  -o, --output <FORMAT>         Output format [default: text] [possible values:\n                                text, json]\n      --json                    Shorthand for --output json\n      --no-color                Disable colored output\n  -p, --project <NAME_OR_PATH>  Project name, absolute path, or path\n                                relative to cwd (e.g. ./projects/lab).\n                                Use repo-relative paths from the repo root.\n  -h, --help                    Print help\n  -V, --version                 Print version\n",
-      "help_default": "Index projects\n\nUsage: mf project index [OPTIONS]\n\nOptions:\n  -n, --dry-run                 Preview changes without writing\n      --root <PATH>             Mind Repo root directory\n      --config <PATH>           Config file path\n  -v, --verbose...              Verbose output\n  -q, --quiet                   Silence non-error output\n  -o, --output <FORMAT>         Output format [default: text] [possible values: text, json]\n      --json                    Shorthand for --output json\n      --no-color                Disable colored output\n  -p, --project <NAME_OR_PATH>  Project name, absolute path, or path\n                                relative to cwd (e.g. ./projects/lab).\n                                Use repo-relative paths from the repo root.\n  -h, --help                    Print help\n  -V, --version                 Print version\n",
+      "help": "Index projects\n\nUsage: mf project index [OPTIONS]\n\nUse -p for one project or --all for the repository.\nWith neither, a configured project takes precedence over a full scan.\nOnly a full scan reconciles project registrations in minds.yaml.\n\nOptions:\n      --all                     Scan the entire repo, overriding the default\n                                project\n  -n, --dry-run                 Preview changes without writing\n      --root <PATH>             Mind Repo root directory\n      --config <PATH>           Config file path\n  -v, --verbose...              Verbose output\n  -q, --quiet                   Silence non-error output\n  -o, --output <FORMAT>         Output format [default: text] [possible values:\n                                text, json]\n      --json                    Shorthand for --output json\n      --no-color                Disable colored output\n  -p, --project <NAME_OR_PATH>  Project name, absolute path, or path\n                                relative to cwd (e.g. ./projects/lab).\n                                Use repo-relative paths from the repo root.\n  -h, --help                    Print help\n  -V, --version                 Print version\n",
+      "help_default": "Index projects\n\nUsage: mf project index [OPTIONS]\n\nUse -p for one project or --all for the repository.\nWith neither, a configured project takes precedence over a full scan.\nOnly a full scan reconciles project registrations in minds.yaml.\n\nOptions:\n      --all                     Scan the entire repo, overriding the default project\n  -n, --dry-run                 Preview changes without writing\n      --root <PATH>             Mind Repo root directory\n      --config <PATH>           Config file path\n  -v, --verbose...              Verbose output\n  -q, --quiet                   Silence non-error output\n  -o, --output <FORMAT>         Output format [default: text] [possible values: text, json]\n      --json                    Shorthand for --output json\n      --no-color                Disable colored output\n  -p, --project <NAME_OR_PATH>  Project name, absolute path, or path\n                                relative to cwd (e.g. ./projects/lab).\n                                Use repo-relative paths from the repo root.\n  -h, --help                    Print help\n  -V, --version                 Print version\n",
       "examples": [
         {
           "prerequisites": [
             "mf init .",
             "mf project new projects/lab --root ."
           ],
-          "command": "mf project index -p lab --dry-run --root .",
-          "effect": "Preview index reconciliation without rewriting author files."
+          "command": "mf project index -p ./projects/lab --dry-run --root . --json",
+          "effect": "Preview only lab’s index. Leave minds.yaml and other projects untouched."
+        },
+        {
+          "prerequisites": [
+            "mf init .",
+            "mf project new projects/lab --root ."
+          ],
+          "command": "mf project index --all --dry-run --root . --json",
+          "effect": "Review added and removed entries and the resulting projects list."
         }
       ]
     },
@@ -1726,24 +1765,11 @@
       ],
       "aliases": [],
       "about": "Rename a project",
-      "usage": "project rename [OPTIONS] <OLD_PATH> <NEW_PATH>",
+      "usage": "project rename [OPTIONS] <OLD_PATH> <NEW_NAME>",
       "required_subcommand": false,
       "repo_required": true,
       "access": "write",
       "flags": [
-        {
-          "name": "force",
-          "short": "f",
-          "kind": "bool",
-          "repeat": false,
-          "required": false,
-          "hidden": false,
-          "value_name": "",
-          "help": "Proceed despite safety checks: overwrite an existing target, or remove an entity referenced by others",
-          "aliases": [],
-          "conflicts": [],
-          "requires": []
-        },
         {
           "name": "dry-run",
           "short": "n",
@@ -1766,22 +1792,22 @@
           "kind": "string"
         },
         {
-          "name": "NEW_PATH",
+          "name": "NEW_NAME",
           "required": true,
           "repeat": false,
           "kind": "string"
         }
       ],
-      "help": "Rename a project\n\nUsage: mf project rename [OPTIONS] <OLD_PATH> <NEW_PATH>\n\nArguments:\n  <OLD_PATH>  Current project name or path\n  <NEW_PATH>  New project name without a path (e.g. renamed)\n\nOptions:\n  -f, --force                   Proceed despite safety checks: overwrite an\n                                existing target, or remove an entity referenced\n                                by others\n      --root <PATH>             Mind Repo root directory\n      --config <PATH>           Config file path\n  -n, --dry-run                 Preview changes without writing\n  -v, --verbose...              Verbose output\n  -q, --quiet                   Silence non-error output\n  -o, --output <FORMAT>         Output format [default: text] [possible values:\n                                text, json]\n      --json                    Shorthand for --output json\n      --no-color                Disable colored output\n  -p, --project <NAME_OR_PATH>  Project name, absolute path, or path\n                                relative to cwd (e.g. ./projects/lab).\n                                Use repo-relative paths from the repo root.\n  -h, --help                    Print help\n  -V, --version                 Print version\n",
-      "help_default": "Rename a project\n\nUsage: mf project rename [OPTIONS] <OLD_PATH> <NEW_PATH>\n\nArguments:\n  <OLD_PATH>  Current project name or path\n  <NEW_PATH>  New project name without a path (e.g. renamed)\n\nOptions:\n  -f, --force                   Proceed despite safety checks: overwrite an existing target, or\n                                remove an entity referenced by others\n      --root <PATH>             Mind Repo root directory\n      --config <PATH>           Config file path\n  -n, --dry-run                 Preview changes without writing\n  -v, --verbose...              Verbose output\n  -q, --quiet                   Silence non-error output\n  -o, --output <FORMAT>         Output format [default: text] [possible values: text, json]\n      --json                    Shorthand for --output json\n      --no-color                Disable colored output\n  -p, --project <NAME_OR_PATH>  Project name, absolute path, or path\n                                relative to cwd (e.g. ./projects/lab).\n                                Use repo-relative paths from the repo root.\n  -h, --help                    Print help\n  -V, --version                 Print version\n",
+      "help": "Rename a project\n\nUsage: mf project rename [OPTIONS] <OLD_PATH> <NEW_NAME>\n\nArguments:\n  <OLD_PATH>  Current project name or path\n  <NEW_NAME>  New project name without a path (e.g. renamed)\n\nOptions:\n      --root <PATH>             Mind Repo root directory\n      --config <PATH>           Config file path\n  -n, --dry-run                 Preview changes without writing\n  -v, --verbose...              Verbose output\n  -q, --quiet                   Silence non-error output\n  -o, --output <FORMAT>         Output format [default: text] [possible values:\n                                text, json]\n      --json                    Shorthand for --output json\n      --no-color                Disable colored output\n  -p, --project <NAME_OR_PATH>  Project name, absolute path, or path\n                                relative to cwd (e.g. ./projects/lab).\n                                Use repo-relative paths from the repo root.\n  -h, --help                    Print help\n  -V, --version                 Print version\n",
+      "help_default": "Rename a project\n\nUsage: mf project rename [OPTIONS] <OLD_PATH> <NEW_NAME>\n\nArguments:\n  <OLD_PATH>  Current project name or path\n  <NEW_NAME>  New project name without a path (e.g. renamed)\n\nOptions:\n      --root <PATH>             Mind Repo root directory\n      --config <PATH>           Config file path\n  -n, --dry-run                 Preview changes without writing\n  -v, --verbose...              Verbose output\n  -q, --quiet                   Silence non-error output\n  -o, --output <FORMAT>         Output format [default: text] [possible values: text, json]\n      --json                    Shorthand for --output json\n      --no-color                Disable colored output\n  -p, --project <NAME_OR_PATH>  Project name, absolute path, or path\n                                relative to cwd (e.g. ./projects/lab).\n                                Use repo-relative paths from the repo root.\n  -h, --help                    Print help\n  -V, --version                 Print version\n",
       "examples": [
         {
           "prerequisites": [
             "mf init .",
             "mf project new projects/lab --root ."
           ],
-          "command": "mf project rename projects/lab renamed --dry-run --root .",
-          "effect": "Preview renaming the disposable project."
+          "command": "mf project rename ./projects/lab renamed --dry-run --root . --json",
+          "effect": "Inspect details.from and details.to before renaming in the same parent directory."
         }
       ]
     },

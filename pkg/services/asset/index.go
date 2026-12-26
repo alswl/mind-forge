@@ -95,7 +95,7 @@ func (service Service) Reconcile(project string, dryRun, refreshMetadata bool) (
 	}
 	directory := joinPath(project, layout.Assets)
 	if _, err := os.Stat(directory); err != nil {
-		return report, output.Usage("assets directory not found at '"+directory+"'", "run `mf project lint --fix` to create missing directories")
+		return report, output.Usage("assets directory not found at '"+directory+"'", "preview missing directory repairs with `mf project lint -p <PROJECT> --rule missing_directory --fix --dry-run`")
 	}
 	document, err := readIndex(project)
 	if err != nil {

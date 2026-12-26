@@ -2,6 +2,7 @@ package main
 
 import (
 	"io"
+	"strings"
 	"time"
 
 	"github.com/alswl/mind-forge/internal/output"
@@ -11,12 +12,30 @@ import (
 	"github.com/spf13/cobra"
 )
 
+// The parser rejects an explicit --all with -p. An inherited default can
+// still be overridden by --all. Never turn an empty CLI selector into a scan.
+func projectScope(command *cobra.Command) (*string, error) {
+	if boolFlag(command, "all") {
+		return nil, nil
+	}
+	selector := optionalFlag(command, "project")
+	selection, _ := selectionFromCommand(command)
+	if selector == nil && selection.OriginalProjectPresent || selector != nil && strings.TrimSpace(*selector) == "" {
+		return nil, outcome.Usage("--project cannot be empty", "select one project with -p or use --all")
+	}
+	return selector, nil
+}
+
 func projectIndexCommand(command *cobra.Command, application *app.Context, stdout, stderr io.Writer) error {
+	selector, err := projectScope(command)
+	if err != nil {
+		return err
+	}
 	root := application.RepoRoot
 	if root == "" {
 		root = application.CWD
 	}
-	result, warnings, err := content.IndexProjects(root, boolFlag(command, "dry-run"), time.Time{})
+	result, warnings, err := content.IndexProjectsRequest(root, application.CWD, selector, boolFlag(command, "dry-run"), time.Time{})
 	if err != nil {
 		return err
 	}
@@ -41,17 +60,20 @@ func projectLintCommand(command *cobra.Command, application *app.Context, stdout
 	drift := boolFlag(command, "article-drift")
 	var objects []map[string]any
 	var summary content.ProjectLintSummary
-	var err error
+	selector, err := projectScope(command)
+	if err != nil {
+		return err
+	}
 	if drift {
 		for _, flag := range []string{"fix", "dry-run", "rule", "severity", "max-warnings", "include-suggested", "min-confidence"} {
 			if flagPresent(command, flag) {
 				return outcome.Usage("--article-drift cannot be combined with --"+flag, "")
 			}
 		}
-		objects, summary, err = content.LintArticleDriftRequest(command.Context(), application.RepoRoot, application.CWD, optionalFlag(command, "project"))
+		objects, summary, err = content.LintArticleDriftRequest(command.Context(), application.RepoRoot, application.CWD, selector)
 	} else {
 		rules, _ := command.Flags().GetStringArray("rule")
-		objects, summary, err = content.LintProjectRequest(application.RepoRoot, application.CWD, optionalFlag(command, "project"), rules, boolFlag(command, "fix") && !dryRun, optionalFlag(command, "severity"))
+		objects, summary, err = content.LintProjectRequest(application.RepoRoot, application.CWD, selector, rules, boolFlag(command, "fix") && !dryRun, optionalFlag(command, "severity"))
 	}
 	if err != nil {
 		return err

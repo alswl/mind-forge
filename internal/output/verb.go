@@ -129,6 +129,17 @@ func RenderVerb(result VerbResult, options DisplayOptions) string {
 			return fmt.Sprintf("%s source: added %d, kept %d, missing %d (retained)", prefix, added, kept, removed)
 		}
 		summary := fmt.Sprintf("%s %s: +%d =%d -%d", prefix, result.Kind, added, kept, removed)
+		if result.Kind == "project" {
+			switch result.Details["scope"] {
+			case "all":
+				summary += " (all projects)"
+			case "project":
+				summary += " (" + result.Identity + ")"
+			}
+			if n := arrayLength(result.Details["projection_changes"]); n > 0 {
+				summary += fmt.Sprintf("\nManaged index changes: %d", n)
+			}
+		}
 		if sections, _ := result.Details["rewritten_sections"].([]string); len(sections) > 0 {
 			action := "Rewrote"
 			if result.DryRun {
