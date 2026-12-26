@@ -17,14 +17,23 @@ handoff. Use the Markdown build for ordinary editable Outputs.
 
 ## Resolve the project mode and writing target
 
-1. Locate the Mind Repo (`minds.yaml`) and the requested project with `mf project list --json`; use the selected entry's repo-relative `path` for `mf project show <project-path> --json` and subsequent project scope. Require a successful `project show`, then read that project's actual `mind.yaml` before invoking `mf mind` or `mf output`. Route each project independently, including projects sharing one repo: absent `content_layout` uses legacy Article; explicit `category` or `bundle` uses Mind/Output. An unreadable or invalid configuration (including an invalid layout value) is an error to report, not a reason to fall back or migrate. Read the file itself for routing; `mf config show` can return defaults after a load error and is not proof that the project configuration is valid. Use `$mf-cli` for exact flags.
+1. Run `mf project list --json` from the Mind Repo root containing `minds.yaml`.
+   [Select one project](../mf-cli/SKILL.md#select-one-project) by its returned
+   `path`. For example, use `./projects/lab` as `<project>` from the root,
+   or use its absolute path from elsewhere. Keep that selector for every
+   `-p` below. Require `mf project show <project> --json` to succeed, then read
+   the project's actual `mind.yaml` before invoking `mf mind` or `mf output`.
+   Route each project independently. An absent `content_layout` selects legacy
+   Article. Explicit `category` or `bundle` selects Mind/Output. Report unreadable
+   or invalid configuration and stop. `mf config show` can return defaults
+   after a load error.
 2. Resolve the target using the matching column below. Preserve CLI-returned identities, paths, shape and bindings; never infer ownership from a title, basename, or a directory named `outputs`. If the request is ambiguous, show the CLI candidates and ask; never select the first match. For preliminary research without a requested deliverable, create no article, output or workflow files merely to satisfy the skill. For new work, prefer one Markdown file for a short, cohesive deliverable such as a weekly to-do list or brief note. Choose blocks when sections need to be maintained or reordered independently. Keep the shape of an existing target when revising its content.
 
 Before creating a Mind/Output deliverable, reuse the resolved Mind or create it with `mf mind new <mind> -p <project>` if it is missing.
 
 | Operation | Legacy: no `content_layout` | Mind/Output: `category` or `bundle` |
 |---|---|---|
-| Locate and read | `mf article list -p <project> --json`, then `mf article show <article-selector> -p <project> --json` | `mf mind list/show --json`, then `mf output list/show --json`; read the selected output's handoff with `mf output show <output-identity> --handoff --json` |
+| Locate and read | `mf article list -p <project> --json`, then `mf article show <article-selector> -p <project> --json` | `mf mind list -p <project> --json`, `mf mind show <mind-identity> --json`, `mf output list <mind-identity> --json`, then `mf output show <output-identity> --handoff --json` |
 | New short, cohesive deliverable | `mf article new <title> --file -p <project> --json` | `mf output new <mind> <name> --file -p <project> --json` |
 | New deliverable with independently maintained sections | `mf article new <title> -p <project> --json` | `mf output new <mind> <name> -p <project> --json` |
 | Reconcile after edits | `mf article index -p <project> --json`, then `mf article lint -p <project> --json` (Article index has no `--check`) | `mf mind index -p <project> --json`, then `mf mind index --check -p <project> --json` |
