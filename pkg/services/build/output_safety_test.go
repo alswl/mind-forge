@@ -1,10 +1,12 @@
 package build
 
 import (
+	"context"
 	"os"
 	"path/filepath"
 	"testing"
 
+	"github.com/alswl/mind-forge/pkg/common/task"
 	"github.com/stretchr/testify/require"
 )
 
@@ -186,4 +188,66 @@ func TestBuildOutputProtectsUnindexedExplicit(t *testing.T) {
 		_, err := Prepare(root, root, "a", Options{Out: &victim, DryRun: dry})
 		require.Error(t, err)
 	}
+}
+
+// Switching a parent leaves the final entry a regular file, so the atomic
+// writer cannot substitute for either execution-time output validation.
+func TestBuildOutputChecksBeforeRenderingAfterParentSwitch(t *testing.T) {
+	root := buildTestRoot(t)
+	putBuildFile(t, root, "mind.yaml", "schema: '1'\n")
+	putBuildFile(t, root, "mind-index.yaml", "schema: '1'\narticles:\n- title: Note\n  article_path: docs/note.md\n- title: Other\n  article_path: docs/other/\n")
+	putBuildFile(t, root, "docs/note.md", "# Note\nSynthetic source.\n")
+	victim := putBuildFile(t, root, "docs/other/note.md", "# Other\nSynthetic author text.\n")
+	putBuildFile(t, root, "outputs/note.md", "Previous artifact.\n")
+	var stages []task.Stage
+	ctx := task.WithObserver(context.Background(), func(stage task.Stage) { stages = append(stages, stage) })
+	p, err := Prepare(root, root, "note", Options{Context: ctx})
+	require.NoError(t, err)
+	stages = nil
+	require.NoError(t, os.Rename(filepath.Join(root, "outputs"), filepath.Join(root, "saved-outputs")))
+	require.NoError(t, os.Symlink("docs/other", filepath.Join(root, "outputs")))
+	_, _, err = p.Execute(root, nil)
+	require.Error(t, err)
+	// The later guard also rejects this path, but only the first guard prevents
+	// rendering and entry into the writing stage.
+	require.Empty(t, stages)
+	body, err := os.ReadFile(victim)
+	require.NoError(t, err)
+	require.Equal(t, "# Other\nSynthetic author text.\n", string(body))
+	artifact, err := os.ReadFile(filepath.Join(root, "saved-outputs/note.md"))
+	require.NoError(t, err)
+	require.Equal(t, "Previous artifact.\n", string(artifact))
+}
+
+func TestBuildOutputChecksAfterRenderingBeforeWriteOnParentSwitch(t *testing.T) {
+	root := buildTestRoot(t)
+	putBuildFile(t, root, "mind.yaml", "schema: '1'\n")
+	putBuildFile(t, root, "mind-index.yaml", "schema: '1'\narticles:\n- title: Note\n  article_path: docs/note.md\n- title: Other\n  article_path: docs/other/\n")
+	putBuildFile(t, root, "docs/note.md", "# Note\nSynthetic source.\n")
+	victim := putBuildFile(t, root, "docs/other/note.md", "# Other\nSynthetic author text.\n")
+	putBuildFile(t, root, "outputs/note.md", "Previous artifact.\n")
+	var stages []task.Stage
+	switched := false
+	ctx := task.WithObserver(context.Background(), func(stage task.Stage) {
+		stages = append(stages, stage)
+		if stage.Operation == "build" && stage.Name == "writing output" {
+			require.False(t, switched)
+			require.NoError(t, os.Rename(filepath.Join(root, "outputs"), filepath.Join(root, "saved-outputs")))
+			require.NoError(t, os.Symlink("docs/other", filepath.Join(root, "outputs")))
+			switched = true
+		}
+	})
+	p, err := Prepare(root, root, "note", Options{Context: ctx})
+	require.NoError(t, err)
+	stages = nil
+	_, _, executeErr := p.Execute(root, nil)
+	require.True(t, switched)
+	require.Equal(t, []task.Stage{{Operation: "build", Name: "assembling content"}, {Operation: "build", Name: "writing output"}}, stages)
+	body, err := os.ReadFile(victim)
+	require.NoError(t, err)
+	require.Equal(t, "# Other\nSynthetic author text.\n", string(body))
+	require.Error(t, executeErr)
+	artifact, err := os.ReadFile(filepath.Join(root, "saved-outputs/note.md"))
+	require.NoError(t, err)
+	require.Equal(t, "Previous artifact.\n", string(artifact))
 }
