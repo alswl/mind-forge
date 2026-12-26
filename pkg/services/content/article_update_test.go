@@ -102,6 +102,7 @@ func TestArticleUpdatePreservesPromptYAML(t *testing.T) {
 		{"blank", "title: # placeholder", "title: New # placeholder", false},
 		{"unsupported target", "article: [docs/else.md]\ntitle: Old", "article: [docs/else.md]\ntitle: Old", false},
 		{"alias", "article: docs/demo.md # target\ntitle: &label Old\nsummary: *label", "", true},
+		{"anchored block", "article: docs/demo.md\ntitle: &label |-\n  Old\nsummary: *label", "", true},
 		{"multiline", "article: docs/demo.md\ntitle: |\n  First\n  Second", "", true},
 	} {
 		t.Run(tc.name, func(t *testing.T) {

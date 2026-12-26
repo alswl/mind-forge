@@ -159,6 +159,29 @@ func TestRoleFieldUsesAliasValueInsteadOfAnchorName(t *testing.T) {
 	require.Equal(t, "docs/demo.md", article)
 }
 
+func TestPromptTitleDoesNotGuessAmbiguousOwnership(t *testing.T) {
+	for _, tc := range []struct{ name, front string }{
+		{"explicit key", "? article\n: docs/other.md\n\"title\": Other"},
+		{"merge key", "<<: {article: docs/other.md}\n\"title\": Other"},
+		{"duplicate target", "article: docs/other.md\narticle: docs/demo.md\n\"title\": Other"},
+		{"duplicate title", "title: First\n\"title\": Other"},
+	} {
+		t.Run(tc.name, func(t *testing.T) {
+			root := canonicalPath(t.TempDir())
+			putContent(t, root, "mind-index.yaml", "schema: '1'\narticles:\n  docs/demo: {title: Demo, article_path: docs/demo.md}\n")
+			prompt := "---\n" + tc.front + "\n---\nDraft\n"
+			putContent(t, root, "prompts/demo.md", prompt)
+			title := "Updated"
+			report, err := UpdateArticle(root, "docs/demo.md", ArticleUpdateOptions{Title: &title})
+			require.NoError(t, err)
+			require.Equal(t, title, report.Article.Title)
+			raw, err := os.ReadFile(filepath.Join(root, "prompts/demo.md"))
+			require.NoError(t, err)
+			require.Equal(t, prompt, string(raw))
+		})
+	}
+}
+
 func TestArticleConversionRebindsNestedPrompt(t *testing.T) {
 	root := canonicalPath(t.TempDir())
 	project := mutationProject(t, root, "alpha")
@@ -233,6 +256,7 @@ func TestPromptFrontMatterIsTolerantAndDoesNotInterpretMarkdownBody(t *testing.T
 		{"---\r\narticle: docs/open.md\r\nmode: unknown\r\n", "docs/open.md", ""},
 		{"--- \narticle: docs/not-front.md\n", "", ""},
 		{"---\n article: docs/indented.md\n---\n", "", ""},
+		{"---\n? article\n: docs/demo.md\n? mode\n: research\n---\n", "docs/demo.md", "research"},
 	}
 	for _, c := range cases {
 		article, mode := ParsePromptFrontMatter(c.body)

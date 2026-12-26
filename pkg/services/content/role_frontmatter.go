@@ -28,16 +28,21 @@ func parseRoleHeader(front string) (roleHeader, bool) {
 		return roleHeader{}, true
 	}
 	root := doc.Root.Content[0]
+	// In block YAML the mapping starts at the left margin, but an explicit
+	// key such as "? article" starts two columns after the question mark.
+	if root.Style&yaml.FlowStyle == 0 && root.Column != 1 {
+		return roleHeader{}, true
+	}
 	var header roleHeader
+	var merged, duplicate bool
 	for i := 0; i < len(root.Content); i += 2 {
 		key, value := root.Content[i], root.Content[i+1]
-		// Legacy block headers only declare bindings at the left margin.
-		if root.Style&yaml.FlowStyle == 0 && key.Column != 1 {
-			continue
-		}
 		line := key.Line + 1
 		if key.Kind == yaml.AliasNode {
 			key = key.Alias
+		}
+		if key.Tag == "!!merge" {
+			merged = true
 		}
 		if key.Kind != yaml.ScalarNode || key.Tag != "!!str" {
 			continue
@@ -47,12 +52,19 @@ func parseRoleHeader(front string) (roleHeader, bool) {
 		}
 		switch key.Value {
 		case "article":
+			duplicate = duplicate || header.article != nil
 			header.article, header.line = value, line
 		case "title":
+			duplicate = duplicate || header.title != nil
 			header.title = value
 		case "mode":
 			header.mode = promptMode(roleString(value))
 		}
+	}
+	// Keep legacy reads tolerant. Do not synchronize a title when two keys
+	// compete or when an opaque merge could supply the missing binding.
+	if duplicate || merged && header.article == nil {
+		header.title = nil
 	}
 	return header, true
 }
