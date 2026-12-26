@@ -14,7 +14,6 @@ import (
 	output "github.com/alswl/mind-forge/pkg/common/outcome"
 	app "github.com/alswl/mind-forge/pkg/config"
 	"github.com/alswl/mind-forge/pkg/dal/store"
-	"go.yaml.in/yaml/v3"
 )
 
 type ArticleUpdateOptions struct {
@@ -75,6 +74,14 @@ func UpdateArticle(project, selector string, options ArticleUpdateOptions) (Arti
 		report.Changes["title"] = map[string]any{"from": article.Title, "to": value}
 	}
 	report.Article = article
+	var promptPath string
+	var promptBytes []byte
+	if title != nil {
+		promptPath, promptBytes, err = prepareArticlePromptTitle(project, article.Path, document.Value, discovered, *title)
+		if err != nil {
+			return report, err
+		}
+	}
 	if options.DryRun {
 		return report, nil
 	}
@@ -87,14 +94,6 @@ func UpdateArticle(project, selector string, options ArticleUpdateOptions) (Arti
 	indexBytes, err := document.RenderArticleUpdate(selected.indexPosition, title, options.Status, timestamp)
 	if err != nil {
 		return report, err
-	}
-	var promptPath string
-	var promptBytes []byte
-	if title != nil {
-		promptPath, promptBytes, err = prepareArticlePromptTitle(project, article.Path, document.Value, discovered, *title)
-		if err != nil {
-			return report, err
-		}
 	}
 	var original []byte
 	if promptBytes != nil {
@@ -142,7 +141,20 @@ func prepareArticlePromptTitle(project, articlePath string, index model.Index, d
 	if err != nil {
 		return "", nil, err
 	}
-	binding, _ := ParsePromptFrontMatter(string(raw))
+	text := string(raw)
+	front, _, eol, complete := markdown.InitialFrontMatter(text)
+	if !complete {
+		return "", nil, nil
+	}
+	header, parsed := parseRoleHeader(front)
+	if !parsed || header.title == nil {
+		return "", nil, nil
+	}
+	binding := roleString(header.article)
+	// Only an absent binding can safely fall back to the filename.
+	if binding == "" && header.article != nil {
+		return "", nil, nil
+	}
 	if binding != "" && model.NormalizeArticlePath(binding) != target {
 		return "", nil, nil
 	}
@@ -169,32 +181,14 @@ func prepareArticlePromptTitle(project, articlePath string, index model.Index, d
 			}
 		}
 	}
-	body, err := updatePromptTitle(string(raw), title)
-	if err != nil || body == string(raw) {
-		return "", nil, err
+	updated, ok := replaceRoleScalar(front, header.title, title, false)
+	check, valid := parseRoleHeader(updated)
+	if !ok || !valid || roleString(check.title) != title {
+		return "", nil, output.Usage("cannot safely update prompt title in "+relative, "use a plain or quoted title in the front matter")
 	}
-	return path, []byte(body), nil
-}
-
-func updatePromptTitle(content, title string) (string, error) {
-	front, _, eol, ok := markdown.InitialFrontMatter(content)
-	if !ok {
-		return content, nil
+	if front == updated {
+		return "", nil, nil
 	}
-	value := yaml.Node{Kind: yaml.ScalarNode, Tag: "!!str", Value: title}
-	if strings.ContainsAny(title, "\r\n") {
-		value.Style = yaml.DoubleQuotedStyle
-	}
-	encoded, err := yaml.Marshal(&value)
-	if err != nil {
-		return "", err
-	}
-	lines := strings.Split(front, eol)
-	for i, line := range lines {
-		if strings.HasPrefix(line, "title:") {
-			lines[i] = "title: " + strings.TrimSuffix(string(encoded), "\n")
-		}
-	}
-	start := len("---" + eol)
-	return content[:start] + strings.Join(lines, eol) + content[start+len(front):], nil
+	start := len("---") + len(eol)
+	return path, []byte(text[:start] + updated + text[start+len(front):]), nil
 }

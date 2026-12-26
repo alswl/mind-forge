@@ -10,7 +10,6 @@ import (
 	"time"
 	"unicode/utf8"
 
-	"github.com/alswl/mind-forge/pkg/common/markdown"
 	"github.com/alswl/mind-forge/pkg/common/model"
 	output "github.com/alswl/mind-forge/pkg/common/outcome"
 	app "github.com/alswl/mind-forge/pkg/config"
@@ -151,42 +150,23 @@ func planArticleRename(inventory *contentInventory, document *store.IndexDocumen
 				return ContentMutation{}, err
 			}
 			relocations[newPath] = oldPath
-			if role == "prompts" && !updateReferences {
-				prompt := inventory.after[newPath]
-				if utf8.Valid(prompt.Bytes) {
-					prompt.Bytes = []byte(updatePromptArticleBinding(string(prompt.Bytes), article.Path, relative))
-					inventory.after[newPath] = prompt
-				}
-			}
 		}
 	}
+	scope := selectedRoleFiles
 	if updateReferences {
-		if err := inventory.rebindArticleRoles(project, article.Path, relative, updated, relocations); err != nil {
-			return ContentMutation{}, err
-		}
+		scope = allRoleBindings
 	} else if keepBindings {
-		prompts, err := inventory.projectPath(project, "prompts")
-		if err != nil {
-			return ContentMutation{}, err
-		}
-		for path, entry := range inventory.after {
-			if entry.Kind != "file" || filepath.ToSlash(filepath.Dir(path)) != prompts ||
-				strings.HasPrefix(filepath.Base(path), ".") || filepath.Ext(path) != ".md" || !utf8.Valid(entry.Bytes) {
-				continue
-			}
-			rebound := updatePromptArticleBinding(string(entry.Bytes), article.Path, relative)
-			if rebound != string(entry.Bytes) {
-				entry.Bytes = []byte(rebound)
-				inventory.after[path] = entry
-			}
-		}
+		scope = lintPromptBindings
+	}
+	if err := inventory.rebindArticleRoles(project, article.Path, relative, updated, relocations, scope); err != nil {
+		return ContentMutation{}, err
 	}
 	oldPath := article.Path
 	article.Path, article.UpdatedAt = relative, articleTimestamp(now)
 	articles := append([]model.Article(nil), (*updated.Articles)...)
 	articles[position] = article
 	updated.Articles = &articles
-	refreshPlannedRoles(inventory, project, &updated, relocations, updateReferences)
+	refreshPlannedRoles(inventory, project, &updated, relocations)
 	if err := inventory.setIndex(document, indexPath, updated); err != nil {
 		return ContentMutation{}, err
 	}
@@ -197,25 +177,7 @@ func planArticleRename(inventory *contentInventory, document *store.IndexDocumen
 	return inventory.finish("article rename", result)
 }
 
-func updatePromptArticleBinding(content, oldPath, newPath string) string {
-	_, body, _, ok := markdown.InitialFrontMatter(content)
-	if !ok {
-		return content
-	}
-	front := content[:len(content)-len(body)]
-	lines := strings.SplitAfter(front, "\n")
-	for i, line := range lines {
-		rest, ok := strings.CutPrefix(line, "article:")
-		if !ok || strings.Trim(strings.TrimSpace(rest), "\"'") != oldPath {
-			continue
-		}
-		eol := line[len(strings.TrimRight(line, "\r\n")):]
-		lines[i] = "article: " + newPath + eol
-	}
-	return strings.Join(lines, "") + body
-}
-
-func refreshPlannedRoles(inventory *contentInventory, project string, index *model.Index, moved map[string]string, explicitBindings bool) {
+func refreshPlannedRoles(inventory *contentInventory, project string, index *model.Index, moved map[string]string) {
 	prefix, err := filepath.Rel(inventory.root, project)
 	if err != nil {
 		return
@@ -237,12 +199,7 @@ func refreshPlannedRoles(inventory *contentInventory, project string, index *mod
 			previousThinking[item.Path] = item.UpdatedAt
 		}
 	}
-	articles := map[string]string{}
-	if index.Articles != nil {
-		for _, article := range *index.Articles {
-			articles[ArticleOutputStem(article.Path)] = article.Path
-		}
-	}
+	targets := thinkingTargetsFor(*index)
 	names := make([]string, 0, len(inventory.after))
 	for name := range inventory.after {
 		names = append(names, name)
@@ -293,20 +250,9 @@ func refreshPlannedRoles(inventory *contentInventory, project string, index *mod
 				continue
 			}
 			article, mode := ParsePromptFrontMatter(string(entry.Bytes))
-			if explicitBindings {
-				if declared, _, parsed := roleArticleDeclaration(string(entry.Bytes)); parsed {
-					article = declared
-				}
-			}
 			prompts = append(prompts, model.Prompt{Path: relative, Article: article, Mode: mode, UpdatedAt: stamp})
 		} else {
-			key := strings.TrimSuffix(filename, ".md")
-			article := articles[key]
-			if explicitBindings {
-				if declared, _, _ := roleArticleDeclaration(string(entry.Bytes)); declared != "" && declared != key {
-					article = declared
-				}
-			}
+			article := targets.binding(relative, string(entry.Bytes))
 			thoughts = append(thoughts, model.Thinking{Path: relative, Article: article, UpdatedAt: stamp})
 		}
 	}
