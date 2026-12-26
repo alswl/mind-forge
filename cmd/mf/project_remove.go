@@ -31,8 +31,9 @@ func executeProjectRemove(command *cobra.Command, application *app.Context, args
 		return err
 	}
 	result := output.VerbResult{Verb: output.Remove, Kind: "project", Identity: args[0], DryRun: dryRun, Details: map[string]any{}}
+	ops := content.ProjectOperations{CWD: application.CWD}
 	if force {
-		missing, err := content.ProjectTargetMissing(root, args[0])
+		missing, err := ops.ProjectTargetMissing(root, args[0])
 		if err != nil {
 			return err
 		}
@@ -44,7 +45,7 @@ func executeProjectRemove(command *cobra.Command, application *app.Context, args
 		}
 	}
 
-	path, err := content.RemoveProject(root, args[0], dryRun)
+	path, err := ops.RemoveProject(root, args[0], dryRun)
 	if err != nil {
 		return err
 	}

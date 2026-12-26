@@ -26,8 +26,13 @@ func executeProjectRename(command *cobra.Command, application *app.Context, args
 
 	old := args[0]
 	result := output.VerbResult{Verb: output.Rename, Kind: "project", Identity: args[1], OldIdentity: &old, DryRun: dryRun, Details: map[string]any{}}
-	if !dryRun {
-		report, err := (content.ProjectOperations{}).RenameProject(command.Context(), root, args[0], args[1])
+	ops := content.ProjectOperations{CWD: application.CWD}
+	if dryRun {
+		if _, err := ops.ProjectTargetMissing(root, old); err != nil {
+			return err
+		}
+	} else {
+		report, err := ops.RenameProject(command.Context(), root, args[0], args[1])
 		if err != nil {
 			return err
 		}

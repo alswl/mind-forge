@@ -35,7 +35,11 @@ func ProjectIdentityPath(root, project string) (string, error) {
 }
 
 func ProjectTargetMissing(root, name string) (bool, error) {
-	path, _, err := legacyProjectPath(root, name)
+	return (ProjectOperations{}).ProjectTargetMissing(root, name)
+}
+
+func (ops ProjectOperations) ProjectTargetMissing(root, name string) (bool, error) {
+	path, _, err := ops.mutationProjectPath(root, name)
 	if err != nil {
 		return false, err
 	}
@@ -187,7 +191,7 @@ func upsertProject(root, path, stamp string, force bool) (model.ProjectEntry, er
 		return model.ProjectEntry{}, err
 	}
 	for _, entry := range manifest.Projects {
-		if entry.Name == path || entry.Path == path || entry.Path == "./"+path {
+		if filepath.Clean(entry.Path) == filepath.Clean(path) {
 			if force {
 				return entry, nil
 			}
@@ -240,12 +244,30 @@ func indexActivity(index model.Index) *string {
 	return latest
 }
 
+// Retain the short identity for unique names.
+func projectIdentities(entries []model.ProjectEntry) map[string]string {
+	counts := make(map[string]int, len(entries))
+	for _, entry := range entries {
+		counts[entry.Name]++
+	}
+	identities := make(map[string]string, len(entries))
+	for _, entry := range entries {
+		identity := entry.Name
+		if counts[entry.Name] > 1 {
+			identity = app.ExplicitProjectPath(entry.Path)
+		}
+		identities[filepath.Clean(entry.Path)] = identity
+	}
+	return identities
+}
+
 func ListProjects(root string) ([]model.ProjectListEntry, []string, error) {
 	manifest, err := loadManifest(root)
 	if err != nil {
 		return nil, nil, err
 	}
 	result := make([]model.ProjectListEntry, 0, len(manifest.Projects))
+	identities := projectIdentities(manifest.Projects)
 	warnings := []string{}
 	for _, entry := range manifest.Projects {
 		path := entry.Path
@@ -264,7 +286,11 @@ func ListProjects(root string) ([]model.ProjectListEntry, []string, error) {
 		if stamp == "" {
 			stamp = projectCreatedAt(path)
 		}
-		result = append(result, model.ProjectListEntry{Name: entry.Name, Path: entry.Path, CreatedAt: stamp, ArchivedAt: entry.ArchivedAt, DocumentCount: sliceLength(index.Articles) + sliceLength(index.Sources) + sliceLength(index.Assets) + sliceLength(index.Terms), LastActivityAt: indexActivity(index)})
+		result = append(result, model.ProjectListEntry{
+			Identity: identities[filepath.Clean(entry.Path)], Name: entry.Name, Path: entry.Path,
+			CreatedAt: stamp, ArchivedAt: entry.ArchivedAt, LastActivityAt: indexActivity(index),
+			DocumentCount: sliceLength(index.Articles) + sliceLength(index.Sources) + sliceLength(index.Assets) + sliceLength(index.Terms),
+		})
 	}
 	sort.SliceStable(result, func(i, j int) bool { return result[i].Name < result[j].Name })
 	return result, warnings, nil
@@ -317,6 +343,10 @@ func encodeYAML(value any) ([]byte, error) {
 }
 
 func UpdateProject(root, name string, description *string, clear, dryRun bool) (output.VerbResult, error) {
+	return (ProjectOperations{}).UpdateProject(root, name, description, clear, dryRun)
+}
+
+func (ops ProjectOperations) UpdateProject(root, name string, description *string, clear, dryRun bool) (output.VerbResult, error) {
 	result := output.VerbResult{Verb: output.Update, Kind: "project", Identity: name, DryRun: dryRun}
 	if description == nil && !clear {
 		return result, output.Usage("nothing to update: use --description or --clear-description", "pass --description <TEXT> or --clear-description")
@@ -324,7 +354,7 @@ func UpdateProject(root, name string, description *string, clear, dryRun bool) (
 	if description != nil && clear {
 		return result, output.Usage("--description and --clear-description are mutually exclusive", "")
 	}
-	project, _, err := legacyProjectPath(root, name)
+	project, _, err := ops.mutationProjectPath(root, name)
 	if err != nil {
 		return result, err
 	}
@@ -369,7 +399,7 @@ func UpdateProject(root, name string, description *string, clear, dryRun bool) (
 		projectNode = &yaml.Node{Kind: yaml.MappingNode, Tag: "!!map"}
 	}
 	if yamlField(projectNode, "name") == nil {
-		setYAMLField(projectNode, "name", yamlString(name))
+		setYAMLField(projectNode, "name", yamlString(filepath.Base(project)))
 	}
 	var value *yaml.Node
 	if description != nil {

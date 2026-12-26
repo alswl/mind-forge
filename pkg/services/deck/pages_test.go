@@ -119,6 +119,8 @@ func TestLoadPagesUsesRegisteredOutputSources(t *testing.T) {
 	write(dir+"20-last.md", slide("last")+"Last page.\n")
 	write(dir+"10-first.md", slide("first")+"<!-- mf-feedback:\nprivate note\n-->\nFirst page.\n")
 	write(dir+"15-private.md", "---\nmind-forge-visibility: private\n---\n"+slide("first")+"Private page.\n")
+	hidden := "---\n'mind-forge-visibility': private # internal\n---\n" + slide("hidden") + "Hidden page.\n"
+	write(dir+"16-notes.md", hidden)
 	write("outputs/other/slides.md", slide("other"))
 	item, result, err := deck.LoadPages(t.Context(), project, project, "annual::slides", "")
 	require.NoError(t, err)
@@ -138,4 +140,8 @@ func TestLoadPagesUsesRegisteredOutputSources(t *testing.T) {
 	require.Equal(t, "last", reordered.AllPages[0].ID)
 	require.Equal(t, "first", reordered.AllPages[1].ID)
 	require.Equal(t, result.Pages[0].Blocks, reordered.Pages[1].Blocks)
+
+	write(dir+"00-title.md", hidden)
+	_, _, err = deck.LoadPages(t.Context(), project, project, "annual::slides", "")
+	require.ErrorContains(t, err, "the first source cannot be marked mind-forge-visibility: private")
 }

@@ -61,7 +61,7 @@ func listProjects(command *cobra.Command, application *app.Context, stdout, stde
 		items := make([]map[string]any, 0, len(entries))
 		for _, entry := range entries {
 			path := strings.TrimPrefix(entry.Path, "./")
-			items = append(items, map[string]any{"identity": entry.Name, "name": entry.Name, "path": path, "created_at": entry.CreatedAt, "archived_at": entry.ArchivedAt, "document_count": entry.DocumentCount, "last_activity_at": entry.LastActivityAt})
+			items = append(items, map[string]any{"identity": entry.Identity, "name": entry.Name, "path": path, "created_at": entry.CreatedAt, "archived_at": entry.ArchivedAt, "document_count": entry.DocumentCount, "last_activity_at": entry.LastActivityAt})
 		}
 		return output.RenderSuccess(stdout, "json", output.JSONCollection("projects", items))
 	}

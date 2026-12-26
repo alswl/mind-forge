@@ -1,6 +1,7 @@
 package model
 
 type ProjectListEntry struct {
+	Identity       string  `json:"identity,omitempty"`
 	Name           string  `json:"name"`
 	Path           string  `json:"path"`
 	CreatedAt      string  `json:"created_at"`

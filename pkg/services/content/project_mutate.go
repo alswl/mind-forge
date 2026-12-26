@@ -15,6 +15,7 @@ import (
 
 	"github.com/alswl/mind-forge/pkg/common/model"
 	output "github.com/alswl/mind-forge/pkg/common/outcome"
+	app "github.com/alswl/mind-forge/pkg/config"
 	"github.com/alswl/mind-forge/pkg/dal/store"
 )
 
@@ -22,6 +23,7 @@ type GitCommand func(context.Context, string, ...string) ([]byte, []byte, error)
 type ProjectOperations struct {
 	Git GitCommand
 	Now time.Time
+	CWD string
 }
 type ProjectRenameReport struct{ OldName, NewName, From, To string }
 
@@ -75,16 +77,27 @@ func validateProjectName(name string) error {
 	return nil
 }
 
-func legacyProjectPath(root, name string) (string, model.Manifest, error) {
+func (ops ProjectOperations) mutationProjectPath(root, name string) (string, model.Manifest, error) {
 	manifest, err := loadManifest(root)
 	if err != nil {
 		return "", manifest, err
 	}
-	if err := store.RejectTraversal(name, "repo"); err != nil {
+	cwd := ops.CWD
+	if cwd == "" {
+		cwd = root
+	}
+	target, err := app.ResolveProjectInManifest(root, &name, cwd, true, manifest)
+	if err != nil {
 		return "", manifest, err
 	}
-	path, err := store.CanonicalWithin(root, projectDir(root, manifest.ProjectsDir, name))
-	return path, manifest, err
+	path, err := store.CanonicalWithin(root, target)
+	if err != nil {
+		return "", manifest, err
+	}
+	if pathExists(path) && !isRegularFile(filepath.Join(path, "mind.yaml")) {
+		return "", manifest, output.Usage(fmt.Sprintf("'%s' is not a project", name), "select a directory containing mind.yaml")
+	}
+	return path, manifest, nil
 }
 
 func gitFailure(err error, stderr []byte) error {
@@ -99,11 +112,14 @@ func (ops ProjectOperations) RenameProject(ctx context.Context, root, oldName, n
 	if err := validateProjectName(newName); err != nil {
 		return ProjectRenameReport{}, err
 	}
-	oldPath, manifest, err := legacyProjectPath(root, oldName)
+	oldPath, manifest, err := ops.mutationProjectPath(root, oldName)
 	if err != nil {
 		return ProjectRenameReport{}, err
 	}
-	parent := projectDir(root, manifest.ProjectsDir, "")
+	if oldPath == canonicalPath(root) {
+		return ProjectRenameReport{}, output.Usage("cannot rename the Mind Repo root as a project", "select a project below the repo root")
+	}
+	parent := filepath.Dir(oldPath)
 	if _, err := os.Stat(parent); os.IsNotExist(err) {
 		return ProjectRenameReport{}, output.Usage(fmt.Sprintf("projects directory '%s' not found", strings.Trim(manifest.ProjectsDir, "/")), "use `mf project list` to see available projects")
 	}
@@ -138,9 +154,9 @@ func (ops ProjectOperations) RenameProject(ctx context.Context, root, oldName, n
 	}
 	for index := range manifest.Projects {
 		entry := &manifest.Projects[index]
-		if entry.Name == oldName {
+		if filepath.Clean(entry.Path) == from {
 			entry.Name = newName
-			entry.Path = store.ProjectRelativePath(manifest.ProjectsDir, newName)
+			entry.Path = "./" + filepath.ToSlash(to)
 			break
 		}
 	}
@@ -171,13 +187,17 @@ func (ops ProjectOperations) ArchiveProject(ctx context.Context, root, name stri
 		}
 		return model.ProjectArchiveReport{}, output.Usage("not a git repository", "project archive requires a git repository; use 'git init' first")
 	}
-	from, manifest, err := legacyProjectPath(root, name)
+	from, manifest, err := ops.mutationProjectPath(root, name)
 	if err != nil {
 		return model.ProjectArchiveReport{}, err
 	}
 	if _, err := os.Stat(from); os.IsNotExist(err) {
 		return model.ProjectArchiveReport{}, output.Usage(fmt.Sprintf("project '%s' not found at %s", name, from), "use `mf project list` to see available projects")
 	}
+	if from == canonicalPath(root) {
+		return model.ProjectArchiveReport{}, output.Usage("cannot archive the Mind Repo root as a project", "select a project below the repo root")
+	}
+	name = filepath.Base(from)
 	to := filepath.Join(root, "_archived", name)
 	if _, err := os.Stat(to); err == nil {
 		return model.ProjectArchiveReport{}, output.Usage("_archived/"+name+" already exists", "remove or rename the existing archived project first")
@@ -190,24 +210,21 @@ func (ops ProjectOperations) ArchiveProject(ctx context.Context, root, name stri
 	if _, stderr, err := ops.git(ctx, root, "mv", fromRel, toRel); err != nil {
 		return model.ProjectArchiveReport{}, gitFailure(err, stderr)
 	}
-	for index := range manifest.Projects {
-		if manifest.Projects[index].Name == name {
-			stamp := ops.stamp()
-			manifest.Projects[index].ArchivedAt = &stamp
-			break
-		}
-	}
-	if err := store.WriteManifest(filepath.Join(root, "minds.yaml"), manifest); err != nil {
+	if err := unregisterProject(root, from, manifest); err != nil {
 		return model.ProjectArchiveReport{}, err
 	}
 	return model.ProjectArchiveReport{Name: name, From: fromRel, To: toRel}, nil
 }
 
 func RemoveProject(root, name string, dryRun bool) (string, error) {
+	return (ProjectOperations{}).RemoveProject(root, name, dryRun)
+}
+
+func (ops ProjectOperations) RemoveProject(root, name string, dryRun bool) (string, error) {
 	if strings.TrimSpace(name) == "" {
 		return "", output.Usage("project name cannot be empty", "provide a non-empty value")
 	}
-	path, manifest, err := legacyProjectPath(root, name)
+	path, manifest, err := ops.mutationProjectPath(root, name)
 	if err != nil {
 		return "", err
 	}
@@ -223,14 +240,18 @@ func RemoveProject(root, name string, dryRun bool) (string, error) {
 	if err := os.RemoveAll(path); err != nil {
 		return "", err
 	}
+	return path, unregisterProject(root, path, manifest)
+}
+
+func unregisterProject(root, path string, manifest model.Manifest) error {
 	kept := manifest.Projects[:0]
 	for _, entry := range manifest.Projects {
-		if entry.Name != name {
+		if joinProjectPath(root, entry.Path) != path {
 			kept = append(kept, entry)
 		}
 	}
 	manifest.Projects = kept
-	return path, store.WriteManifest(filepath.Join(root, "minds.yaml"), manifest)
+	return store.WriteManifest(filepath.Join(root, "minds.yaml"), manifest)
 }
 
 type ProjectImportOptions struct {
@@ -322,7 +343,7 @@ func ImportProject(root, directory string, options ProjectImportOptions) (model.
 		}
 		found := false
 		for _, entry := range manifest.Projects {
-			if entry.Name == name {
+			if filepath.Clean(entry.Path) == filepath.Clean(path) {
 				found = true
 				break
 			}

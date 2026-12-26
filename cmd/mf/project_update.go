@@ -23,7 +23,8 @@ func executeProjectUpdate(command *cobra.Command, application *app.Context, args
 	root := application.RepoRoot
 	dryRun := boolFlag(command, "dry-run")
 
-	result, err := content.UpdateProject(root, args[0], optionalFlag(command, "description"), boolFlag(command, "clear-description"), dryRun)
+	ops := content.ProjectOperations{CWD: application.CWD}
+	result, err := ops.UpdateProject(root, args[0], optionalFlag(command, "description"), boolFlag(command, "clear-description"), dryRun)
 	if err != nil {
 		return err
 	}

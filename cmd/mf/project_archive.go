@@ -31,12 +31,13 @@ func executeProjectArchive(command *cobra.Command, application *app.Context, arg
 		return err
 	}
 	result := output.VerbResult{Verb: output.Remove, Kind: "project", Identity: args[0], DryRun: dryRun, Details: map[string]any{}}
-	if force {
-		missing, err := content.ProjectTargetMissing(root, args[0])
+	ops := content.ProjectOperations{CWD: application.CWD}
+	if force || dryRun {
+		missing, err := ops.ProjectTargetMissing(root, args[0])
 		if err != nil {
 			return err
 		}
-		if missing {
+		if force && missing {
 			key := "archived"
 
 			result.Details = map[string]any{key: false, "reason": "not found"}
@@ -47,7 +48,7 @@ func executeProjectArchive(command *cobra.Command, application *app.Context, arg
 	message := "[dry-run] would archive project: " + args[0]
 	result.Details = map[string]any{"archived": true, "action": "archive"}
 	if !dryRun {
-		report, err := (content.ProjectOperations{}).ArchiveProject(command.Context(), root, args[0])
+		report, err := ops.ArchiveProject(command.Context(), root, args[0])
 		if err != nil {
 			return err
 		}

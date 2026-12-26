@@ -12,23 +12,36 @@ type Block struct {
 	Content string
 }
 
-// invalidFrontMatter checks managed Output inputs before public filtering.
-func invalidFrontMatter(blocks []Block) (string, error) {
-	for _, block := range blocks {
-		if _, err := markdown.ParseFrontMatter(block.Content); err != nil {
-			return block.Path, err
+// Parse every managed source before filtering, including private blocks.
+func parseBlockMetadata(blocks []Block) ([]map[string]any, string, error) {
+	metadata := make([]map[string]any, len(blocks))
+	for i, block := range blocks {
+		fields, err := markdown.ParseFrontMatter(block.Content)
+		if err != nil {
+			return nil, block.Path, err
 		}
+		metadata[i] = fields
 	}
-	return "", nil
+	return metadata, "", nil
 }
 
 // AssembleBlocks transforms supplied source bytes without reading or writing
 // author files. Callers retain ownership of selection, paths and publication.
 func AssembleBlocks(blocks []Block, stripTitle bool, banner string) (string, []string, error) {
+	return assembleBlocks(blocks, nil, stripTitle, banner)
+}
+
+func assembleBlocks(blocks []Block, metadata []map[string]any, stripTitle bool, banner string) (string, []string, error) {
 	var content strings.Builder
 	warnings := []string{}
 	for i, block := range blocks {
-		visibility, err := markdown.BlockVisibility(block.Content)
+		var visibility string
+		var err error
+		if metadata != nil {
+			visibility, err = markdown.FrontMatterVisibility(block.Content, metadata[i])
+		} else {
+			visibility, err = markdown.BlockVisibility(block.Content)
+		}
 		if err != nil {
 			return "", nil, fmt.Errorf("%s: %w", block.Path, err)
 		}
