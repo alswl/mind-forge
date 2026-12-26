@@ -513,7 +513,7 @@ Rename a project
 ###### **Arguments:**
 
 * `<OLD_PATH>` — Current project name or path
-* `<NEW_PATH>` — New project path
+* `<NEW_PATH>` — New project name without a path (e.g. renamed)
 
 ###### **Options:**
 
@@ -526,7 +526,7 @@ Examples (use a disposable directory for setup):
     mf init .
     mf project new projects/lab --root .
   Command:
-    mf project rename projects/lab projects/renamed --dry-run --root .
+    mf project rename projects/lab renamed --dry-run --root .
   Effect: Preview renaming the disposable project.
 ```
 

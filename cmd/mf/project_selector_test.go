@@ -53,6 +53,26 @@ func TestProjectMutationSelectorsUseTheCurrentDirectory(t *testing.T) {
 	require.ErrorContains(t, executeProjectArchive(command, application, []string{"lab"}, &stdout, &stderr), "ambiguous")
 }
 
+func TestProjectRenameDryRunChecksDestination(t *testing.T) {
+	root, err := filepath.EvalSymlinks(t.TempDir())
+	require.NoError(t, err)
+	require.NoError(t, os.MkdirAll(filepath.Join(root, "projects/lab"), 0o755))
+	require.NoError(t, os.WriteFile(filepath.Join(root, "projects/lab/mind.yaml"), nil, 0o644))
+	require.NoError(t, os.WriteFile(filepath.Join(root, "minds.yaml"), []byte("projects: [lab, reserved, other/free]\n"), 0o644))
+	application := &app.Context{RepoRoot: root, CWD: root, Format: "json"}
+	command := &cobra.Command{}
+	command.Flags().Bool("dry-run", true, "")
+	preview := func(name string) error {
+		var stdout, stderr bytes.Buffer
+		return executeProjectRename(command, application, []string{"projects/lab", name}, &stdout, &stderr)
+	}
+	require.ErrorContains(t, preview("reserved"), "already registered")
+	require.ErrorContains(t, preview("projects/free"), "path separators")
+	require.NoError(t, preview("free"))
+	require.FileExists(t, filepath.Join(root, "projects/lab/mind.yaml"))
+	require.NoDirExists(t, filepath.Join(root, "projects/free"))
+}
+
 func TestProjectSelectorHelp(t *testing.T) {
 	for _, columns := range []string{"80", "120"} {
 		t.Setenv("COLUMNS", columns)

@@ -109,6 +109,10 @@ func gitFailure(err error, stderr []byte) error {
 }
 
 func (ops ProjectOperations) RenameProject(ctx context.Context, root, oldName, newName string) (ProjectRenameReport, error) {
+	return ops.RenameProjectWithDryRun(ctx, root, oldName, newName, false)
+}
+
+func (ops ProjectOperations) RenameProjectWithDryRun(ctx context.Context, root, oldName, newName string, dryRun bool) (ProjectRenameReport, error) {
 	if err := validateProjectName(newName); err != nil {
 		return ProjectRenameReport{}, err
 	}
@@ -132,6 +136,15 @@ func (ops ProjectOperations) RenameProject(ctx context.Context, root, oldName, n
 	}
 	from, _ := filepath.Rel(root, oldPath)
 	to, _ := filepath.Rel(root, newPath)
+	for _, entry := range manifest.Projects {
+		if filepath.Clean(joinProjectPath(root, entry.Path)) == newPath {
+			return ProjectRenameReport{}, output.Usage(fmt.Sprintf("project path '%s' is already registered as '%s'", to, entry.Name), "choose a different name or review the registration in minds.yaml")
+		}
+	}
+	report := ProjectRenameReport{OldName: oldName, NewName: newName, From: from, To: to}
+	if dryRun {
+		return report, nil
+	}
 	_, _, probe := ops.git(ctx, root, "rev-parse", "--is-inside-work-tree")
 	if probe != nil {
 		var exit *exec.ExitError
@@ -176,7 +189,7 @@ func (ops ProjectOperations) RenameProject(ctx context.Context, root, oldName, n
 			_ = index.Write(indexPath, updated, false)
 		}
 	}
-	return ProjectRenameReport{OldName: oldName, NewName: newName, From: from, To: to}, nil
+	return report, nil
 }
 
 func (ops ProjectOperations) ArchiveProject(ctx context.Context, root, name string) (model.ProjectArchiveReport, error) {

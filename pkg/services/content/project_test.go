@@ -64,6 +64,35 @@ func TestImportProjectRegistersDistinctSameNamedPath(t *testing.T) {
 	require.Equal(t, "./projects/lab", manifest.Projects[1].Path)
 }
 
+func TestProjectRenameRejectsRegisteredMissingTarget(t *testing.T) {
+	for _, entry := range []string{
+		"beta",
+		"./projects/beta/",
+		"{name: previous, path: projects/beta, created_at: original, archived_at: archived}",
+	} {
+		t.Run(entry, func(t *testing.T) {
+			root := canonicalPath(t.TempDir())
+			manifest := "schema: '1'\nprojects_dir: projects\nprojects: [alpha, " + entry + "]\n"
+			putContent(t, root, "minds.yaml", manifest)
+			putContent(t, root, "projects/alpha/mind.yaml", "schema: '1'\n")
+			called := false
+			ops := ProjectOperations{Git: func(context.Context, string, ...string) ([]byte, []byte, error) {
+				called = true
+				return nil, nil, nil
+			}}
+			_, err := ops.RenameProject(t.Context(), root, "alpha", "beta")
+			require.ErrorContains(t, err, "projects/beta")
+			require.ErrorContains(t, err, "already registered")
+			require.False(t, called)
+			require.FileExists(t, filepath.Join(root, "projects/alpha/mind.yaml"))
+			require.NoDirExists(t, filepath.Join(root, "projects/beta"))
+			got, err := os.ReadFile(filepath.Join(root, "minds.yaml"))
+			require.NoError(t, err)
+			require.Equal(t, manifest, string(got))
+		})
+	}
+}
+
 func TestProjectRenameUsesFilesystemForUntrackedContent(t *testing.T) {
 	root := canonicalPath(t.TempDir())
 	putContent(t, root, "minds.yaml", "schema: '1'\nprojects_dir: projects\nprojects: [alpha]\n")
